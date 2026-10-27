@@ -40,6 +40,7 @@
 	import { LOAD_ORDER_LAYOUT } from './load-order-layout';
 	import LoadOrderRowMenu from './load-order-row-menu.svelte';
 	import MoveToPriorityDialog from './move-to-priority-dialog.svelte';
+	import CopyProfileMenu from './copy-profile-menu.svelte';
 	import LastSave from './last-save.svelte';
 	import PlayButton from './play-button.svelte';
 	import SeparatorDialog from './separator-dialog.svelte';
@@ -353,6 +354,7 @@
 							{t('loadOrder.empty.addMods')}
 						</Button>
 						<LinkGroupMenu />
+						<CopyProfileMenu />
 					</div>
 					{#if quickTags.length || quickGroups.length}
 						<p

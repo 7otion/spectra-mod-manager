@@ -523,6 +523,9 @@ group = "Group {name}"
 add = "Add"
 link = "Link"
 dragHint = "or drag mods here from the library"
+copyFrom = "Copy from another profile"
+copyNone = "No other profiles"
+copied = { one = "Copied {count} entry from {name}", other = "Copied {count} entries from {name}" }
 
 [loadOrder.band]
 mods = { one = "{count} mod", other = "{count} mods" }

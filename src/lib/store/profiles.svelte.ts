@@ -97,6 +97,17 @@ export class ProfilesStore extends ConnectionStore {
 		await Profile.deleteMany(profiles);
 	}
 
+	async copyInto(from: Profile, to: Profile): Promise<number> {
+		return Model.database.transaction(async (tx) => {
+			await this.copyContents(from, to, tx);
+			return (
+				await ProfileEntry.query()
+					.where('profile_id', to.id)
+					.toArray(tx)
+			).length;
+		});
+	}
+
 	private async copyContents(
 		from: Profile,
 		to: Profile,
