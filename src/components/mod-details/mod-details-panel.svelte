@@ -1,5 +1,15 @@
 <script lang="ts" module>
-	export type DetailsContext = 'library' | 'load-order';
+	import type { UiStateField } from '@/lib/store';
+
+	const TABS = ['overview', 'info', 'dependencies'] as const;
+
+	type Tab = (typeof TABS)[number];
+
+	const TAB_FIELD: UiStateField<Tab> = {
+		key: 'mod_details.tab',
+		initial: 'overview',
+		is: (value): value is Tab => TABS.some((tab) => tab === value),
+	};
 </script>
 
 <script lang="ts">
@@ -13,7 +23,7 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import RenameModDialog from '@/lib/mod-table/rename-mod-dialog.svelte';
 	import type { Mod } from '@/lib/models';
-	import { LibraryStore, UiStateStore, type UiStateField } from '@/lib/store';
+	import { LibraryStore, UiStateStore } from '@/lib/store';
 	import { cn } from '@/lib/utils';
 
 	import ModDetailsActions from './mod-details-actions.svelte';
@@ -26,38 +36,21 @@
 	import ModDetailsTitle from './mod-details-title.svelte';
 	import ModDetailsUpdate from './mod-details-update.svelte';
 
-	type Tab = (typeof TABS)[number];
-
 	type Props = {
 		mod: Mod;
-		context: DetailsContext;
 		onopen: (mod: Mod) => void;
 		onclose: () => void;
 		onback?: () => void;
 	};
 
-	const TABS = ['overview', 'info', 'conflicts', 'dependencies'] as const;
-
-	const TAB_FIELD: UiStateField<Tab> = {
-		key: 'mod_details.tab',
-		initial: 'overview',
-		is: (value): value is Tab => TABS.some((tab) => tab === value),
-	};
-
-	let { mod, context, onopen, onclose, onback }: Props = $props();
+	let { mod, onopen, onclose, onback }: Props = $props();
 
 	const libraryStore = LibraryStore.get();
 	const uiStateStore = UiStateStore.get();
 
 	let renaming = $state.raw<Mod | null>(null);
 
-	const tabs = $derived(
-		TABS.filter((tab) => tab !== 'conflicts' || context === 'load-order')
-	);
-	const tab = $derived.by(() => {
-		const stored = uiStateStore.get(TAB_FIELD);
-		return tabs.includes(stored) ? stored : 'overview';
-	});
+	const tab = $derived(uiStateStore.get(TAB_FIELD));
 	const dependencies = $derived(libraryStore.dependenciesOf(mod));
 	const missingCount = $derived(
 		libraryStore.missingRequirementsOf(mod).length
@@ -142,7 +135,7 @@
 		<ModDetailsTags {mod} />
 
 		<div role="tablist" class="mt-4 flex gap-1 border-b px-4">
-			{#each tabs as option (option)}
+			{#each TABS as option (option)}
 				{@const isSelected = option === tab}
 				<button
 					type="button"

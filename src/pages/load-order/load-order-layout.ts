@@ -7,6 +7,7 @@ export const LOAD_ORDER_LAYOUT: TableLayoutSpec<ModColumn> = {
 		'source',
 		'mod',
 		'tags',
+		'conflicts',
 		'author',
 		'size',
 		'version',

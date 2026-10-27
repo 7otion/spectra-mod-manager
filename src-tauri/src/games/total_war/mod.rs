@@ -1,13 +1,19 @@
+use std::collections::{HashMap, HashSet};
 use std::fs;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::process::Command;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use rpfm_lib::files::Container;
+use rpfm_lib::files::pack::Pack;
+use rpfm_lib::games::GameInfo as RpfmGameInfo;
 
 use super::{
-    Candidate, Fact, GameInfo, GameSupport, InstallInputs, Installable, LaunchMod, ModInfo,
-    Selection, SourceEntry,
+    Candidate, Fact, GameInfo, GameSupport, InstallInputs, Installable, LaunchMod, ModIndex,
+    ModInfo, Selection, SourceEntry,
 };
 use crate::error::AppError;
 use crate::load_order::{self, SortItem};
@@ -24,6 +30,7 @@ pub use warhammer_3::WARHAMMER_3;
 const IMAGE_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
 const IGNORED_STEAM_TAGS: [&str; 1] = ["mod"];
 const PACK_EXTENSION: &str = "pack";
+const CONFLICT_IGNORED_FILES: [&str; 3] = ["version.txt", "update.txt", "changelog.txt"];
 const INSTALL_INPUTS: InstallInputs = InstallInputs {
     extensions: &[PACK_EXTENSION],
     folders: false,
@@ -129,6 +136,42 @@ impl GameSupport for TotalWar {
         Ok(FolderContents::read(folder)?.into_mod_info())
     }
 
+    fn index_mod(&self, folder: &Path) -> Result<ModIndex, AppError> {
+        let pack = self.open_pack(folder)?;
+        let mut files: Vec<String> = pack
+            .paths_raw()
+            .into_iter()
+            .map(|path| path.to_lowercase())
+            .filter(|path| !is_ignored_for_conflicts(path))
+            .collect();
+        files.sort();
+        files.dedup();
+        Ok(ModIndex { files })
+    }
+
+    fn hash_mod_files(
+        &self,
+        folder: &Path,
+        paths: &[String],
+    ) -> Result<HashMap<String, u64>, AppError> {
+        let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let mut pack = self.open_pack(folder)?;
+        let mut hashes = HashMap::new();
+        for (path, file) in pack.files_mut() {
+            let lower = path.to_lowercase();
+            if !wanted.contains(lower.as_str()) {
+                continue;
+            }
+            if file.load().is_err() {
+                continue;
+            }
+            if let Ok(data) = file.cached() {
+                hashes.insert(lower, crate::conflicts::hash_bytes(data));
+            }
+        }
+        Ok(hashes)
+    }
+
     fn local_source_ref(&self, folder_name: &str) -> String {
         format!("{folder_name}.pack")
     }
@@ -198,6 +241,19 @@ impl GameSupport for TotalWar {
 }
 
 impl TotalWar {
+    fn open_pack(&self, folder: &Path) -> Result<Pack, AppError> {
+        let contents = FolderContents::read(folder)?;
+        let [pack] = contents.pack_files.as_slice() else {
+            return Err(AppError::Custom(format!(
+                "{} holds no single pack file",
+                folder.display()
+            )));
+        };
+        let game = rpfm_game(self.info.app_id)?;
+        Pack::read_and_merge(&[pack.clone()], &game, true, false, false)
+            .map_err(|error| AppError::Custom(error.to_string()))
+    }
+
     fn launch_list(mods: &[LaunchMod]) -> String {
         let mut folders: Vec<String> = Vec::new();
         for item in mods {
@@ -215,6 +271,29 @@ impl TotalWar {
         }
         list
     }
+}
+
+fn rpfm_game(app_id: u32) -> Result<Arc<RpfmGameInfo>, AppError> {
+    static GAMES: OnceLock<Mutex<HashMap<u32, Arc<RpfmGameInfo>>>> = OnceLock::new();
+    let mut games = GAMES
+        .get_or_init(Default::default)
+        .lock()
+        .map_err(|_| AppError::Custom("rpfm game lock poisoned".to_owned()))?;
+    if let Some(game) = games.get(&app_id) {
+        return Ok(game.clone());
+    }
+    let game = Arc::new(
+        RpfmGameInfo::game_by_steam_id(u64::from(app_id))
+            .map_err(|error| AppError::Custom(error.to_string()))?,
+    );
+    games.insert(app_id, game.clone());
+    Ok(game)
+}
+
+fn is_ignored_for_conflicts(path: &str) -> bool {
+    CONFLICT_IGNORED_FILES
+        .iter()
+        .any(|name| path == *name || path.ends_with(&format!("/{name}")))
 }
 
 fn companion_image<'a>(entries: &'a [SourceEntry], stem: &str) -> Option<&'a SourceEntry> {

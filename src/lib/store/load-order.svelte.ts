@@ -85,6 +85,7 @@ type SortItem = {
 export type ScrollTarget = {
 	scrollToKey(key: number): void;
 	pulse(key: number): void;
+	locate(modId: number, color: string): Promise<boolean>;
 };
 
 type EntryTarget = {

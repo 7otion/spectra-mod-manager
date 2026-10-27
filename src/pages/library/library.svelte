@@ -280,7 +280,6 @@
 	{#if table.detailsMod}
 		<ModDetailsPanel
 			mod={table.detailsMod}
-			context="library"
 			onopen={(opened) => table.openDetails(opened)}
 			onclose={() => table.closeDetails()}
 		/>

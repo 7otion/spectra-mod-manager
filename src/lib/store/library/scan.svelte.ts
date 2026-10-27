@@ -73,7 +73,14 @@ export type ScanProgress = {
 
 export type Enrichment = {
 	app_id: number;
-	step: 'details' | 'times';
+	step: 'details' | 'times' | 'index' | 'hash';
+	done: number;
+	total: number;
+};
+
+type IndexProgress = {
+	app_id: number;
+	step: 'index' | 'hash';
 	done: number;
 	total: number;
 };
@@ -95,6 +102,8 @@ export class LibraryScanStore extends ConnectionStore {
 	#scans = $state.raw<Readonly<Record<number, symbol>>>({});
 	#scanProgress = $state.raw<ScanProgress | null>(null);
 	#enrichment = $state.raw<Enrichment | null>(null);
+
+	indexVersion = $state(0);
 
 	readonly thumbnails = new SvelteMap<number, Thumbnail>();
 	readonly failedThumbnails = new SvelteSet<string>();
@@ -119,6 +128,16 @@ export class LibraryScanStore extends ConnectionStore {
 			const unlisten = listen<ScanProgress>(
 				'library-scan-progress',
 				(event) => (this.#scanProgress = event.payload)
+			);
+			return () => void unlisten.then((off) => off());
+		});
+		$effect(() => {
+			const unlisten = listen<IndexProgress>(
+				'index-progress',
+				(event) => {
+					if (event.payload.app_id in this.#scans)
+						this.#enrichment = event.payload;
+				}
 			);
 			return () => void unlisten.then((off) => off());
 		});
@@ -156,21 +175,21 @@ export class LibraryScanStore extends ConnectionStore {
 				);
 			await this.requestThumbnails(game.app_id);
 			this.resumeDownloads(game.app_id, scan);
-			if (!scan.pending_details.length) {
-				if (full && scan.steam_view === 'subscriptions')
+			if (scan.pending_details.length) {
+				const isEnriched = await this.enrich(
+					game,
+					scanId,
+					scan.pending_details,
+					createdRefs,
+					full
+				);
+				if (isEnriched && full)
 					await game.row!.update({ steam_synced_at: unixNow() });
-				return;
-			}
-			const isEnriched = await this.enrich(
-				game,
-				scanId,
-				scan.pending_details,
-				createdRefs,
-				full
-			);
-			if (isEnriched && full)
+				await this.requestThumbnails(game.app_id);
+			} else if (full && scan.steam_view === 'subscriptions') {
 				await game.row!.update({ steam_synced_at: unixNow() });
-			await this.requestThumbnails(game.app_id);
+			}
+			await this.indexMods(game, scanId);
 		} finally {
 			if (this.#scans[game.app_id] === scanId) {
 				this.#scans = LibraryScanStore.without(
@@ -286,6 +305,35 @@ export class LibraryScanStore extends ConnectionStore {
 			await game.row!.update({ scanned_at: now }, tx);
 		});
 		return createdRefs;
+	}
+
+	private async indexMods(game: GameEntry, scanId: symbol): Promise<void> {
+		if (this.#scans[game.app_id] !== scanId) return;
+		const mods = await Mod.query()
+			.where('game_id', game.app_id)
+			.whereNotNull('folder')
+			.whereNotNull('game_ref')
+			.whereNull('missing_since')
+			.select('folder')
+			.toArray();
+		this.#enrichment = {
+			app_id: game.app_id,
+			step: 'index',
+			done: 0,
+			total: mods.length,
+		};
+		try {
+			const failed = await invoke<string[]>('index_mods', {
+				app_id: game.app_id,
+				folders: mods.map((mod) => mod.folder),
+			});
+			if (failed.length) console.debug('Packs not indexed', failed);
+			this.indexVersion++;
+		} catch (error) {
+			console.debug('Pack indexing failed', error);
+		} finally {
+			this.#enrichment = null;
+		}
 	}
 
 	private async enrich(

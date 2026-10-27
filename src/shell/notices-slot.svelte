@@ -10,7 +10,6 @@
 {#if noticesStore.detailsMod}
 	<ModDetailsPanel
 		mod={noticesStore.detailsMod}
-		context="library"
 		onopen={(mod) => noticesStore.openDetails(mod)}
 		onclose={() => noticesStore.close()}
 		onback={() => noticesStore.closeDetails()}

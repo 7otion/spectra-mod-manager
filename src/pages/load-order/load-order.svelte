@@ -14,7 +14,7 @@
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
 	import * as InputGroup from '@/components/ui/input-group';
 	import { Kbd } from '@/components/ui/kbd';
-	import { toggleVariants } from '@/components/ui/toggle';
+	import { Toggle, toggleVariants } from '@/components/ui/toggle';
 	import * as ToggleGroup from '@/components/ui/toggle-group';
 
 	import { t } from '@/lib/i18n';
@@ -25,6 +25,7 @@
 	import ModTableView from '@/lib/mod-table/mod-table.svelte';
 	import type { Mod, Separator, Tag } from '@/lib/models';
 	import {
+		ConflictsStore,
 		GroupsStore,
 		LibraryStore,
 		LoadOrderStore,
@@ -40,6 +41,7 @@
 	import { LOAD_ORDER_LAYOUT } from './load-order-layout';
 	import LoadOrderRowMenu from './load-order-row-menu.svelte';
 	import MoveToPriorityDialog from './move-to-priority-dialog.svelte';
+	import ConflictsDialog from './conflicts-dialog.svelte';
 	import CopyProfileMenu from './copy-profile-menu.svelte';
 	import LastSave from './last-save.svelte';
 	import PlayButton from './play-button.svelte';
@@ -51,6 +53,7 @@
 	const ENABLED_FILTERS: EnabledFilter[] = ['all', 'on', 'off'];
 	const BAND_HEIGHT = 36;
 
+	const conflictsStore = ConflictsStore.get();
 	const groupsStore = GroupsStore.get();
 	const libraryStore = LibraryStore.get();
 	const loadOrderStore = LoadOrderStore.get();
@@ -63,13 +66,17 @@
 	let search = $state('');
 	let searchInput = $state<HTMLInputElement | null>(null);
 	let enabledFilter = $state<EnabledFilter>('all');
+	let conflictsOnly = $state(false);
 	let editingSeparator = $state<Separator | null>(null);
 	let movingRows = $state<readonly LoadOrderRow[] | null>(null);
 	const tagIds = new SvelteSet<number>();
 
 	const query = $derived(search.trim().toLowerCase());
 	const isFiltered = $derived(
-		query !== '' || enabledFilter !== 'all' || tagIds.size > 0
+		query !== '' ||
+			enabledFilter !== 'all' ||
+			tagIds.size > 0 ||
+			conflictsOnly
 	);
 	const rows = $derived.by((): LoadOrderRow[] =>
 		isFiltered
@@ -151,6 +158,8 @@
 	function matches(row: ModRow): boolean {
 		if (enabledFilter === 'on' && !row.isEnabled) return false;
 		if (enabledFilter === 'off' && row.isEnabled) return false;
+		if (conflictsOnly && !conflictsStore.hasConflicts(row.mod))
+			return false;
 		if (
 			tagIds.size &&
 			!libraryStore.tagsOf(row.mod).some((tag) => tagIds.has(tag.id))
@@ -298,6 +307,19 @@
 					</ToggleGroup.Item>
 				{/each}
 			</ToggleGroup.Root>
+			<Toggle
+				variant="filter"
+				size="lg"
+				disabled={!conflictsOnly && !conflictsStore.involvedCount}
+				bind:pressed={conflictsOnly}
+			>
+				{t('loadOrder.filter.conflicts')}
+				<b
+					class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
+				>
+					{conflictsStore.involvedCount}
+				</b>
+			</Toggle>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
 					class={chipClasses}
@@ -439,7 +461,6 @@
 		{#if table.detailsMod}
 			<ModDetailsPanel
 				mod={table.detailsMod}
-				context="load-order"
 				onopen={(opened) => table.openDetails(opened)}
 				onclose={() => table.closeDetails()}
 			/>
@@ -448,6 +469,7 @@
 {/if}
 
 <MoveToPriorityDialog bind:rows={movingRows} />
+<ConflictsDialog />
 <SeparatorDialog bind:open={loadOrderStore.isCreatingSeparator} />
 <SortDialog bind:open={loadOrderStore.isSorting} />
 <SeparatorDialog

@@ -1,4 +1,5 @@
 mod archive;
+mod conflicts;
 mod downloads;
 mod error;
 mod games;
@@ -71,6 +72,7 @@ pub fn run() {
         .manage(library::request_thumbnails::ThumbnailRequests::default())
         .manage(library::scan_library::LibraryScans::default())
         .manage(library::install_mod::Installs::default())
+        .manage(conflicts::PackIndexes::default())
         .setup(|app| {
             install_panic_hook(app.handle().clone());
             tauri::async_runtime::block_on(settings::ensure_folders(app.handle()))?;
@@ -78,6 +80,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            conflicts::conflict_files::conflict_files,
+            conflicts::index_mods::index_mods,
+            conflicts::profile_conflicts::profile_conflicts,
             games::check_game_folder::check_game_folder,
             games::detect_games::detect_games,
             downloads::discard_download_file::discard_download_file,

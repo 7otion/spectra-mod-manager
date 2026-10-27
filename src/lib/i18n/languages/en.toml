@@ -130,6 +130,8 @@ progress = "Scanning {done} / {total}"
 [header.enrich]
 progress = "Fetching Steam details {done} / {total}"
 times = "Reading subscription dates"
+index = "Indexing packs {done} / {total}"
+hash = "Comparing shared files {done} / {total}"
 
 # Workshop downloads being watched; the pill opens the downloads dialog.
 [header.downloads.progress]
@@ -518,6 +520,33 @@ label = "Search profile"
 
 [loadOrder.filter]
 label = "Enabled"
+conflicts = "Conflicts"
+
+# The dialog behind a row's conflict numbers. Green = this mod overrides those files; red = it is overridden.
+[loadOrder.conflicts]
+title = "Conflicts"
+position = "No. {number} in {profile}"
+summaryLoses = { one = "overridden by {count} mod", other = "overridden by {count} mods" }
+summaryBeats = { one = "overrides {count} mod", other = "overrides {count} mods" }
+hint = "Later in the order wins."
+filterRivals = "Filter mods"
+rivals = "Conflicting mods"
+loses = { one = "Loses to {count} mod", other = "Loses to {count} mods" }
+beats = { one = "Beats {count} mod", other = "Beats {count} mods" }
+number = "No. {number}"
+off = "off in this profile"
+noRivalMatch = "No mod matches."
+locate = "Show in table"
+winOver = "Load this mod after it"
+letWin = "Load this mod before it"
+filterFiles = "Filter files"
+rootFolder = "(root)"
+reading = "Reading files"
+noFileMatch = "No file matches."
+
+[loadOrder.conflicts.relation]
+loses = { one = "{title} loads later and overrides {count} file of this mod.", other = "{title} loads later and overrides {count} files of this mod." }
+beats = { one = "This mod loads later and overrides {count} file of {title}.", other = "This mod loads later and overrides {count} files of {title}." }
 
 [loadOrder.table]
 title = "Table · Load order"
@@ -1170,6 +1199,8 @@ size = "SIZE"
 updated = "UPDATED"
 added = "ADDED"
 version = "VERSION"
+conflicts = "CONFLICTS"
+conflictsShort = "C"
 
 [library.sources]
 steam = "Steam"
@@ -1369,7 +1400,6 @@ create = "Create “{name}”"
 [modDetails.tabs]
 overview = "Overview"
 info = "Info"
-conflicts = "Conflicts"
 dependencies = "Dependencies"
 
 [modDetails.overview]

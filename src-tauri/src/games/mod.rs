@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,11 @@ pub struct ModInfo {
     pub preview_file: Option<PathBuf>,
     pub size_bytes: u64,
     pub problem: Option<&'static str>,
+}
+
+#[derive(Default)]
+pub struct ModIndex {
+    pub files: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -91,6 +97,14 @@ pub trait GameSupport: Sync {
     fn holds_game(&self, path: &Path) -> bool;
 
     fn mod_info(&self, folder: &Path) -> Result<ModInfo, AppError>;
+
+    fn index_mod(&self, folder: &Path) -> Result<ModIndex, AppError>;
+
+    fn hash_mod_files(
+        &self,
+        folder: &Path,
+        paths: &[String],
+    ) -> Result<HashMap<String, u64>, AppError>;
 
     fn local_source_ref(&self, folder_name: &str) -> String;
 

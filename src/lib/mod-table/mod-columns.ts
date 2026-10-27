@@ -19,6 +19,7 @@ export const MOD_COLUMNS = [
 	'updated',
 	'added',
 	'version',
+	'conflicts',
 ] as const;
 export type ModColumn = (typeof MOD_COLUMNS)[number];
 
@@ -60,6 +61,12 @@ export const MOD_COLUMN_SPECS: Record<ModColumn, ColumnSpec<ModSort>> = {
 	},
 	added: { labelKey: 'modTable.columns.added', sort: 'added', align: 'end' },
 	version: { labelKey: 'modTable.columns.version', align: 'center' },
+	conflicts: {
+		labelKey: 'modTable.columns.conflicts',
+		shortLabelKey: 'modTable.columns.conflictsShort',
+		align: 'center',
+		width: 'fixed',
+	},
 };
 
 export const DIVIDER_GAP = 4;

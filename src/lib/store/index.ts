@@ -1,4 +1,5 @@
 export * from './app.svelte';
+export * from './conflicts.svelte';
 export * from './games.svelte';
 export * from './language.svelte';
 export * from './launch.svelte';

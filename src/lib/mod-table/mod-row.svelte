@@ -15,7 +15,12 @@
 
 	import { formatDate, formatSize, t } from '@/lib/i18n';
 	import { selectCellText } from '@/lib/select-cell-text';
-	import { LibraryScanStore, LibraryStore, NoticesStore } from '@/lib/store';
+	import {
+		ConflictsStore,
+		LibraryScanStore,
+		LibraryStore,
+		NoticesStore,
+	} from '@/lib/store';
 	import { tagTextColor } from '@/lib/tag-swatches';
 	import { cn } from '@/lib/utils';
 
@@ -53,6 +58,7 @@
 		isGhost = false,
 	}: Props = $props();
 
+	const conflictsStore = ConflictsStore.get();
 	const libraryStore = LibraryStore.get();
 	const libraryScanStore = LibraryScanStore.get();
 	const noticesStore = NoticesStore.get();
@@ -257,6 +263,32 @@
 			class={['truncate', isLast ? 'text-right' : 'text-center']}
 			>{mod.version ?? '—'}</span
 		>
+	{:else if column === 'conflicts'}
+		{@const conflictFiles = conflictsStore.filesOf(mod)}
+		<span data-cell class="flex justify-center">
+			{#if conflictFiles.loses || conflictFiles.beats}
+				<button
+					type="button"
+					class="flex cursor-pointer items-center gap-1 font-mono text-md tabular-nums hover:opacity-80"
+					aria-label={t('loadOrder.conflicts.title')}
+					onclick={(event) => {
+						event.stopPropagation();
+						conflictsStore.opened = mod;
+					}}
+					ondblclick={(event) => event.stopPropagation()}
+				>
+					{#if conflictFiles.beats}
+						<span class="text-status-ok">{conflictFiles.beats}</span
+						>
+					{/if}
+					{#if conflictFiles.loses}
+						<span class="text-status-missing"
+							>{conflictFiles.loses}</span
+						>
+					{/if}
+				</button>
+			{/if}
+		</span>
 	{/if}
 {/snippet}
 

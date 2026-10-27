@@ -19,6 +19,11 @@
 	const scanLabel = $derived.by(() => {
 		const enrichment = libraryScanStore.enrichment;
 		if (enrichment?.step === 'times') return t('header.enrich.times');
+		if (enrichment?.step === 'index' || enrichment?.step === 'hash')
+			return t(`header.enrich.${enrichment.step}`, {
+				done: enrichment.done,
+				total: enrichment.total,
+			});
 		if (enrichment)
 			return t('header.enrich.progress', {
 				done: enrichment.done,
