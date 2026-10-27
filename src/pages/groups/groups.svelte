@@ -12,7 +12,6 @@
 	import Columns3CogIcon from '@lucide/svelte/icons/columns-3-cog';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import Layers2Icon from '@lucide/svelte/icons/layers-2';
-	import PanelTopIcon from '@lucide/svelte/icons/panel-top';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -64,9 +63,7 @@
 
 	let search = $state('');
 	let searchInput = $state<HTMLInputElement | null>(null);
-	let isPicking = $state(false);
 	let isCreating = $state(false);
-	let isCreatingSeparator = $state(false);
 	let editingSeparator = $state<Separator | null>(null);
 	let renaming = $state<Group | null>(null);
 	let deleting = $state<Group | null>(null);
@@ -128,8 +125,8 @@
 		table.handlePageKeydown(event, {
 			searchInput,
 			picker,
-			isPicking: () => isPicking,
-			closePicker: () => (isPicking = false),
+			isPicking: () => groupsStore.isPicking,
+			closePicker: () => (groupsStore.isPicking = false),
 			onDelete: () => askRemove(selectedMods()),
 		});
 	}
@@ -276,35 +273,19 @@
 				<Columns3CogIcon />
 				{t('modTable.settingsButton')}
 			</Button>
-			<Button
-				variant="secondary"
-				aria-haspopup="dialog"
-				onclick={() => (isCreatingSeparator = true)}
-			>
-				<PanelTopIcon />
-				{t('groups.addSeparator')}
-			</Button>
-			<Button
-				variant="pink"
-				aria-pressed={isPicking}
-				onclick={() => (isPicking = !isPicking)}
-			>
-				<PlusIcon />
-				{t('groups.addMods')}
-			</Button>
 		</div>
 
 		<ModTableView
 			{table}
-			isEmpty={!rows.length && !entries.length && !isPicking}
+			isEmpty={!rows.length && !entries.length && !groupsStore.isPicking}
 		>
 			{#snippet empty()}
-				<p class="px-11 py-6 text-md text-muted-foreground">
+				<p class="px-11 py-6 text-md text-muted-foreground select-none">
 					{t('groups.empty')}
 				</p>
 			{/snippet}
 			{#snippet noRows()}
-				<p class="px-11 py-6 text-md text-muted-foreground">
+				<p class="px-11 py-6 text-md text-muted-foreground select-none">
 					{entries.length ? t('groups.noMatch') : t('groups.empty')}
 				</p>
 			{/snippet}
@@ -395,7 +376,7 @@
 			{/snippet}
 		</ModTableView>
 
-		{#if isPicking}
+		{#if groupsStore.isPicking}
 			<ModPickerPanel
 				{picker}
 				target={{
@@ -403,7 +384,7 @@
 					name: group.name,
 					linkedCount: linked.length,
 				}}
-				onclose={() => (isPicking = false)}
+				onclose={() => (groupsStore.isPicking = false)}
 			/>
 		{/if}
 
@@ -417,7 +398,7 @@
 		{/if}
 	</div>
 
-	<GroupSeparatorDialog bind:open={isCreatingSeparator} {group} />
+	<GroupSeparatorDialog bind:open={groupsStore.isCreatingSeparator} {group} />
 	<GroupSeparatorDialog
 		bind:open={
 			() => editingSeparator !== null,

@@ -13,7 +13,7 @@
 
 	import { t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
-	import { AppStore, LoadOrderStore } from '@/lib/store';
+	import { AppStore, GroupsStore, LoadOrderStore } from '@/lib/store';
 
 	import ForceUpdateDialog from './force-update-dialog.svelte';
 	import ImportCollectionDialog from './import-collection-dialog.svelte';
@@ -33,6 +33,7 @@
 	const SHELL_SECONDARY = 'bg-raised hover:bg-active aria-expanded:bg-active';
 
 	const appStore = AppStore.get();
+	const groupsStore = GroupsStore.get();
 	const loadOrderStore = LoadOrderStore.get();
 
 	let isImporting = $state(false);
@@ -63,6 +64,21 @@
 		},
 	];
 
+	const GROUPS_ACTIONS: HeaderAction[] = [
+		{
+			labelKey: 'header.groups.addMods',
+			icon: PlusIcon,
+			isPrimary: true,
+			onclick: () => (groupsStore.isPicking = !groupsStore.isPicking),
+		},
+		{
+			labelKey: 'header.groups.separator',
+			icon: PanelTopIcon,
+			opensDialog: true,
+			onclick: () => (groupsStore.isCreatingSeparator = true),
+		},
+	];
+
 	const LIBRARY_ACTIONS: HeaderAction[] = [
 		{
 			labelKey: 'header.library.installMod',
@@ -87,6 +103,9 @@
 
 	const isLibrary = $derived(page.url.pathname.startsWith('/library'));
 	const isLoadOrder = $derived(page.url.pathname.startsWith('/load-order'));
+	const isGroups = $derived(
+		page.url.pathname.startsWith('/groups') && groupsStore.selected !== null
+	);
 </script>
 
 {#snippet actionButton(action: HeaderAction)}
@@ -115,6 +134,10 @@
 		{/each}
 		<LinkGroupMenu class="{SHELL_BUTTON} {SHELL_SECONDARY}" />
 		{#each LOAD_ORDER_TAIL as action (action.labelKey)}
+			{@render actionButton(action)}
+		{/each}
+	{:else if isGroups}
+		{#each GROUPS_ACTIONS as action (action.labelKey)}
 			{@render actionButton(action)}
 		{/each}
 	{/if}

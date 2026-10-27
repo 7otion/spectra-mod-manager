@@ -68,6 +68,9 @@ export class GroupsStore extends ConnectionStore {
 
 	#selectedId = $state<number | null>(null);
 
+	isPicking = $state(false);
+	isCreatingSeparator = $state(false);
+
 	readonly list = $derived(this.#groups.rows);
 	readonly isLoaded = $derived(this.#groups.loaded);
 	readonly selected = $derived(

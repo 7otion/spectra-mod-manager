@@ -141,7 +141,7 @@
 	<ul
 		{...props}
 		class="relative"
-		style:height="{table.virtualList.totalSize}px"
+		style:height="{table.rows.length ? table.virtualList.totalSize : 0}px"
 		onpointerdown={drag ? (event) => drag.arm(event) : undefined}
 		onpointerover={table.hasFlags ? showFlag : undefined}
 		onpointerout={table.hasFlags ? hideFlag : undefined}

@@ -55,44 +55,54 @@
 	</ul>
 </div>
 <SidebarDivider />
-<div class="flex flex-col gap-3 px-4 pt-4">
-	<SidebarHeading title={t('sidebar.downloads.nexus')} />
-	{#if nexusStore.isConnected}
-		<div class="flex items-center gap-3">
-			<span
-				class="grid size-8 shrink-0 place-items-center rounded-full bg-fill-2"
-			>
-				<UserIcon class="size-4" />
-			</span>
-			<span class="flex min-w-0 flex-col leading-snug">
-				<b class="truncate text-md font-semibold text-foreground">
-					{nexusStore.userName}
-				</b>
-				<span class="text-xs text-muted-foreground">
-					{t('sidebar.downloads.connected')}
+<div class="flex flex-col pt-4">
+	<SidebarHeading title={t('sidebar.downloads.nexus')}>
+		{#snippet icon()}
+			<img src="/nexus-logo.png" alt="" class="size-6" />
+		{/snippet}
+	</SidebarHeading>
+	<div class="flex flex-col gap-3 px-4 pt-1">
+		{#if nexusStore.isConnected}
+			<div class="flex items-center gap-3">
+				<span
+					class="grid size-8 shrink-0 place-items-center rounded-full bg-fill-2"
+				>
+					<UserIcon class="size-4" />
 				</span>
-			</span>
-		</div>
-		<p class="text-xs text-muted-foreground">
-			{t('sidebar.downloads.hint')}
-		</p>
-		<Button
-			variant="ghost"
-			size="sm"
-			class="self-start"
-			onclick={() => (isDisconnecting = true)}
-		>
-			<LogOutIcon />
-			{t('settings.accounts.nexus.disconnect')}
-		</Button>
-	{:else}
-		<p class="text-xs text-muted-foreground">
-			{t('sidebar.downloads.hint')}
-		</p>
-		<Button variant="pink" size="sm" onclick={() => (isConnecting = true)}>
-			{t('sidebar.downloads.connect')}
-		</Button>
-	{/if}
+				<span class="flex min-w-0 flex-col leading-snug">
+					<b class="truncate text-md font-semibold text-foreground">
+						{nexusStore.userName}
+					</b>
+					<span class="text-xs text-muted-foreground">
+						{t('sidebar.downloads.connected')}
+					</span>
+				</span>
+			</div>
+			<p class="text-xs text-muted-foreground">
+				{t('sidebar.downloads.hint')}
+			</p>
+			<Button
+				variant="ghost"
+				size="sm"
+				class="self-start"
+				onclick={() => (isDisconnecting = true)}
+			>
+				<LogOutIcon />
+				{t('settings.accounts.nexus.disconnect')}
+			</Button>
+		{:else}
+			<p class="text-xs text-muted-foreground">
+				{t('sidebar.downloads.hint')}
+			</p>
+			<Button
+				variant="pink"
+				size="sm"
+				onclick={() => (isConnecting = true)}
+			>
+				{t('sidebar.downloads.connect')}
+			</Button>
+		{/if}
+	</div>
 </div>
 <div class="flex-1"></div>
 <p class="px-4 py-3 text-xs text-muted-foreground">

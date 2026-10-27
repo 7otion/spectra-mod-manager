@@ -228,6 +228,7 @@
 	</div>
 
 	{#if picker.selectedMods.length}
+		{@const stacked = picker.selectedMods.slice(0, 3)}
 		<div class="border-t border-line bg-black/20 px-3.5 py-3">
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
@@ -237,16 +238,28 @@
 					picker.isDragging && 'opacity-35'
 				)}
 			>
-				<span class="relative h-8.5 w-15.5 shrink-0">
-					{#each picker.selectedMods.slice(0, 3) as mod, index (mod.id)}
-						<span
-							class="absolute"
-							style:left="{index * 8}px"
-							style:top="{8 - index * 4}px"
-						>
-							<ModCover {mod} size="compact" />
-						</span>
-					{/each}
+				<span
+					class="flex h-8.5 w-15.5 shrink-0 items-center justify-center"
+				>
+					<span
+						class="relative"
+						style:width="calc(var(--thumb-compact) + {(stacked.length -
+							1) *
+							8}px)"
+						style:height="calc(var(--thumb-compact) + {(stacked.length -
+							1) *
+							4}px)"
+					>
+						{#each stacked as mod, index (mod.id)}
+							<span
+								class="absolute"
+								style:left="{index * 8}px"
+								style:top="{(stacked.length - 1 - index) * 4}px"
+							>
+								<ModCover {mod} size="compact" />
+							</span>
+						{/each}
+					</span>
 				</span>
 				<span class="flex min-w-0 flex-1 flex-col leading-snug">
 					<b class="text-sm font-semibold">

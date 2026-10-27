@@ -36,7 +36,7 @@
 	aria-label={t('nav.sections')}
 	class="flex w-rail shrink-0 flex-col items-center gap-1.5 border-r border-line bg-tone-0 py-3"
 >
-	<Tooltip.Provider delayDuration={1000}>
+	<Tooltip.Provider delayDuration={500}>
 		{#each navRoutes as route (route.id)}
 			<RailButton
 				{route}
