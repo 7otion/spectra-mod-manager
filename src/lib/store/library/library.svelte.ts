@@ -2,6 +2,7 @@ import { ConnectionStore } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
+import { cyclicEdges } from '@/lib/graph';
 import { t } from '@/lib/i18n';
 import {
 	Group,
@@ -164,6 +165,19 @@ export class LibraryStore extends ConnectionStore {
 	readonly #dependentsByRef = $derived(
 		this.#dependencies.collection.groupBy('required_ref')
 	);
+	readonly #cyclicDependencyIds = $derived.by(() => {
+		const edges = this.#dependencies.rows.flatMap((dependency) => {
+			const target = this.#steamModsByRef[dependency.required_ref];
+			return target ? [{ dependency, target: target.id }] : [];
+		});
+		return Object.fromEntries(
+			cyclicEdges(
+				edges,
+				(edge) => edge.dependency.mod_id,
+				(edge) => edge.target
+			).map((edge) => [edge.dependency.id, true])
+		) as Record<number, true>;
+	});
 	readonly #steamModsByRef = $derived(
 		Object.fromEntries(
 			this.list
@@ -279,16 +293,28 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	dependenciesOf(mod: Mod): ModDependencies {
-		const requires = (this.#dependenciesByModId.get(mod.id) ?? []).map(
-			(dependency) => ({
-				dependency,
-				mod: this.#steamModsByRef[dependency.required_ref] ?? null,
-			})
+		const cyclic = this.#cyclicDependencyIds;
+		const requires = (this.#dependenciesByModId.get(mod.id) ?? []).flatMap(
+			(dependency) =>
+				dependency.id in cyclic
+					? []
+					: [
+							{
+								dependency,
+								mod:
+									this.#steamModsByRef[
+										dependency.required_ref
+									] ?? null,
+							},
+						]
 		);
 		const requiredBy =
 			mod.source === 'steam'
 				? (this.#dependentsByRef.get(mod.source_ref) ?? []).flatMap(
-						(dependency) => this.#modsById[dependency.mod_id] ?? []
+						(dependency) =>
+							dependency.id in cyclic
+								? []
+								: (this.#modsById[dependency.mod_id] ?? [])
 					)
 				: [];
 		return { requires, requiredBy };
