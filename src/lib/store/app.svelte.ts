@@ -6,6 +6,9 @@ export class AppStore extends Store {
 	isMaximized = $state(false);
 	version = $state('');
 	isInstallingMod = $state(false);
+	isImportingV1 = $state(false);
+	isSettingsOpen = $state(false);
+	v1Folder = $state<string | null>(null);
 	installPath = $state<string | null>(null);
 
 	constructor() {
@@ -32,5 +35,11 @@ export class AppStore extends Store {
 	openInstallMod(path: string | null = null): void {
 		this.installPath = path;
 		this.isInstallingMod = true;
+	}
+
+	openImportV1(folder: string | null = null): void {
+		this.isSettingsOpen = false;
+		this.v1Folder = folder;
+		this.isImportingV1 = true;
 	}
 }

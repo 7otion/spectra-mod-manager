@@ -13,6 +13,7 @@
 	import LinkGroupMenu from '@/components/link-group-menu.svelte';
 	import { Button } from '@/components/ui/button';
 
+	import ImportV1Dialog from '@/shell/settings/import-v1-dialog.svelte';
 	import ManageGroupsDialog from '@/shell/sidebar/manage-groups-dialog.svelte';
 	import ManageProfilesDialog from '@/shell/sidebar/manage-profiles-dialog.svelte';
 
@@ -167,4 +168,5 @@
 <ForceUpdateDialog bind:open={isForceUpdating} />
 <ManageProfilesDialog bind:open={isManagingProfiles} />
 <ManageGroupsDialog bind:open={isManagingGroups} />
+<ImportV1Dialog />
 <WorkshopDownloadsDialog />

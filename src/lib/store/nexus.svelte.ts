@@ -148,6 +148,19 @@ export class NexusStore extends Store {
 		}
 	}
 
+	async adopt(apiKey: string): Promise<boolean> {
+		const account = await invoke<NexusAccount>('validate_nexus_key', {
+			api_key: apiKey,
+		}).catch(() => null);
+		if (!account) return false;
+		await invoke('set_nxm_handler', { enabled: true });
+		await this.#settingsStore.current!.update({
+			nexus_api_key: account.api_key,
+			nexus_user_name: account.user_name,
+		});
+		return true;
+	}
+
 	cancel(): void {
 		this.#attempt++;
 		this.isConnecting = false;

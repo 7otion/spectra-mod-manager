@@ -6,17 +6,23 @@
 
 	import { t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
+	import { AppStore } from '@/lib/store';
 
 	import SettingRow from './setting-row.svelte';
 
-	const SOURCES: { titleKey: MessageKey; descriptionKey: MessageKey }[] = [
+	type Source = {
+		titleKey: MessageKey;
+		descriptionKey: MessageKey;
+		onclick: () => void;
+	};
+
+	const appStore = AppStore.get();
+
+	const SOURCES: Source[] = [
 		{
 			titleKey: 'settings.import.tmoV1.title',
 			descriptionKey: 'settings.import.tmoV1.description',
-		},
-		{
-			titleKey: 'settings.import.wh3ModManager.title',
-			descriptionKey: 'settings.import.wh3ModManager.description',
+			onclick: () => appStore.openImportV1(),
 		},
 	];
 </script>
@@ -31,7 +37,12 @@
 				title={t(source.titleKey)}
 				description={t(source.descriptionKey)}
 			>
-				<Button variant="secondary" size="sm">
+				<Button
+					variant="secondary"
+					size="sm"
+					aria-haspopup="dialog"
+					onclick={source.onclick}
+				>
 					<UploadIcon />
 					{t('settings.import.import')}
 				</Button>

@@ -4,17 +4,18 @@
 	import RailAction from '@/shell/rail/rail-action.svelte';
 
 	import { t } from '@/lib/i18n';
+	import { AppStore } from '@/lib/store';
 
 	import SettingsDialog from './settings-dialog.svelte';
 
-	let isOpen = $state(false);
+	const appStore = AppStore.get();
 </script>
 
 <RailAction
 	icon={SettingsIcon}
 	label={t('settings.title')}
-	active={isOpen}
-	onclick={() => (isOpen = true)}
+	active={appStore.isSettingsOpen}
+	onclick={() => (appStore.isSettingsOpen = true)}
 />
 
-<SettingsDialog bind:open={isOpen} />
+<SettingsDialog bind:open={appStore.isSettingsOpen} />

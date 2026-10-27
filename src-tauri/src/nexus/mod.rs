@@ -10,6 +10,7 @@ pub mod nexus_mod_details;
 pub mod resolve_nxm_link;
 pub mod set_nxm_handler;
 mod sso;
+pub mod validate_nexus_key;
 
 pub const NXM_SCHEME: &str = "nxm";
 

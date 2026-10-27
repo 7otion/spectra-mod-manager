@@ -19,6 +19,8 @@ missing = "The language file for \"{id}\" is missing. English is used instead."
 
 # Shared words used in many places.
 [common]
+back = "Back"
+retry = "Retry"
 pin = "Pin"
 unpin = "Unpin"
 new = "New"
@@ -888,11 +890,60 @@ import = "Import"
 
 [settings.import.tmoV1]
 title = "Import from TMO v1"
-description = "Profiles, separators, tags and custom titles"
+description = "Profiles, separators, local mods, tags and custom titles"
 
-[settings.import.wh3ModManager]
-title = "Import from WH3 Mod Manager"
-description = "Presets become profiles"
+[settings.import.v1]
+title = "Import from TMO v1"
+forGame = "for {game}"
+found = "Found TMO v1 data"
+notFound = "No TMO v1 data in the usual place"
+otherFolder = "Other folder"
+loading = "Reading v1 data"
+whatToImport = "What to import"
+renamed = "“{name}” exists here, so it comes in as “{finalName}”"
+entries = { one = "{count} entry", other = "{count} entries" }
+includeOff = "Keep switched-off mods in the profiles, switched off"
+includeOffHint = "Unticked, each profile keeps only the mods that were on; the rest stay in your library."
+localModsHint = "{count} · {size}"
+copy = "Copy"
+move = "Move"
+transferHint = "Copy leaves v1 completely untouched. Move takes the files out of v1: instant on the same drive; from another drive they are copied and the v1 originals go to the Recycle Bin."
+missingWarning = "Mods that v1 lists but your library does not have are skipped and listed at the end."
+confirmTitle = "Start the import?"
+confirmDescription = "With many local mods this can take a while, and the import cannot be cancelled midway. Back up your v1 folder first if you want to be safe."
+confirm = "Import"
+importing = "Importing"
+phaseMods = "Local mod {index} of {total} · {name}"
+phaseScan = "Adding the local mods to your library"
+phaseDatabase = "Writing profiles, separators, tags and titles"
+done = "Import complete"
+nexusImported = "Nexus account connected"
+nexusInvalid = "The v1 Nexus key is no longer valid; connect again in Settings › Accounts & tools"
+notFoundTitle = "Not in your library"
+notFoundHint = "v1 listed these, but your library does not have them, so the profiles skip them. Subscribe or install them again, then add them to the profiles."
+failedTitle = "Local mods that could not be brought over"
+
+[settings.import.v1.steps]
+source = "Source"
+preview = "Preview"
+import = "Import"
+summary = "Summary"
+
+[settings.import.v1.items]
+profiles = "Profiles"
+separators = "Separators"
+localMods = "Local mods"
+customTitles = "Custom titles"
+tags = "Your tags"
+nexus = "Nexus account"
+
+[settings.import.v1.summaryItems]
+profiles = { one = "{count} profile", other = "{count} profiles" }
+entries = { one = "{count} entry", other = "{count} entries" }
+separators = { one = "{count} separator", other = "{count} separators" }
+localMods = { one = "{count} local mod", other = "{count} local mods" }
+customTitles = { one = "{count} custom title", other = "{count} custom titles" }
+tags = { one = "{count} tag", other = "{count} tags" }
 
 [settings.about]
 version = "TMO {version}"

@@ -2,6 +2,7 @@ mod archive;
 mod downloads;
 mod error;
 mod games;
+mod import_v1;
 mod languages;
 mod launch;
 mod library;
@@ -83,6 +84,9 @@ pub fn run() {
             downloads::pause_download::pause_download,
             downloads::start_download::start_download,
             games::list_games::list_games,
+            import_v1::find_v1_data::find_v1_data,
+            import_v1::move_v1_mod::move_v1_mod,
+            import_v1::read_v1_data::read_v1_data,
             languages::export_language_template::export_language_template,
             languages::install_language_pack::install_language_pack,
             languages::list_language_packs::list_language_packs,
@@ -113,6 +117,7 @@ pub fn run() {
             nexus::nexus_mod_details::nexus_mod_details,
             nexus::resolve_nxm_link::resolve_nxm_link,
             nexus::set_nxm_handler::set_nxm_handler,
+            nexus::validate_nexus_key::validate_nexus_key,
             s7forge::install_s7forge::install_s7forge,
             s7forge::latest_s7forge_version::latest_s7forge_version,
             s7forge::s7forge_installed::s7forge_installed,

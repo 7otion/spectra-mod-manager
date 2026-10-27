@@ -306,7 +306,7 @@ impl Installs {
     }
 }
 
-fn sanitise(name: &str) -> String {
+pub(crate) fn sanitise(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|character| {
@@ -325,7 +325,7 @@ fn sanitise(name: &str) -> String {
     }
 }
 
-fn unique_folder(parent: &Path, name: &str) -> PathBuf {
+pub(crate) fn unique_folder(parent: &Path, name: &str) -> PathBuf {
     let first = parent.join(name);
     if !first.exists() {
         return first;
