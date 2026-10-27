@@ -123,6 +123,9 @@
 			<Button
 				variant="ghost"
 				size="xs"
+				disabled={!noticesStore.toSubscribe(
+					noticesStore.missingRequirements
+				).length}
 				onclick={() => onsubscribe(noticesStore.missingRequirements)}
 			>
 				<DownloadIcon />

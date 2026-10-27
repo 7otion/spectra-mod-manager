@@ -1,7 +1,10 @@
-import { Store } from '@7otion-tauri/orm';
+import { Model, Store } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { untrack } from 'svelte';
+
+import { ModDependency, type Mod } from '@/lib/models';
+import { parseWorkshopId } from '@/lib/steam-links';
 
 import { GamesStore } from './games.svelte';
 import { LibraryStore } from './library';
@@ -25,7 +28,19 @@ export type NexusModDetails = {
 	uploaded_by: string | null;
 	picture_url: string | null;
 	tags: string[];
+	requirements: NexusRequirement[];
 };
+
+export type NexusRequirement = {
+	mod_id: number;
+	game_id: number;
+	mod_name: string;
+	external: boolean;
+	url: string;
+	notes: string;
+};
+
+type DependencyRow = Parameters<typeof ModDependency.createMany>[0][number];
 
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
@@ -100,6 +115,7 @@ export class NexusStore extends Store {
 						? details.updated_timestamp
 						: mod.seen_updated_at,
 				});
+				await this.applyRequirements(mod, details);
 			}
 		} finally {
 			this.isChecking = false;
@@ -112,6 +128,47 @@ export class NexusStore extends Store {
 			initial: 0,
 			is: (value): value is number => typeof value === 'number',
 		};
+	}
+
+	async applyRequirements(mod: Mod, details: NexusModDetails): Promise<void> {
+		await Model.database.transaction(async (tx) => {
+			const previous = await ModDependency.query()
+				.where('mod_id', mod.id)
+				.whereIn('origin', ['steam', 'nexus'])
+				.toArray(tx);
+			await ModDependency.deleteMany(previous, tx);
+			await ModDependency.createMany(
+				details.requirements.flatMap((requirement) =>
+					NexusStore.dependencyOf(mod, requirement)
+				),
+				tx
+			);
+		});
+	}
+
+	private static dependencyOf(
+		mod: Mod,
+		requirement: NexusRequirement
+	): DependencyRow[] {
+		const base = {
+			mod_id: mod.id,
+			required_title: requirement.mod_name,
+			optional: false,
+			notes: requirement.notes.trim() || null,
+		};
+		if (!requirement.external)
+			return [
+				{
+					...base,
+					required_ref: String(requirement.mod_id),
+					origin: 'nexus',
+				},
+			];
+		const workshopId = parseWorkshopId(requirement.url);
+		if (workshopId)
+			return [{ ...base, required_ref: workshopId, origin: 'steam' }];
+		if (!requirement.url) return [];
+		return [{ ...base, required_ref: requirement.url, origin: 'nexus' }];
 	}
 
 	async modDetails(

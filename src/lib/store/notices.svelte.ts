@@ -293,7 +293,7 @@ export class NoticesStore extends ConnectionStore {
 		);
 	});
 	readonly missingRequirements = $derived(
-		this.list.flatMap((notice) =>
+		this.shown.flatMap((notice) =>
 			notice.category === 'missing' ? notice.requirements : []
 		)
 	);
@@ -382,7 +382,7 @@ export class NoticesStore extends ConnectionStore {
 
 	async moveAllToFix(): Promise<void> {
 		for (let round = 0; round < 5; round++) {
-			const pending = this.list.filter(
+			const pending = this.shown.filter(
 				(notice): notice is OrderNotice => notice.category === 'order'
 			);
 			if (!pending.length) return;
@@ -430,7 +430,7 @@ export class NoticesStore extends ConnectionStore {
 
 	async markAllSeen(): Promise<void> {
 		await this.#libraryStore.markSeen(
-			this.list.flatMap((notice) =>
+			this.shown.flatMap((notice) =>
 				notice.category === 'steam' || notice.category === 'nexus'
 					? [notice.mod]
 					: []

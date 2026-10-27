@@ -13,6 +13,7 @@ impl Migration for CreateModDependenciesTable {
             table.text("required_title").nullable();
             table.boolean("optional").default(false);
             table.text("origin");
+            table.text("notes").nullable();
             table.index(&["origin", "required_ref"]);
         });
     }

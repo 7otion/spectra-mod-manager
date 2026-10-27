@@ -2,7 +2,7 @@ import { Column, Model } from '@7otion-tauri/orm';
 
 import { oneOf } from '@/lib/utils';
 
-export const DEPENDENCY_ORIGINS = ['steam', 'game'] as const;
+export const DEPENDENCY_ORIGINS = ['steam', 'game', 'nexus'] as const;
 export type DependencyOrigin = (typeof DEPENDENCY_ORIGINS)[number];
 
 export class ModDependency extends Model<typeof ModDependency.schema> {
@@ -15,6 +15,7 @@ export class ModDependency extends Model<typeof ModDependency.schema> {
 			required_title: Column.text().nullable(),
 			optional: Column.boolean(),
 			origin: Column.text<DependencyOrigin>(),
+			notes: Column.text().nullable(),
 		},
 	});
 

@@ -6,7 +6,7 @@
 
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
-	import { workshopPageUrl } from '@/lib/steam-links';
+	import { workshopClientUrl, workshopPageUrl } from '@/lib/steam-links';
 	import { LibraryStore, SettingsStore } from '@/lib/store';
 
 	type Props = {
@@ -52,9 +52,7 @@
 	</ContextMenu.Item>
 {/if}
 {#if steamId}
-	<ContextMenu.Item
-		onSelect={() => openUrl(`steam://url/CommunityFilePage/${steamId}`)}
-	>
+	<ContextMenu.Item onSelect={() => openUrl(workshopClientUrl(steamId))}>
 		{t('modDetails.actions.openInSteam')}
 	</ContextMenu.Item>
 {/if}

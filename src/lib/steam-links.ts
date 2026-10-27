@@ -9,6 +9,10 @@ export function workshopPageUrl(id: string): string {
 	return `${WORKSHOP_PAGE_URL}${id}`;
 }
 
+export function workshopClientUrl(id: string): string {
+	return `steam://url/CommunityFilePage/${id}`;
+}
+
 export function parseWorkshopId(text: string): string | null {
 	const trimmed = text.trim();
 	if (WORKSHOP_ID.test(trimmed)) return trimmed;

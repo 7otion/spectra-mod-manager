@@ -4,6 +4,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 
 import { cyclicEdges } from '@/lib/graph';
 import { t } from '@/lib/i18n';
+import { workshopClientUrl } from '@/lib/steam-links';
 import {
 	Group,
 	GroupEntry,
@@ -197,6 +198,13 @@ export class LibraryStore extends ConnectionStore {
 				.map((mod) => [mod.game_ref!.toLowerCase(), mod])
 		) as Record<string, Mod>
 	);
+	readonly #nexusModsById = $derived(
+		Object.fromEntries(
+			this.list
+				.filter((mod) => mod.nexus_mod_id !== null)
+				.map((mod) => [String(mod.nexus_mod_id), mod])
+		) as Record<string, Mod>
+	);
 	readonly #modsById = $derived(LibraryStore.byId(this.list));
 	readonly #searchTexts = $derived(
 		Object.fromEntries(
@@ -317,6 +325,7 @@ export class LibraryStore extends ConnectionStore {
 			...(mod.game_ref === null
 				? []
 				: [`game:${mod.game_ref.toLowerCase()}`]),
+			...(mod.nexus_mod_id === null ? [] : [`nexus:${mod.nexus_mod_id}`]),
 		];
 		const requiredBy = keys
 			.flatMap((key) =>
@@ -331,24 +340,44 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	requiredMod(dependency: ModDependency): Mod | null {
-		return (
-			(dependency.origin === 'steam'
-				? this.#steamModsByRef[dependency.required_ref]
-				: this.#gameModsByRef[dependency.required_ref.toLowerCase()]) ??
-			null
-		);
+		switch (dependency.origin) {
+			case 'steam':
+				return this.#steamModsByRef[dependency.required_ref] ?? null;
+			case 'game':
+				return (
+					this.#gameModsByRef[
+						dependency.required_ref.toLowerCase()
+					] ?? null
+				);
+			case 'nexus':
+				return this.#nexusModsById[dependency.required_ref] ?? null;
+		}
 	}
 
 	missingRequirementsOf(mod: Mod): ModDependency[] {
 		return (this.#dependenciesByModId.get(mod.id) ?? []).filter(
-			(dependency) => this.requiredMod(dependency) === null
+			(dependency) =>
+				!LibraryStore.isExternal(dependency) &&
+				this.requiredMod(dependency) === null
+		);
+	}
+
+	static isExternal(dependency: ModDependency): boolean {
+		return (
+			dependency.origin === 'nexus' &&
+			!/^\d+$/.test(dependency.required_ref)
 		);
 	}
 
 	private static requirementKey(dependency: ModDependency): string {
-		return dependency.origin === 'steam'
-			? `steam:${dependency.required_ref}`
-			: `game:${dependency.required_ref.toLowerCase()}`;
+		switch (dependency.origin) {
+			case 'steam':
+				return `steam:${dependency.required_ref}`;
+			case 'game':
+				return `game:${dependency.required_ref.toLowerCase()}`;
+			case 'nexus':
+				return `nexus:${dependency.required_ref}`;
+		}
 	}
 
 	async setCustomTitle(mod: Mod, title: string | null): Promise<void> {
@@ -382,7 +411,7 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	async openInSteam(mod: Mod): Promise<void> {
-		await openUrl(`steam://url/CommunityFilePage/${mod.source_ref}`);
+		await openUrl(workshopClientUrl(mod.source_ref));
 	}
 
 	async openFolder(mod: Mod): Promise<void> {

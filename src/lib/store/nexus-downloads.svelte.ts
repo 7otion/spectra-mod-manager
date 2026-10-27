@@ -302,6 +302,9 @@ export class NexusDownloadsStore extends ConnectionStore {
 				remote_updated_at: now,
 				seen_updated_at: now,
 			});
+		if (details)
+			for (const mod of mods)
+				await this.#nexusStore.applyRequirements(mod, details);
 		if (details?.tags.length)
 			await Model.database.transaction((tx) =>
 				LibraryScanStore.applyTags(

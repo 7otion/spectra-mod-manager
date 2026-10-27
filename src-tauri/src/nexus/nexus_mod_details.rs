@@ -4,8 +4,7 @@ use super::{API, client, fetch_json};
 use crate::error::AppError;
 
 const GRAPHQL: &str = "https://api.nexusmods.com/v2/graphql";
-const TAGS_QUERY: &str =
-    "query Tags($ids: [CompositeIdInput!]!) { legacyMods(ids: $ids) { nodes { tags { name } } } }";
+const GRAPH_QUERY: &str = "query Details($ids: [CompositeIdInput!]!) { legacyMods(ids: $ids) { nodes { tags { name } modRequirements { nexusRequirements(count: 50) { nodes { modId gameId modName externalRequirement url notes } } } } } }";
 
 #[derive(Deserialize, Serialize)]
 pub struct ModDetails {
@@ -21,16 +20,28 @@ pub struct ModDetails {
     picture_url: Option<String>,
     #[serde(default)]
     tags: Vec<String>,
+    #[serde(default)]
+    requirements: Vec<NexusRequirement>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct NexusRequirement {
+    mod_id: u32,
+    game_id: u32,
+    mod_name: String,
+    external: bool,
+    url: String,
+    notes: String,
 }
 
 #[derive(Serialize)]
-struct TagsRequest {
+struct GraphRequest {
     query: &'static str,
-    variables: TagsVariables,
+    variables: GraphVariables,
 }
 
 #[derive(Serialize)]
-struct TagsVariables {
+struct GraphVariables {
     ids: [CompositeId; 1],
 }
 
@@ -42,29 +53,66 @@ struct CompositeId {
 }
 
 #[derive(Deserialize)]
-struct TagsReply {
-    data: Option<TagsData>,
+struct GraphReply {
+    data: Option<GraphData>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct TagsData {
-    legacy_mods: TagsPage,
+struct GraphData {
+    legacy_mods: GraphPage,
 }
 
 #[derive(Deserialize)]
-struct TagsPage {
-    nodes: Vec<TaggedMod>,
+struct GraphPage {
+    nodes: Vec<GraphMod>,
 }
 
 #[derive(Deserialize)]
-struct TaggedMod {
+#[serde(rename_all = "camelCase")]
+struct GraphMod {
     tags: Vec<Tag>,
+    mod_requirements: RequirementsReply,
 }
 
 #[derive(Deserialize)]
 struct Tag {
     name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequirementsReply {
+    nexus_requirements: RequirementPage,
+}
+
+#[derive(Deserialize)]
+struct RequirementPage {
+    nodes: Vec<RequirementNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequirementNode {
+    mod_id: String,
+    game_id: String,
+    mod_name: String,
+    external_requirement: bool,
+    url: String,
+    notes: String,
+}
+
+impl RequirementNode {
+    fn into_requirement(self) -> NexusRequirement {
+        NexusRequirement {
+            mod_id: self.mod_id.parse().unwrap_or(0),
+            game_id: self.game_id.parse().unwrap_or(0),
+            mod_name: self.mod_name,
+            external: self.external_requirement,
+            url: self.url,
+            notes: self.notes,
+        }
+    }
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -76,21 +124,33 @@ pub async fn nexus_mod_details(
     let client = client(&api_key)?;
     let mut details: ModDetails =
         fetch_json(&client, &format!("{API}/games/{domain}/mods/{mod_id}.json")).await?;
-    match tags_of(&client, details.game_id, mod_id).await {
-        Ok(tags) => details.tags = tags,
-        Err(error) => tracing::warn!("couldn't read Nexus tags for mod {mod_id}: {error}"),
+    match graph_of(&client, details.game_id, mod_id).await {
+        Ok(Some(node)) => {
+            details.tags = node.tags.into_iter().map(|tag| tag.name).collect();
+            details.requirements = node
+                .mod_requirements
+                .nexus_requirements
+                .nodes
+                .into_iter()
+                .map(RequirementNode::into_requirement)
+                .collect();
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!("couldn't read Nexus tags and requirements for mod {mod_id}: {error}")
+        }
     }
     Ok(details)
 }
 
-async fn tags_of(
+async fn graph_of(
     client: &reqwest::Client,
     game_id: u32,
     mod_id: u32,
-) -> Result<Vec<String>, AppError> {
-    let request = TagsRequest {
-        query: TAGS_QUERY,
-        variables: TagsVariables {
+) -> Result<Option<GraphMod>, AppError> {
+    let request = GraphRequest {
+        query: GRAPH_QUERY,
+        variables: GraphVariables {
             ids: [CompositeId { game_id, mod_id }],
         },
     };
@@ -99,13 +159,8 @@ async fn tags_of(
     if !status.is_success() {
         return Err(AppError::Custom(format!("GraphQL answered {status}")));
     }
-    let reply: TagsReply = response.json().await?;
+    let reply: GraphReply = response.json().await?;
     Ok(reply
         .data
-        .map(|data| data.legacy_mods.nodes)
-        .unwrap_or_default()
-        .into_iter()
-        .flat_map(|node| node.tags)
-        .map(|tag| tag.name)
-        .collect())
+        .and_then(|data| data.legacy_mods.nodes.into_iter().next()))
 }

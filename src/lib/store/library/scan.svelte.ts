@@ -614,6 +614,7 @@ export class LibraryScanStore extends ConnectionStore {
 					required_title: name.replace(/\.pack$/i, ''),
 					optional: true,
 					origin: 'game' as const,
+					notes: null,
 				}))
 			),
 			tx
@@ -641,6 +642,7 @@ export class LibraryScanStore extends ConnectionStore {
 					required_title: required.title,
 					optional: false,
 					origin: 'steam' as const,
+					notes: null,
 				}))
 			),
 			tx

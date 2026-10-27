@@ -1,7 +1,9 @@
 <script lang="ts">
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import ImageOffIcon from '@lucide/svelte/icons/image-off';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
+	import { openUrl } from '@tauri-apps/plugin-opener';
 
 	import ModContextMenuItems from '@/components/mod-context-menu-items.svelte';
 	import SubscribeRequirementsDialog from '@/components/subscribe-requirements-dialog.svelte';
@@ -10,8 +12,11 @@
 
 	import { formatSize, t } from '@/lib/i18n';
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
-	import type { Mod } from '@/lib/models';
+	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
+	import type { Mod, ModDependency } from '@/lib/models';
+	import { nexusModPageUrl } from '@/lib/nexus-links';
 	import {
+		GamesStore,
 		LibraryStore,
 		ProfilesStore,
 		WorkshopDownloadsStore,
@@ -25,9 +30,11 @@
 	};
 
 	type Status = 'on' | 'off' | 'absent';
+	type Kind = ModDependency['origin'] | 'external';
 
 	let { mod, onopen }: Props = $props();
 
+	const gamesStore = GamesStore.get();
 	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
 	const downloadsStore = WorkshopDownloadsStore.get();
@@ -55,6 +62,25 @@
 				requirement.mod !== null && statusOf(requirement.mod) !== 'on'
 		).length
 	);
+
+	function kindOf(dependency: ModDependency): Kind {
+		if (LibraryStore.isExternal(dependency)) return 'external';
+		return dependency.origin;
+	}
+
+	function linkOf(dependency: ModDependency): string | null {
+		switch (kindOf(dependency)) {
+			case 'external':
+				return dependency.required_ref;
+			case 'nexus':
+				return nexusModPageUrl(
+					gamesStore.current?.nexus_domain ?? '',
+					dependency.required_ref
+				);
+			default:
+				return null;
+		}
+	}
 
 	function statusOf(other: Mod): Status {
 		const entry = libraryStore
@@ -101,7 +127,7 @@
 	}
 </script>
 
-{#snippet row(other: Mod)}
+{#snippet row(other: Mod, notes: string | null)}
 	{@const status = statusOf(other)}
 	<ContextMenu.Root>
 		<ContextMenu.Trigger>
@@ -130,6 +156,13 @@
 							>
 								{bylineOf(other)}
 							</span>
+							{#if notes}
+								<span
+									class="text-foreground-3 truncate text-xs italic"
+								>
+									{notes}
+								</span>
+							{/if}
 						</span>
 						{#if status === 'on'}
 							<ChevronRightIcon
@@ -184,8 +217,10 @@
 	</h3>
 	{#each dependencies.requires as requirement (requirement.dependency.id)}
 		{#if requirement.mod}
-			{@render row(requirement.mod)}
+			{@render row(requirement.mod, requirement.dependency.notes)}
 		{:else}
+			{@const kind = kindOf(requirement.dependency)}
+			{@const link = linkOf(requirement.dependency)}
 			<ContextMenu.Root>
 				<ContextMenu.Trigger>
 					{#snippet child({ props })}
@@ -213,14 +248,18 @@
 								</b>
 								<span class="text-xs text-status-missing">
 									{t(
-										requirement.dependency.origin ===
-											'steam'
-											? 'modDetails.dependencies.notInLibrary'
-											: 'modDetails.dependencies.notInLibraryGame'
+										`modDetails.dependencies.notInLibrary.${kind}`
 									)}
 								</span>
+								{#if requirement.dependency.notes}
+									<span
+										class="text-foreground-3 truncate text-xs italic"
+									>
+										{requirement.dependency.notes}
+									</span>
+								{/if}
 							</span>
-							{#if requirement.dependency.origin === 'steam'}
+							{#if kind === 'steam'}
 								<Button
 									variant="secondary"
 									size="sm"
@@ -228,6 +267,24 @@
 									onclick={() => subscribe([requirement])}
 								>
 									{t('modDetails.dependencies.subscribe')}
+								</Button>
+							{:else if link}
+								<Button
+									variant="secondary"
+									size="sm"
+									onclick={() => openUrl(link)}
+								>
+									{#if kind === 'nexus'}
+										{@render sourceIcon('nexus', 14)}
+										{t(
+											'modDetails.dependencies.open.nexus'
+										)}
+									{:else}
+										<ExternalLinkIcon />
+										{t(
+											'modDetails.dependencies.open.external'
+										)}
+									{/if}
 								</Button>
 							{/if}
 						</div>
@@ -254,7 +311,7 @@
 		{t('modDetails.dependencies.requiredBy')}
 	</h3>
 	{#each dependencies.requiredBy as other (other.id)}
-		{@render row(other)}
+		{@render row(other, null)}
 	{:else}
 		<p class="text-sm text-muted-foreground">
 			{t('modDetails.dependencies.notRequired')}

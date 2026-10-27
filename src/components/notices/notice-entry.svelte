@@ -17,7 +17,9 @@
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
 	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
 	import type { Mod, ModDependency } from '@/lib/models';
+	import { nexusModPageUrl } from '@/lib/nexus-links';
 	import {
+		GamesStore,
 		GroupsStore,
 		LibraryStore,
 		LoadOrderStore,
@@ -36,6 +38,7 @@
 
 	let { notice, isResolved, onremove, onsubscribe }: Props = $props();
 
+	const gamesStore = GamesStore.get();
 	const groupsStore = GroupsStore.get();
 	const libraryStore = LibraryStore.get();
 	const loadOrderStore = LoadOrderStore.get();
@@ -164,27 +167,56 @@
 		</span>
 		{#if !isResolved}
 			<span class="flex items-center gap-1 pt-1.5">
-				{#if notice.category === 'missing' && notice.requirements.some((requirement) => requirement.origin === 'steam')}
+				{#if notice.category === 'missing'}
 					{@const subscribable = notice.requirements.filter(
 						(requirement) => requirement.origin === 'steam'
 					)}
-					<Button
-						variant="secondary"
-						size="xs"
-						class="h-6.5"
-						disabled={isWorking}
-						onclick={() => onsubscribe(subscribable)}
-					>
-						{#if isWorking}
-							<LoaderCircleIcon class="animate-spin" />
-							{t('notices.actions.subscribing')}
-						{:else}
-							<DownloadIcon />
-							{t('notices.actions.subscribe', {
-								count: subscribable.length,
+					{@const nexusPages = notice.requirements.filter(
+						(requirement) =>
+							requirement.origin === 'nexus' &&
+							!LibraryStore.isExternal(requirement)
+					)}
+					{#if subscribable.length}
+						<Button
+							variant="secondary"
+							size="xs"
+							class="h-6.5"
+							disabled={isWorking}
+							onclick={() => onsubscribe(subscribable)}
+						>
+							{#if isWorking}
+								<LoaderCircleIcon class="animate-spin" />
+								{t('notices.actions.subscribing')}
+							{:else}
+								<DownloadIcon />
+								{t('notices.actions.subscribe', {
+									count: subscribable.length,
+								})}
+							{/if}
+						</Button>
+					{/if}
+					{#if nexusPages.length}
+						<Button
+							variant="secondary"
+							size="xs"
+							class="h-6.5"
+							onclick={() => {
+								for (const requirement of nexusPages)
+									void openUrl(
+										nexusModPageUrl(
+											gamesStore.current?.nexus_domain ??
+												'',
+											requirement.required_ref
+										)
+									);
+							}}
+						>
+							{@render sourceIcon('nexus', 14)}
+							{t('notices.actions.downloadFromNexus', {
+								count: nexusPages.length,
 							})}
-						{/if}
-					</Button>
+						</Button>
+					{/if}
 				{:else if notice.category === 'broken'}
 					{#if mod.isMissing}
 						<Button

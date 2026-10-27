@@ -392,6 +392,7 @@ nexus = "Marked as seen"
 subscribe = { one = "Subscribe", other = "Subscribe to {count}" }
 subscribing = "Subscribing"
 subscribeAll = "Subscribe to all"
+downloadFromNexus = { one = "Download from Nexus", other = "Download {count} from Nexus" }
 remove = "Remove from library"
 openFolder = "Open folder"
 moveToFix = "Move to fix"
@@ -1278,7 +1279,7 @@ name = "Name"
 create = "Create tag"
 
 [library.subscribeConfirm]
-title = { one = "Subscribe to {count} Workshop item?", other = "Subscribe to {count} Workshop items?" }
+title = "Subscribe on the Workshop"
 description = "Steam adds them to your subscriptions and downloads them. They join the library once installed."
 confirm = "Subscribe"
 
@@ -1437,11 +1438,19 @@ summaryOff = { one = "{count} required mod is in the library but not on in this 
 subscribeMissing = "Subscribe to missing"
 requires = "Requires"
 requiredBy = "Required by"
-notInLibrary = "Not in library · Steam"
-notInLibraryGame = "Not in library · named by the mod itself"
 unknownTitle = "Workshop item {id}"
 subscribe = "Subscribe"
 noRequirements = "This mod doesn't list any requirements."
 notRequired = "No mod in your library requires this one."
 hint = "Requirements are suggestions from the author. You can still play without them, but the mod may crash or do nothing."
 gameHint = "A requirement the mod names itself is loaded first by the game, whatever the order here."
+
+[modDetails.dependencies.notInLibrary]
+steam = "Not in library · Steam"
+game = "Not in library · named by the mod itself"
+nexus = "Not in library · Nexus"
+external = "Not in library · external link"
+
+[modDetails.dependencies.open]
+nexus = "Download from Nexus"
+external = "Open link"
