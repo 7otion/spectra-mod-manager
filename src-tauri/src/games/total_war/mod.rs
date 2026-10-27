@@ -31,6 +31,8 @@ const IMAGE_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
 const IGNORED_STEAM_TAGS: [&str; 1] = ["mod"];
 const PACK_EXTENSION: &str = "pack";
 const CONFLICT_IGNORED_FILES: [&str; 3] = ["version.txt", "update.txt", "changelog.txt"];
+const RECORD_FOLDER: &str = "db/";
+const LOC_EXTENSION: &str = ".loc";
 const INSTALL_INPUTS: InstallInputs = InstallInputs {
     extensions: &[PACK_EXTENSION],
     folders: false,
@@ -300,9 +302,11 @@ fn rpfm_game(app_id: u32) -> Result<Arc<RpfmGameInfo>, AppError> {
 }
 
 fn is_ignored_for_conflicts(path: &str) -> bool {
-    CONFLICT_IGNORED_FILES
-        .iter()
-        .any(|name| path == *name || path.ends_with(&format!("/{name}")))
+    path.starts_with(RECORD_FOLDER)
+        || path.ends_with(LOC_EXTENSION)
+        || CONFLICT_IGNORED_FILES
+            .iter()
+            .any(|name| path == *name || path.ends_with(&format!("/{name}")))
 }
 
 fn companion_image<'a>(entries: &'a [SourceEntry], stem: &str) -> Option<&'a SourceEntry> {

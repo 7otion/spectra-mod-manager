@@ -14,7 +14,7 @@ pub mod conflict_files;
 pub mod index_mods;
 pub mod profile_conflicts;
 
-const CACHE_FORMAT: u32 = 2;
+const CACHE_FORMAT: u32 = 3;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct IndexedMod {
