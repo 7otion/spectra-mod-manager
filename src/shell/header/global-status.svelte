@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { t } from '@/lib/i18n';
-	import { LibraryScanStore, WorkshopDownloadsStore } from '@/lib/store';
+	import {
+		LaunchStore,
+		LibraryScanStore,
+		WorkshopDownloadsStore,
+	} from '@/lib/store';
 
 	import AnimatedEllipsis from './animated-ellipsis.svelte';
+	import GameRunning from './game-running.svelte';
 
+	const launchStore = LaunchStore.get();
 	const libraryScanStore = LibraryScanStore.get();
 	const downloadsStore = WorkshopDownloadsStore.get();
 
@@ -30,7 +36,9 @@
 	);
 </script>
 
-{#if libraryScanStore.isScanning}
+{#if launchStore.isRunning}
+	<GameRunning />
+{:else if libraryScanStore.isScanning}
 	<span class={PILL_CLASSES}>
 		<span class="size-1.5 animate-pulse rounded-full bg-status-update"
 		></span>

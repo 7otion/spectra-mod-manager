@@ -39,7 +39,7 @@ export const navRoutes: NavRoute[] = [
 	},
 	{
 		id: 'saves',
-		path: '/load-order',
+		path: '/saves',
 		labelKey: 'nav.saves',
 		shortcutKey: '4',
 		icon: SaveIcon,

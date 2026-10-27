@@ -110,7 +110,7 @@
 	const firstGroup = $derived(placement.groups[0] ?? null);
 </script>
 
-{#snippet cell(column: ModColumn)}
+{#snippet cell(column: ModColumn, isLast: boolean)}
 	{#if column === 'mod'}
 		{@const coverSize = table.layout.coverSize}
 		{#if coverSize !== 'none'}
@@ -171,9 +171,17 @@
 			)}
 		</span>
 	{:else if column === 'author'}
-		<span data-cell class="truncate">{mod.author_name ?? '—'}</span>
+		<span data-cell class={['truncate', isLast && 'text-right']}
+			>{mod.author_name ?? '—'}</span
+		>
 	{:else if column === 'tags'}
-		<span data-cell class="flex min-w-0 gap-1.5 overflow-hidden">
+		<span
+			data-cell
+			class={[
+				'flex min-w-0 gap-1.5 overflow-hidden',
+				isLast && 'justify-end',
+			]}
+		>
 			{#each tags.slice(0, SHOWN_TAGS) as tag, position (tag.id)}
 				{#if position > 0}
 					<span class="text-foreground-4">·</span>
@@ -195,7 +203,10 @@
 	{:else if column === 'profiles'}
 		<span
 			data-cell
-			class="flex min-w-0 items-center gap-1.5 text-foreground-2"
+			class={[
+				'flex min-w-0 items-center gap-1.5 text-foreground-2',
+				isLast && 'justify-end',
+			]}
 		>
 			{#if profileNames.length}
 				<span class="truncate">
@@ -231,7 +242,11 @@
 			>{mod.added_at ? formatDate(mod.added_at) : '—'}</span
 		>
 	{:else if column === 'version'}
-		<span data-cell class="truncate text-center">{mod.version ?? '—'}</span>
+		<span
+			data-cell
+			class={['truncate', isLast ? 'text-right' : 'text-center']}
+			>{mod.version ?? '—'}</span
+		>
 	{/if}
 {/snippet}
 
@@ -296,7 +311,10 @@
 		</span>
 	{/if}
 	{#each table.layout.visibleColumns as column (column.key)}
-		{@render cell(column.key)}
+		{@render cell(
+			column.key,
+			column === table.layout.visibleColumns.at(-1)
+		)}
 		{#if column.key === 'mod' && table.hasFlags}
 			{@render flagPills(flags, flagSize, isFlagActive, openNotices)}
 		{/if}

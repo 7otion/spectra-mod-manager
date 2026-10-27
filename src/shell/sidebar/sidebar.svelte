@@ -5,10 +5,12 @@
 	import GroupsSidebar from './groups-sidebar.svelte';
 	import LibrarySidebar from './library-sidebar.svelte';
 	import LoadOrderSidebar from './load-order-sidebar.svelte';
+	import SavesSidebar from './saves-sidebar.svelte';
 
 	const isLibrary = $derived(page.url.pathname.startsWith('/library'));
 	const isGroups = $derived(page.url.pathname.startsWith('/groups'));
 	const isDownloads = $derived(page.url.pathname.startsWith('/downloads'));
+	const isSaves = $derived(page.url.pathname.startsWith('/saves'));
 </script>
 
 <aside
@@ -20,6 +22,8 @@
 		<GroupsSidebar />
 	{:else if isDownloads}
 		<DownloadsSidebar />
+	{:else if isSaves}
+		<SavesSidebar />
 	{:else}
 		<LoadOrderSidebar />
 	{/if}

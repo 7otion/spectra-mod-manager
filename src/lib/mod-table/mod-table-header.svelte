@@ -103,7 +103,9 @@
 				class={cn(
 					'relative flex h-full min-w-0 items-center',
 					spec.align === 'center' && 'justify-center',
-					spec.align === 'end' && 'justify-end'
+					(spec.align === 'end' ||
+						column === table.layout.visibleColumns.at(-1)) &&
+						'justify-end'
 				)}
 			>
 				{#if sort && spec.shortLabelKey}

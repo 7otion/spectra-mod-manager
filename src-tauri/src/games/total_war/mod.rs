@@ -29,12 +29,16 @@ const INSTALL_INPUTS: InstallInputs = InstallInputs {
 };
 const PATCH_SUFFIX: &str = "_patch";
 const LAUNCH_LIST: &str = "tw_mod_organizer_used_mods.txt";
+const SAVES_ROOT: &str = "The Creative Assembly";
+const SAVES_FOLDER: &str = "save_games";
+const SAVE_EXTENSION: &str = "save";
 #[cfg(windows)]
 const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
 pub struct TotalWar {
     info: GameInfo,
     mods_folder_name: &'static str,
+    saves_folder_name: &'static str,
     #[cfg(windows)]
     exe: &'static str,
 }
@@ -135,6 +139,17 @@ impl GameSupport for TotalWar {
     #[cfg(windows)]
     fn process_name(&self) -> &'static str {
         self.exe
+    }
+
+    fn saves_folder(&self, roaming: &Path) -> PathBuf {
+        roaming
+            .join(SAVES_ROOT)
+            .join(self.saves_folder_name)
+            .join(SAVES_FOLDER)
+    }
+
+    fn save_extension(&self) -> &'static str {
+        SAVE_EXTENSION
     }
 
     #[cfg(not(windows))]

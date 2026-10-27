@@ -107,6 +107,15 @@ importCollection = "Import collection"
 forceUpdate = "Force update"
 
 # The header adds an animated ellipsis after these.
+[header.game]
+running = "In game {time}"
+forceQuit = "Force quit"
+
+[header.game.quitConfirm]
+title = "Force quit {title}?"
+description = "The game is closed without saving. Unsaved progress is lost."
+confirm = "Force quit"
+
 [header.scan]
 starting = "Scanning library"
 progress = "Scanning {done} / {total}"
@@ -407,13 +416,92 @@ enabled = "{count} enabled"
 
 [loadOrder.play]
 play = "Play"
-inGame = "In game {time}"
-forceQuit = "Force quit"
+continue = "Continue"
 
-[loadOrder.play.quitConfirm]
-title = "Force quit {title}?"
-description = "The game is closed without saving. Unsaved progress is lost."
-confirm = "Force quit"
+[loadOrder.lastSave]
+label = "Last save"
+ok = "matches these mods"
+order = "order differs"
+bad = { one = "{count} difference", other = "{count} differences" }
+none = "no snapshot"
+
+[saves]
+title = "Saves"
+search = "Search saves"
+empty = "No saves yet. They appear here after you play with TMO."
+noGame = "Pick a save to see how it compares with the active profile."
+
+[saves.stats]
+count = { one = "{count} save", other = "{count} saves" }
+withSnapshot = "{count} with snapshot"
+
+[saves.filters]
+all = "All saves"
+compatible = "Compatible with profile"
+different = "With differences"
+noSnapshot = "No snapshot"
+
+[saves.sort]
+newest = "Newest first"
+oldest = "Oldest first"
+name = "Name A to Z"
+
+[saves.columns]
+save = "Save"
+saved = "Saved"
+size = "Size"
+versus = "Vs. {profile}"
+
+[saves.compat]
+ok = "Matches"
+order = "Order differs"
+bad = "{count} differences"
+none = "No snapshot"
+
+[saves.details]
+meta = "Saved {when} · {size} · snapshot from “{profile}” ({count} entries then)"
+metaNoSnapshot = "Saved {when} · {size} · no snapshot"
+verdictOk = "Matches {profile}."
+verdictOrder = "Same mods as {profile}, {count} moved."
+verdictBad = "Differs from {profile}: {missing} missing, {extra} extra, {moved} moved."
+noSnapshot = "This save was written while TMO wasn't launching the game, so there is nothing to compare."
+missing = "Missing now"
+extra = "Extra now"
+moved = "Order changed"
+gone = "not in library"
+notInProfile = "in library, not in profile"
+off = "in profile, turned off"
+addedToProfile = "in profile now"
+movedFromTo = "{from} → {to}"
+resubscribe = "Resubscribe"
+openOnNexus = "Open on Nexus"
+add = "Add"
+turnOn = "Turn on"
+
+[saves.actions]
+continueTitle = "Continue"
+continueHint = "Launch this save with {profile} as it is now. The save may misbehave."
+exactTitle = "Load exactly the save's mods"
+exactHint = { one = "One-off launch with the {count} mod it was made with. Your profile stays unchanged.", other = "One-off launch with the {count} mods it was made with. Your profile stays unchanged." }
+exactBlocked = "Not possible while a mod is missing from the library."
+replaceTitle = "Replace profile from save"
+replaceHint = "Rewrite {profile} to match this save. You confirm first."
+delete = "Delete save"
+
+[saves.replaceConfirm]
+title = "Replace {profile} from “{save}”?"
+description = "Every entry of the profile is replaced by the save's snapshot: order, separators, groups and on/off states. Mods the library no longer has are skipped. This cannot be undone."
+confirm = "Replace profile"
+done = "{profile} now matches {save}"
+
+[saves.deleteConfirm]
+title = "Delete “{save}”?"
+description = "The file goes to the Recycle Bin."
+confirm = "Delete"
+
+[sidebar.saves]
+show = "Show"
+hint = "TMO records which mods were loaded each time it launches the game, so it can check saves later."
 
 [loadOrder.search]
 placeholder = { one = "Search {count} entry by title, author or tag", other = "Search {count} entries by title, author or tag" }

@@ -10,6 +10,7 @@ pub const WARHAMMER_3: TotalWar = TotalWar {
         nexus_domain: "totalwarwarhammer3",
     },
     mods_folder_name: "warhammer3",
+    saves_folder_name: "Warhammer3",
     #[cfg(windows)]
     exe: "Warhammer3.exe",
 };

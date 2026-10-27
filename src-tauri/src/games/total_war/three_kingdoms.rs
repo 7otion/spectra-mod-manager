@@ -10,6 +10,7 @@ pub const THREE_KINGDOMS: TotalWar = TotalWar {
         nexus_domain: "totalwarthreekingdoms",
     },
     mods_folder_name: "threekingdoms",
+    saves_folder_name: "ThreeKingdoms",
     #[cfg(windows)]
     exe: "Three_Kingdoms.exe",
 };

@@ -3,7 +3,6 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import Columns3CogIcon from '@lucide/svelte/icons/columns-3-cog';
 	import LayersIcon from '@lucide/svelte/icons/layers';
-	import ListOrderedIcon from '@lucide/svelte/icons/list-ordered';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
@@ -41,6 +40,7 @@
 	import { LOAD_ORDER_LAYOUT } from './load-order-layout';
 	import LoadOrderRowMenu from './load-order-row-menu.svelte';
 	import MoveToPriorityDialog from './move-to-priority-dialog.svelte';
+	import LastSave from './last-save.svelte';
 	import PlayButton from './play-button.svelte';
 	import SeparatorDialog from './separator-dialog.svelte';
 
@@ -314,6 +314,7 @@
 					/>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
+			<LastSave />
 			<span class="flex-1"></span>
 			<NoticeStrip />
 			<Button
@@ -333,13 +334,8 @@
 		>
 			{#snippet empty()}
 				<div
-					class="flex flex-1 flex-col items-center justify-center gap-4 pb-16"
+					class="flex flex-1 flex-col items-center justify-center gap-4 py-5"
 				>
-					<span
-						class="grid size-18 place-items-center rounded-full bg-fill-1"
-					>
-						<ListOrderedIcon class="size-6 text-muted-foreground" />
-					</span>
 					<p class="text-xl font-semibold">
 						{t('loadOrder.empty.title')}
 					</p>

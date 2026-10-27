@@ -97,6 +97,10 @@ pub trait GameSupport: Sync {
 
     fn process_name(&self) -> &'static str;
 
+    fn saves_folder(&self, roaming: &Path) -> PathBuf;
+
+    fn save_extension(&self) -> &'static str;
+
     fn launch(
         &self,
         install_path: &Path,

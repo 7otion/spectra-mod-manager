@@ -3,16 +3,22 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { untrack } from 'svelte';
 
-import { Launch, LaunchEntry, type ModSource } from '@/lib/models';
+import { Launch, LaunchEntry, type ModSource, type Save } from '@/lib/models';
 import { unixNow } from '@/lib/utils';
 
 import { GamesStore } from './games.svelte';
 import { LoadOrderStore, type ModRow } from './load-order.svelte';
 import { ProfilesStore } from './profiles.svelte';
 
-type LaunchMod = {
+export type LaunchMod = {
 	folder: string;
 	game_ref: string;
+};
+
+export type PlayOptions = {
+	save?: Save | null;
+	mods?: readonly LaunchMod[] | null;
+	snapshotLaunchId?: number | null;
 };
 
 type SnapshotRow = {
@@ -82,7 +88,7 @@ export class LaunchStore extends ConnectionStore {
 		});
 	}
 
-	async play(): Promise<void> {
+	async play(options: PlayOptions = {}): Promise<void> {
 		const game = this.#gamesStore.current;
 		const profile = this.#profilesStore.active;
 		if (!game?.installPath || !profile || this.current || this.isLaunching)
@@ -97,11 +103,19 @@ export class LaunchStore extends ConnectionStore {
 						profile_name: profile.name,
 						started_at: unixNow(),
 						ended_at: null,
-						loaded_save: null,
+						loaded_save: options.save?.file_name ?? null,
 					},
 					tx
 				);
-				await LaunchEntry.createMany(this.snapshot(created.id), tx);
+				await LaunchEntry.createMany(
+					options.snapshotLaunchId == null
+						? this.snapshot(created.id)
+						: await this.copySnapshot(
+								options.snapshotLaunchId,
+								created.id
+							),
+					tx
+				);
 				await profile.update({ last_used_at: unixNow() }, tx);
 				return created;
 			});
@@ -109,8 +123,8 @@ export class LaunchStore extends ConnectionStore {
 				await invoke('launch_game', {
 					app_id: game.app_id,
 					install_path: game.installPath,
-					mods: this.launchMods(),
-					save: null,
+					mods: options.mods ?? this.launchMods(),
+					save: options.save?.file_name ?? null,
 				});
 			} catch (error) {
 				await this.close(launch);
@@ -149,6 +163,30 @@ export class LaunchStore extends ConnectionStore {
 	private async close(launch: Launch): Promise<void> {
 		if (launch.ended_at !== null) return;
 		await launch.update({ ended_at: unixNow() });
+	}
+
+	private async copySnapshot(
+		launchId: number,
+		newLaunchId: number
+	): Promise<SnapshotRow[]> {
+		const rows = await LaunchEntry.query()
+			.where('launch_id', launchId)
+			.orderBy('order_index')
+			.toArray();
+		return rows.map((row) => ({
+			launch_id: newLaunchId,
+			order_index: row.order_index,
+			kind: row.kind,
+			enabled: row.enabled,
+			mod_id: row.mod_id,
+			mod_source: row.mod_source,
+			mod_ref: row.mod_ref,
+			group_id: row.group_id,
+			group_index: row.group_index,
+			title: row.title,
+			background_color: row.background_color,
+			text_color: row.text_color,
+		}));
 	}
 
 	private launchMods(): LaunchMod[] {
