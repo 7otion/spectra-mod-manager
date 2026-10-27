@@ -70,7 +70,6 @@ groups = "Groups"
 saves = "Saves"
 downloads = "Downloads"
 manageTags = "Manage tags"
-manageProfiles = "Manage profiles"
 rescan = "Rescan library"
 
 # Window buttons in the title bar (screen reader labels).
@@ -100,6 +99,7 @@ linkGroup = "Link group"
 linkGroupAllLinked = "Every group is linked already"
 linkGroupNone = "No groups yet"
 sort = "Sort"
+manageProfiles = "Manage profiles"
 
 [header.groups]
 addMods = "Add mods"

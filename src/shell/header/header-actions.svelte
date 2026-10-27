@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import type { LucideIcon } from '@lucide/svelte';
 	import ArrowDownWideNarrowIcon from '@lucide/svelte/icons/arrow-down-wide-narrow';
+	import ComponentIcon from '@lucide/svelte/icons/component';
 	import LayersIcon from '@lucide/svelte/icons/layers';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import PanelTopIcon from '@lucide/svelte/icons/panel-top';
@@ -10,6 +11,8 @@
 
 	import LinkGroupMenu from '@/components/link-group-menu.svelte';
 	import { Button } from '@/components/ui/button';
+
+	import ManageProfilesDialog from '@/shell/sidebar/manage-profiles-dialog.svelte';
 
 	import { t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
@@ -38,6 +41,7 @@
 
 	let isImporting = $state(false);
 	let isForceUpdating = $state(false);
+	let isManagingProfiles = $state(false);
 
 	const LOAD_ORDER_ACTIONS: HeaderAction[] = [
 		{
@@ -61,6 +65,12 @@
 			icon: ArrowDownWideNarrowIcon,
 			opensDialog: true,
 			onclick: () => (loadOrderStore.isSorting = true),
+		},
+		{
+			labelKey: 'header.loadOrder.manageProfiles',
+			icon: ComponentIcon,
+			opensDialog: true,
+			onclick: () => (isManagingProfiles = true),
 		},
 	];
 
@@ -146,4 +156,5 @@
 <InstallModDialog />
 <ImportCollectionDialog bind:open={isImporting} />
 <ForceUpdateDialog bind:open={isForceUpdating} />
+<ManageProfilesDialog bind:open={isManagingProfiles} />
 <WorkshopDownloadsDialog />

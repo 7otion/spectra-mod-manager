@@ -1,13 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import ComponentIcon from '@lucide/svelte/icons/component';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import TagIcon from '@lucide/svelte/icons/tag';
 
 	import * as Tooltip from '@/components/ui/tooltip';
 
 	import SettingsRailButton from '@/shell/settings/rail-button.svelte';
-	import ManageProfilesDialog from '@/shell/sidebar/manage-profiles-dialog.svelte';
 	import ManageTagsDialog from '@/shell/sidebar/manage-tags-dialog.svelte';
 
 	import { t } from '@/lib/i18n';
@@ -22,7 +20,6 @@
 	const libraryScanStore = LibraryScanStore.get();
 
 	let isManagingTags = $state(false);
-	let isManagingProfiles = $state(false);
 
 	function isAt(path: string): boolean {
 		const location = page.url.pathname;
@@ -54,12 +51,6 @@
 			onclick={() => (isManagingTags = true)}
 		/>
 		<RailAction
-			icon={ComponentIcon}
-			label={t('nav.manageProfiles')}
-			active={isManagingProfiles}
-			onclick={() => (isManagingProfiles = true)}
-		/>
-		<RailAction
 			icon={RefreshCwIcon}
 			label={t('nav.rescan')}
 			busy={libraryScanStore.isScanning}
@@ -74,4 +65,3 @@
 </nav>
 
 <ManageTagsDialog bind:open={isManagingTags} />
-<ManageProfilesDialog bind:open={isManagingProfiles} />
