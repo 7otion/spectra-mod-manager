@@ -20,7 +20,7 @@
 	import { Kbd } from '@/components/ui/kbd';
 	import { Progress } from '@/components/ui/progress';
 
-	import { formatSize, formatWhen, t } from '@/lib/i18n';
+	import { formatDate, formatSize, t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
 	import type { Download } from '@/lib/models';
 	import { NexusDownloadsStore, NexusStore } from '@/lib/store';
@@ -141,7 +141,7 @@
 		</span>
 		{#if download.completed_at}
 			<span class="font-mono text-muted-foreground">
-				{formatWhen(download.completed_at)}
+				{formatDate(download.completed_at)}
 			</span>
 		{/if}
 	{:else}
@@ -151,7 +151,7 @@
 		</span>
 		{#if download.completed_at}
 			<span class="font-mono text-muted-foreground">
-				{formatWhen(download.completed_at)}
+				{formatDate(download.completed_at)}
 			</span>
 		{/if}
 	{/if}
@@ -298,7 +298,7 @@
 	<div class="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
 		{#if rows.length}
 			<div
-				class="grid grid-cols-[72px_minmax(0,1fr)_240px_220px] gap-x-6 border-b border-line px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase"
+				class="grid grid-cols-[72px_minmax(0,1fr)_minmax(180px,max-content)_max-content] gap-x-6 border-b border-line px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase"
 			>
 				<span></span>
 				<span>{t('downloads.columns.file')}</span>
@@ -309,7 +309,7 @@
 				{#each rows as download (download.id)}
 					<li
 						class={[
-							'grid min-h-17 grid-cols-[72px_minmax(0,1fr)_240px_220px] items-center gap-x-6 border-b border-line px-3 py-3',
+							'grid min-h-17 grid-cols-[72px_minmax(0,1fr)_minmax(180px,max-content)_max-content] items-center gap-x-6 border-b border-line px-3 py-3',
 							download.status === 'failed' &&
 								'bg-status-missing/6',
 						]}
