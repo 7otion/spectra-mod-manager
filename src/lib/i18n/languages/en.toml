@@ -188,6 +188,9 @@ notLinked = "not linked"
 
 [sidebar.linkedIn]
 title = "Linked in"
+link = "Link"
+allLinked = "Linked in every profile already"
+noProfiles = "No profiles yet"
 
 [sidebar.loadOrder]
 rebuildFromSave = "Rebuild profile from a save"

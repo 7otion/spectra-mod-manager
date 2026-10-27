@@ -396,7 +396,7 @@
 				</div>
 			{/snippet}
 			{#snippet noRows()}
-				<p class="px-11 py-6 text-md text-muted-foreground">
+				<p class="px-11 py-6 text-md text-muted-foreground select-none">
 					{isFiltered
 						? t('loadOrder.noMatch')
 						: t('loadOrder.dropHere')}

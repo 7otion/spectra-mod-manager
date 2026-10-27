@@ -159,6 +159,13 @@ export class GroupsStore extends ConnectionStore {
 		);
 	}
 
+	unlinkedProfiles(group: Group): Profile[] {
+		const linked = this.linkedProfiles(group);
+		return this.#profilesStore.list.filter(
+			(profile) => !linked.includes(profile)
+		);
+	}
+
 	groupsOf(mod: Mod): Group[] {
 		return this.list.filter((group) => this.isMember(group, mod));
 	}

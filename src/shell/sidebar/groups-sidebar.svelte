@@ -7,6 +7,7 @@
 
 	import DeleteGroupDialog from './delete-group-dialog.svelte';
 	import GroupItem from './group-item.svelte';
+	import LinkProfileMenu from './link-profile-menu.svelte';
 	import NewGroupDialog from './new-group-dialog.svelte';
 	import SidebarCount from './sidebar-count.svelte';
 	import SidebarDivider from './sidebar-divider.svelte';
@@ -48,6 +49,7 @@
 	<div class="flex flex-col pt-4 pb-1.5">
 		<SidebarHeading title={t('sidebar.linkedIn.title')}>
 			<SidebarCount value={linked.length} />
+			<LinkProfileMenu group={selected} />
 		</SidebarHeading>
 		{#if linked.length}
 			<ul class="flex flex-col gap-px">

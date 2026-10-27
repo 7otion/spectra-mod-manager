@@ -639,9 +639,15 @@ export class LoadOrderStore extends ConnectionStore {
 		});
 	}
 
-	async linkGroup(group: Group): Promise<void> {
+	async linkGroup(group: Group, profile = this.profile!): Promise<void> {
+		const last = this.#libraryStore.entriesOf(profile).at(-1);
 		await ProfileEntry.create(
-			this.entryFor(this.tailPosition(), { group_id: group.id }, true)
+			LoadOrderStore.entryOf(
+				profile.id,
+				keyBetween(last?.position ?? null, null),
+				{ group_id: group.id },
+				true
+			)
 		);
 	}
 
