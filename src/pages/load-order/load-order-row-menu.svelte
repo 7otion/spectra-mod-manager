@@ -10,8 +10,10 @@
 	import {
 		GroupsStore,
 		LoadOrderStore,
+		type GroupRow,
 		type LoadOrderRow,
 		type ModRow,
+		type SeparatorRow,
 	} from '@/lib/store';
 
 	type Props = {
@@ -34,7 +36,7 @@
 	const canRemove = $derived(modRows.some((row) => !row.member));
 </script>
 
-{#snippet collapseItem(row: Exclude<LoadOrderRow, ModRow>)}
+{#snippet collapseItem(row: SeparatorRow | GroupRow)}
 	<ContextMenu.Item
 		onSelect={() => loadOrderStore.setCollapsed(row, !row.entry.collapsed)}
 	>

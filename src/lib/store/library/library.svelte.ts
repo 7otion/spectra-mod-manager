@@ -5,7 +5,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { t } from '@/lib/i18n';
 import {
 	Group,
-	GroupMember,
+	GroupEntry,
 	Mod,
 	ModDependency,
 	ModTag,
@@ -64,10 +64,12 @@ export class LibraryStore extends ConnectionStore {
 		Group.query().where('game_id', this.#gameId)
 	);
 	readonly #members = this.query(() =>
-		GroupMember.query().whereIn(
-			'group_id',
-			this.#groups.rows.map((group) => group.id)
-		)
+		GroupEntry.query()
+			.whereIn(
+				'group_id',
+				this.#groups.rows.map((group) => group.id)
+			)
+			.whereNotNull('mod_id')
 	);
 	readonly #dependencies = this.query(() =>
 		ModDependency.query().whereIn(

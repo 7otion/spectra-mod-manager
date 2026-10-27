@@ -5,12 +5,14 @@
 		buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
 		'opacity-0 transition-opacity duration-120 group-hover:opacity-100 hover:text-status-missing focus-visible:opacity-100',
 	].join(' ');
+	const BAND_HEIGHT = 36;
 </script>
 
 <script lang="ts">
 	import Columns3CogIcon from '@lucide/svelte/icons/columns-3-cog';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import Layers2Icon from '@lucide/svelte/icons/layers-2';
+	import PanelTopIcon from '@lucide/svelte/icons/panel-top';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -22,6 +24,7 @@
 	import TagColorPicker from '@/components/tag-color-picker.svelte';
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
+	import * as ContextMenu from '@/components/ui/context-menu';
 	import * as InputGroup from '@/components/ui/input-group';
 	import { Kbd } from '@/components/ui/kbd';
 	import * as Popover from '@/components/ui/popover';
@@ -34,18 +37,21 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import { ModPicker } from '@/lib/mod-picker/mod-picker-state.svelte';
 	import ModPickerPanel from '@/lib/mod-picker/mod-picker.svelte';
+	import BandRow from '@/lib/mod-table/band-row.svelte';
 	import { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
 	import ModTableView from '@/lib/mod-table/mod-table.svelte';
 	import { X, icon } from '@/lib/mod-table/row-icons.svelte';
-	import type { Group, Mod, TagColor } from '@/lib/models';
+	import type { Group, Mod, Separator, TagColor } from '@/lib/models';
 	import {
 		GroupsStore,
 		LibraryStore,
 		TableLayoutStore,
-		type GroupMod,
+		type GroupListRow,
+		type GroupListModRow,
 	} from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 
+	import GroupSeparatorDialog from './group-separator-dialog.svelte';
 	import { GROUPS_LAYOUT } from './groups-layout';
 
 	const groupsStore = GroupsStore.get();
@@ -60,32 +66,44 @@
 	let searchInput = $state<HTMLInputElement | null>(null);
 	let isPicking = $state(false);
 	let isCreating = $state(false);
+	let isCreatingSeparator = $state(false);
+	let editingSeparator = $state<Separator | null>(null);
 	let renaming = $state<Group | null>(null);
 	let deleting = $state<Group | null>(null);
 	let removing = $state.raw<readonly Mod[]>([]);
 
 	const query = $derived(search.trim().toLowerCase());
-	const rows = $derived(
-		query ? entries.filter((entry) => matches(entry.mod)) : entries
-	);
+	const rows = $derived.by((): GroupListRow[] => {
+		if (!group) return [];
+		const visible = groupsStore.visibleRowsOf(group);
+		if (!query) return visible;
+		return groupsStore
+			.rowsOf(group)
+			.filter((row) => row.kind === 'mod' && matches(row.mod));
+	});
 
 	const picker = new ModPicker({
 		excludeIds: () => entries.map((entry) => entry.mod.id),
 		openDetails: (mod) => table.openDetails(mod),
 	});
 
-	const table = new ModTable<GroupMod>({
+	const table = new ModTable<GroupListRow>({
 		layout: tableLayoutStore.layoutOf(GROUPS_LAYOUT),
 		settingsTitleKey: 'groups.table.title',
 		rows: () => rows,
-		keyOf: (entry) => entry.mod.id,
-		modOf: (entry) => entry.mod,
+		keyOf: (row) => row.key,
+		modOf: (row) => (row as GroupListModRow).mod,
+		isModRow: (row) => row.kind === 'mod',
+		heightOf: (row) => (row.kind === 'mod' ? null : BAND_HEIGHT),
+		numberOf: (row) => (row as GroupListModRow).number,
 		isSelectable: true,
 		isNumbered: true,
 		rowActionsWidth: '32px',
 		drag: {
-			reorder: (ids) => groupsStore.reorder(group!, ids),
-			accepts: () => true,
+			reorder: (keys) => groupsStore.reorder(group!, keys),
+			unitOf: (key) => groupsStore.unitOf(group!, key),
+			canReorder: () => !query,
+			accepts: () => !query,
 			insert: (payload, index) => insertFromPicker(payload.keys, index),
 		},
 	});
@@ -102,12 +120,7 @@
 		const present = new Set(entries.map((entry) => entry.mod.id));
 		const mods = picker.modsFor(keys).filter((mod) => !present.has(mod.id));
 		if (!mods.length) return [];
-		const members = groupsStore.membersOf(target);
-		const at =
-			index < rows.length
-				? members.indexOf(rows[index].member)
-				: members.length;
-		await groupsStore.insertMods(target, mods, at);
+		await groupsStore.insertMods(target, mods, index);
 		return mods.map((mod) => mod.id);
 	}
 
@@ -141,6 +154,10 @@
 		const mods = removing;
 		removing = [];
 		await remove(mods);
+	}
+
+	function modsIn(menuRows: readonly GroupListRow[]): Mod[] {
+		return menuRows.flatMap((row) => (row.kind === 'mod' ? [row.mod] : []));
 	}
 </script>
 
@@ -260,6 +277,14 @@
 				{t('modTable.settingsButton')}
 			</Button>
 			<Button
+				variant="secondary"
+				aria-haspopup="dialog"
+				onclick={() => (isCreatingSeparator = true)}
+			>
+				<PanelTopIcon />
+				{t('groups.addSeparator')}
+			</Button>
+			<Button
 				variant="pink"
 				aria-pressed={isPicking}
 				onclick={() => (isPicking = !isPicking)}
@@ -269,7 +294,10 @@
 			</Button>
 		</div>
 
-		<ModTableView {table} isEmpty={!entries.length && !isPicking}>
+		<ModTableView
+			{table}
+			isEmpty={!rows.length && !entries.length && !isPicking}
+		>
 			{#snippet empty()}
 				<p class="px-11 py-6 text-md text-muted-foreground">
 					{t('groups.empty')}
@@ -280,18 +308,80 @@
 					{entries.length ? t('groups.noMatch') : t('groups.empty')}
 				</p>
 			{/snippet}
-			{#snippet rowActions(entry)}
-				<button
-					type="button"
-					class={REMOVE_BUTTON}
-					aria-label={t('groups.removeFromGroup')}
-					onclick={(event) => {
-						event.stopPropagation();
-						askRemove([entry.mod]);
-					}}
-				>
-					{@render icon(X, 'size-4')}
-				</button>
+			{#snippet band(row)}
+				{#if row.kind === 'separator'}
+					{@const separator = row.separator}
+					<BandRow
+						kind="separator"
+						title={separator.title}
+						color={separator.background_color}
+						meta={t('loadOrder.band.mods', {
+							count: row.mods.length,
+						})}
+						isCollapsed={row.entry.collapsed}
+						range={row.mods.length
+							? t('loadOrder.band.range', {
+									first: row.mods[0].number,
+									last: row.mods[row.mods.length - 1].number,
+								})
+							: ''}
+						editLabel={t('loadOrder.band.editSeparator')}
+						oncollapse={(isCollapsed) =>
+							groupsStore.setCollapsed(row, isCollapsed)}
+						onedit={() => (editingSeparator = separator)}
+					/>
+				{/if}
+			{/snippet}
+			{#snippet rowMenu(menuRows)}
+				{@const first = menuRows[0]}
+				{#if first?.kind === 'separator'}
+					<ContextMenu.Item
+						onSelect={() =>
+							groupsStore.setCollapsed(
+								first,
+								!first.entry.collapsed
+							)}
+					>
+						{first.entry.collapsed
+							? t('modTable.band.expand')
+							: t('modTable.band.collapse')}
+					</ContextMenu.Item>
+					<ContextMenu.Item
+						onSelect={() => (editingSeparator = first.separator)}
+					>
+						{t('loadOrder.band.editSeparator')}
+					</ContextMenu.Item>
+					<ContextMenu.Separator />
+					<ContextMenu.Item
+						variant="destructive"
+						onSelect={() => groupsStore.deleteSeparator(first)}
+					>
+						{t('loadOrder.menu.deleteSeparator')}
+					</ContextMenu.Item>
+				{:else if first}
+					<ContextMenu.Item
+						variant="destructive"
+						onSelect={() => askRemove(modsIn(menuRows))}
+					>
+						{t('groups.removeFromGroup')}
+					</ContextMenu.Item>
+				{/if}
+			{/snippet}
+			{#snippet rowActions(row)}
+				{#if row.kind === 'mod'}
+					{@const mod = row.mod}
+					<button
+						type="button"
+						class={REMOVE_BUTTON}
+						aria-label={t('groups.removeFromGroup')}
+						onclick={(event) => {
+							event.stopPropagation();
+							askRemove([mod]);
+						}}
+					>
+						{@render icon(X, 'size-4')}
+					</button>
+				{/if}
 			{/snippet}
 			{#snippet bulkActions()}
 				<Button
@@ -326,6 +416,18 @@
 			/>
 		{/if}
 	</div>
+
+	<GroupSeparatorDialog bind:open={isCreatingSeparator} {group} />
+	<GroupSeparatorDialog
+		bind:open={
+			() => editingSeparator !== null,
+			(isOpen) => {
+				if (!isOpen) editingSeparator = null;
+			}
+		}
+		{group}
+		separator={editingSeparator}
+	/>
 {/if}
 
 <NewGroupDialog bind:open={isCreating} />

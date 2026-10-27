@@ -246,7 +246,7 @@ export class LaunchStore extends ConnectionStore {
 					background_color: row.separator.background_color,
 					text_color: row.separator.text_color,
 				});
-			} else {
+			} else if (row.kind === 'group') {
 				const groupIndex = rows.length;
 				rows.push({
 					...base,

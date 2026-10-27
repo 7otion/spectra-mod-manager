@@ -10,12 +10,13 @@
 		GroupsStore,
 		LoadOrderStore,
 		NoticesStore,
+		type GroupSeparatorRow,
 		type GroupRow,
 		type SeparatorRow,
 	} from '@/lib/store';
 
 	type Props = {
-		row: SeparatorRow | GroupRow;
+		row: SeparatorRow | GroupRow | GroupSeparatorRow;
 		onedit: (separator: Separator) => void;
 	};
 
@@ -25,8 +26,15 @@
 	const loadOrderStore = LoadOrderStore.get();
 	const noticesStore = NoticesStore.get();
 
-	const mods = $derived(row.kind === 'separator' ? row.mods : row.members);
+	const mods = $derived(
+		row.kind === 'separator'
+			? row.mods
+			: row.kind === 'group'
+				? row.members
+				: []
+	);
 	const meta = $derived.by(() => {
+		if (row.kind === 'groupSeparator') return '';
 		if (row.kind === 'group')
 			return t('loadOrder.band.groupMeta', {
 				on: row.enabledCount,
@@ -48,7 +56,7 @@
 			: ''
 	);
 	const flags = $derived.by((): NoticeCategory[] => {
-		if (!row.entry.collapsed) return [];
+		if (row.kind === 'groupSeparator' || !row.entry.collapsed) return [];
 		return NOTICE_CATEGORIES.filter((category) =>
 			mods.some((mod) => noticesStore.flagsOf(mod.mod).includes(category))
 		);
@@ -73,7 +81,7 @@
 		onedit={() => groupsStore.open(group)}
 		onflag={(category) => noticesStore.open(category ? { category } : {})}
 	/>
-{:else}
+{:else if row.kind === 'separator'}
 	{@const separator = row.separator}
 	<BandRow
 		kind="separator"
@@ -90,5 +98,14 @@
 		onenable={(isEnabled) => loadOrderStore.setEnabled([row], isEnabled)}
 		onedit={() => onedit(separator)}
 		onflag={(category) => noticesStore.open(category ? { category } : {})}
+	/>
+{:else}
+	<BandRow
+		kind="separator"
+		title={row.separator.title}
+		color={row.separator.background_color}
+		meta=""
+		isCollapsed={false}
+		canCollapse={false}
 	/>
 {/if}

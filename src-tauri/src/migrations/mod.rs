@@ -3,7 +3,7 @@ use tauri_plugin_7otion_sqlite::migrations;
 
 mod create_downloads_table;
 mod create_games_table;
-mod create_group_members_table;
+mod create_group_entries_table;
 mod create_groups_table;
 mod create_launch_entries_table;
 mod create_launches_table;
@@ -22,7 +22,7 @@ mod create_ui_state_table;
 
 use create_downloads_table::CreateDownloadsTable;
 use create_games_table::CreateGamesTable;
-use create_group_members_table::CreateGroupMembersTable;
+use create_group_entries_table::CreateGroupEntriesTable;
 use create_groups_table::CreateGroupsTable;
 use create_launch_entries_table::CreateLaunchEntriesTable;
 use create_launches_table::CreateLaunchesTable;
@@ -51,7 +51,7 @@ pub fn app() -> Migrations {
         CreateGroupsTable,
         CreateSeparatorsTable,
         CreateProfileEntriesTable,
-        CreateGroupMembersTable,
+        CreateGroupEntriesTable,
         CreateProfileGroupDisabledTable,
         CreateLaunchesTable,
         CreateLaunchEntriesTable,

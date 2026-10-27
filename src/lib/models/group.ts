@@ -1,6 +1,6 @@
 import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
 
-import { GroupMember } from './group-member';
+import { GroupEntry } from './group-entry';
 import { LaunchEntry } from './launch-entry';
 import { ProfileEntry } from './profile-entry';
 import { ProfileGroupDisabled } from './profile-group-disabled';
@@ -25,7 +25,10 @@ export class Group extends Model<typeof Group.schema> {
 			await ProfileGroupDisabled.query()
 				.whereIn('group_id', ids)
 				.delete(tx);
-			await GroupMember.query().whereIn('group_id', ids).delete(tx);
+			const entries = await GroupEntry.query()
+				.whereIn('group_id', ids)
+				.toArray(tx);
+			await GroupEntry.deleteMany(entries, tx);
 			await LaunchEntry.query()
 				.whereIn('group_id', ids)
 				.update({ group_id: null }, tx);

@@ -9,7 +9,7 @@ import {
 	ProfileGroupDisabled,
 	Separator,
 	type Group,
-	type GroupMember,
+	type GroupEntry,
 	type Mod,
 	type Profile,
 	type TagColor,
@@ -28,7 +28,7 @@ export type ModRow = RowBase & {
 	number: number;
 	isEnabled: boolean;
 	group: Group | null;
-	member: GroupMember | null;
+	member: GroupEntry | null;
 	isLastMember: boolean;
 };
 
@@ -39,14 +39,21 @@ export type SeparatorRow = RowBase & {
 	enabledCount: number;
 };
 
+export type GroupSeparatorRow = RowBase & {
+	kind: 'groupSeparator';
+	group: Group;
+	separator: Separator;
+};
+
 export type GroupRow = RowBase & {
 	kind: 'group';
 	group: Group;
 	members: ModRow[];
+	rows: (ModRow | GroupSeparatorRow)[];
 	enabledCount: number;
 };
 
-export type LoadOrderRow = ModRow | SeparatorRow | GroupRow;
+export type LoadOrderRow = ModRow | SeparatorRow | GroupRow | GroupSeparatorRow;
 
 export type MoveTarget = {
 	kind: 'group' | 'block' | 'entry';
@@ -164,9 +171,28 @@ export class LoadOrderStore extends ConnectionStore {
 			} else if (entry.group_id !== null) {
 				const group = groups[entry.group_id];
 				if (!group) continue;
-				const modsOf = this.#groupsStore.modsOf(group);
-				const members = modsOf.map(
-					({ member, mod }, index): ModRow => ({
+				const listRows = this.#groupsStore.rowsOf(group);
+				const memberCount = listRows.filter(
+					(listRow) => listRow.kind === 'mod'
+				).length;
+				const members: ModRow[] = [];
+				const blockRows: (ModRow | GroupSeparatorRow)[] = [];
+				for (const listRow of listRows) {
+					if (listRow.kind === 'separator') {
+						blockRows.push({
+							kind: 'groupSeparator',
+							key: LoadOrderStore.groupSeparatorKey(
+								entry,
+								listRow.entry.id
+							),
+							entry,
+							group,
+							separator: listRow.separator,
+						});
+						continue;
+					}
+					const { entry: member, mod } = listRow;
+					const memberRow: ModRow = {
 						kind: 'mod',
 						key: LoadOrderStore.memberKey(entry, mod),
 						entry,
@@ -177,22 +203,25 @@ export class LoadOrderStore extends ConnectionStore {
 							!(`${group.id}:${mod.id}` in disabled),
 						group,
 						member,
-						isLastMember: index === modsOf.length - 1,
-					})
-				);
+						isLastMember: members.length === memberCount - 1,
+					};
+					members.push(memberRow);
+					blockRows.push(memberRow);
+				}
 				const row: GroupRow = {
 					kind: 'group',
 					key: entry.id,
 					entry,
 					group,
 					members,
+					rows: blockRows,
 					enabledCount: 0,
 				};
 				LoadOrderStore.count(row, members);
 				LoadOrderStore.count(section, members);
 				units.push({
 					entry,
-					rows: entry.collapsed ? [row] : [row, ...members],
+					rows: entry.collapsed ? [row] : [row, ...blockRows],
 					section,
 				});
 			}
@@ -217,9 +246,9 @@ export class LoadOrderStore extends ConnectionStore {
 	readonly enableRows = $derived.by((): LoadOrderRow[] =>
 		this.#units.flatMap((unit) => {
 			const [head] = unit.rows;
-			if (head.kind === 'separator') return [];
+			if (head.kind === 'mod') return [head];
 			if (head.kind === 'group') return [head, ...head.members];
-			return [head];
+			return [];
 		})
 	);
 	readonly #rowsByKey = $derived(
@@ -258,7 +287,9 @@ export class LoadOrderStore extends ConnectionStore {
 	readonly outline = $derived.by((): (SeparatorRow | GroupRow)[] =>
 		this.#units.flatMap((unit) => {
 			const [head] = unit.rows;
-			return head.kind === 'mod' ? [] : [head];
+			return head.kind === 'separator' || head.kind === 'group'
+				? [head]
+				: [];
 		})
 	);
 	readonly linkedGroupIds = $derived(ProfileEntry.groupIds(this.entries));
@@ -277,9 +308,11 @@ export class LoadOrderStore extends ConnectionStore {
 		if (!row) return null;
 		if (row.kind === 'mod') return row.member ? null : [key];
 		if (row.kind === 'separator') return [key];
-		return row.entry.collapsed
-			? [key]
-			: [key, ...row.members.map((member) => member.key)];
+		if (row.kind === 'group')
+			return row.entry.collapsed
+				? [key]
+				: [key, ...row.rows.map((blockRow) => blockRow.key)];
+		return null;
 	}
 
 	isSeparatorTitleTaken(title: string, except?: Separator): boolean {
@@ -405,6 +438,7 @@ export class LoadOrderStore extends ConnectionStore {
 
 	enableStateOf(row: LoadOrderRow): EnableBoxState | null {
 		if (row.kind === 'mod') return row.isEnabled;
+		if (row.kind === 'groupSeparator') return null;
 		const total =
 			row.kind === 'group' ? row.members.length : row.mods.length;
 		if (!total) return null;
@@ -447,7 +481,7 @@ export class LoadOrderStore extends ConnectionStore {
 		const mods = rows.flatMap((row) => {
 			if (row.kind === 'separator') return row.mods;
 			if (row.kind === 'group') return row.members;
-			return [row];
+			return row.kind === 'mod' ? [row] : [];
 		});
 		for (const row of mods) {
 			if (row.member) (askedByBlock[row.entry.id] ??= []).push(row);
@@ -487,7 +521,7 @@ export class LoadOrderStore extends ConnectionStore {
 
 	async remove(rows: readonly LoadOrderRow[]): Promise<void> {
 		const entries = rows.flatMap((row) =>
-			row.kind === 'mod' && row.member ? [] : [row.entry]
+			LoadOrderStore.isOwnEntry(row) ? [row.entry] : []
 		);
 		await ProfileEntry.deleteMany(entries);
 	}
@@ -679,8 +713,9 @@ export class LoadOrderStore extends ConnectionStore {
 		const moved: Record<number, true> = {};
 		const movedKeys: number[] = [];
 		for (const row of rows) {
-			const head =
-				row.kind === 'mod' && row.member ? row.entry.id : row.key;
+			const head = LoadOrderStore.isOwnEntry(row)
+				? row.key
+				: row.entry.id;
 			for (const key of this.unitOf(head) ?? [])
 				if (!(key in moved)) {
 					moved[key] = true;
@@ -772,7 +807,9 @@ export class LoadOrderStore extends ConnectionStore {
 		if (row.kind === 'mod') return 1;
 		if (row.kind === 'group')
 			return row.entry.collapsed ? row.members.length : 0;
-		return row.entry.collapsed ? row.mods.length : 0;
+		if (row.kind === 'separator')
+			return row.entry.collapsed ? row.mods.length : 0;
+		return 0;
 	}
 
 	private static count(
@@ -799,6 +836,18 @@ export class LoadOrderStore extends ConnectionStore {
 			separator_id: target.separator_id ?? null,
 			group_id: target.group_id ?? null,
 		};
+	}
+
+	private static isOwnEntry(row: LoadOrderRow): boolean {
+		if (row.kind === 'mod') return row.member === null;
+		return row.kind !== 'groupSeparator';
+	}
+
+	private static groupSeparatorKey(
+		entry: ProfileEntry,
+		itemId: number
+	): number {
+		return -(entry.id * MEMBER_KEY_SPAN + (MEMBER_KEY_SPAN >> 1) + itemId);
 	}
 
 	private static memberKey(entry: ProfileEntry, mod: Mod): number {

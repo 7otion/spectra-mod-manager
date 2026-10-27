@@ -3,7 +3,7 @@ import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
 import { oneOf } from '@/lib/utils';
 
 import { Download } from './download';
-import { GroupMember } from './group-member';
+import { GroupEntry } from './group-entry';
 import { LaunchEntry } from './launch-entry';
 import { ModDependency } from './mod-dependency';
 import { ModTag } from './mod-tag';
@@ -79,7 +79,7 @@ export class Mod extends Model<typeof Mod.schema> {
 		'delete:before': async (written, tx) => {
 			const ids = written.map(([mod]) => mod.id);
 			await ModTag.query().whereIn('mod_id', ids).delete(tx);
-			await GroupMember.query().whereIn('mod_id', ids).delete(tx);
+			await GroupEntry.query().whereIn('mod_id', ids).delete(tx);
 			await ProfileGroupDisabled.query()
 				.whereIn('mod_id', ids)
 				.delete(tx);

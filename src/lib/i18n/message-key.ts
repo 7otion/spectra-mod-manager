@@ -113,6 +113,7 @@ export type MessageKey =
 	| 'gameSelector.title.choose'
 	| 'gameSelector.title.firstRun'
 	| 'groups.addMods'
+	| 'groups.addSeparator'
 	| 'groups.callout'
 	| 'groups.calloutUnlinked'
 	| 'groups.changeColour'
