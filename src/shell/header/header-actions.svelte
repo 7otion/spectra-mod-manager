@@ -3,6 +3,7 @@
 	import type { LucideIcon } from '@lucide/svelte';
 	import ArrowDownWideNarrowIcon from '@lucide/svelte/icons/arrow-down-wide-narrow';
 	import ComponentIcon from '@lucide/svelte/icons/component';
+	import Layers2Icon from '@lucide/svelte/icons/layers-2';
 	import LayersIcon from '@lucide/svelte/icons/layers';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import PanelTopIcon from '@lucide/svelte/icons/panel-top';
@@ -12,6 +13,7 @@
 	import LinkGroupMenu from '@/components/link-group-menu.svelte';
 	import { Button } from '@/components/ui/button';
 
+	import ManageGroupsDialog from '@/shell/sidebar/manage-groups-dialog.svelte';
 	import ManageProfilesDialog from '@/shell/sidebar/manage-profiles-dialog.svelte';
 
 	import { t } from '@/lib/i18n';
@@ -42,6 +44,7 @@
 	let isImporting = $state(false);
 	let isForceUpdating = $state(false);
 	let isManagingProfiles = $state(false);
+	let isManagingGroups = $state(false);
 
 	const LOAD_ORDER_ACTIONS: HeaderAction[] = [
 		{
@@ -86,6 +89,12 @@
 			icon: PanelTopIcon,
 			opensDialog: true,
 			onclick: () => (groupsStore.isCreatingSeparator = true),
+		},
+		{
+			labelKey: 'header.groups.manageGroups',
+			icon: Layers2Icon,
+			opensDialog: true,
+			onclick: () => (isManagingGroups = true),
 		},
 	];
 
@@ -157,4 +166,5 @@
 <ImportCollectionDialog bind:open={isImporting} />
 <ForceUpdateDialog bind:open={isForceUpdating} />
 <ManageProfilesDialog bind:open={isManagingProfiles} />
+<ManageGroupsDialog bind:open={isManagingGroups} />
 <WorkshopDownloadsDialog />

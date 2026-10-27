@@ -244,8 +244,27 @@ export class GroupsStore extends ConnectionStore {
 	}
 
 	async delete(group: Group): Promise<void> {
-		await group.delete();
-		if (this.#selectedId === group.id) this.#selectedId = null;
+		await this.deleteMany([group]);
+	}
+
+	async deleteMany(groups: readonly Group[]): Promise<void> {
+		await Group.deleteMany(groups);
+		if (groups.some((group) => group.id === this.#selectedId))
+			this.#selectedId = null;
+	}
+
+	async reorderGroups(ids: readonly number[]): Promise<void> {
+		const byId = Object.fromEntries(
+			this.list.map((group) => [group.id, group])
+		) as Record<number, Group | undefined>;
+		const ordered = ids.flatMap((id) => byId[id] ?? []);
+		const changes = rekeyOrder(
+			ordered.map((group) => ({ id: group.id, key: group.position }))
+		);
+		const moved = ordered.filter((group) => changes.has(group.id));
+		for (const group of moved)
+			group.draft().position = changes.get(group.id)!;
+		await Group.updateMany(moved);
 	}
 
 	async addMods(group: Group, mods: readonly Mod[]): Promise<void> {

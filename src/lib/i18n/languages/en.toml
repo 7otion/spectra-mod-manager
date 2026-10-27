@@ -104,6 +104,7 @@ manageProfiles = "Manage profiles"
 [header.groups]
 addMods = "Add mods"
 separator = "Separator"
+manageGroups = "Manage groups"
 
 [header.library]
 installMod = "Install mod"
@@ -618,6 +619,25 @@ create = "Create group"
 [groups.rename]
 title = "Rename group"
 save = "Rename"
+
+[groups.manage]
+title = "Manage groups"
+description = { one = "{game} · {count} group", other = "{game} · {count} groups" }
+filter = "Filter groups"
+noMatch = "No group matches “{query}”."
+dragHint = "Drag to reorder the sidebar"
+
+[groups.manage.columns]
+group = "Group"
+mods = "Mods"
+linkedIn = "Linked in"
+
+[groups.deleteMany]
+title = { one = "Delete {count} group?", other = "Delete {count} groups?" }
+# {names} is a comma-separated list of group names.
+description = "{names}. Their mods stay in your library."
+linked = "They are also removed from these profiles: {names}."
+confirm = "Delete groups"
 
 [groups.delete]
 title = "Delete “{name}”?"
