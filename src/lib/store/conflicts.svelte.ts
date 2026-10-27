@@ -23,6 +23,8 @@ type ProfileMod = {
 
 const DEBOUNCE_MS = 150;
 
+export const CONFLICT_HIGHLIGHT_COLOR = 'var(--st-warn)';
+
 export class ConflictsStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #loadOrderStore = LoadOrderStore.get();

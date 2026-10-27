@@ -14,13 +14,14 @@ pub mod conflict_files;
 pub mod index_mods;
 pub mod profile_conflicts;
 
-const CACHE_FORMAT: u32 = 1;
+const CACHE_FORMAT: u32 = 2;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct IndexedMod {
     pub signature: u64,
     pub files: Vec<String>,
     pub hashes: HashMap<String, u64>,
+    pub dependencies: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]

@@ -15,6 +15,7 @@
 	import { t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
+	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
 	import type { Mod, ModDependency } from '@/lib/models';
 	import {
 		GroupsStore,
@@ -147,17 +148,32 @@
 				</Message>
 			{:else}
 				{@render reason(notice)}
+				{#if notice.category === 'order' && notice.origin === 'game'}
+					<span class="mt-1 block text-[13px] text-muted-foreground">
+						<Message
+							key="notices.reason.orderGame"
+							values={{ title: notice.requirement.displayTitle }}
+						>
+							{#snippet value(text)}
+								<i class="text-orange-100">{text}</i>
+							{/snippet}
+						</Message>
+					</span>
+				{/if}
 			{/if}
 		</span>
 		{#if !isResolved}
 			<span class="flex items-center gap-1 pt-1.5">
-				{#if notice.category === 'missing'}
+				{#if notice.category === 'missing' && notice.requirements.some((requirement) => requirement.origin === 'steam')}
+					{@const subscribable = notice.requirements.filter(
+						(requirement) => requirement.origin === 'steam'
+					)}
 					<Button
 						variant="secondary"
 						size="xs"
 						class="h-6.5"
 						disabled={isWorking}
-						onclick={() => onsubscribe(notice.requirements)}
+						onclick={() => onsubscribe(subscribable)}
 					>
 						{#if isWorking}
 							<LoaderCircleIcon class="animate-spin" />
@@ -165,7 +181,7 @@
 						{:else}
 							<DownloadIcon />
 							{t('notices.actions.subscribe', {
-								count: notice.requirements.length,
+								count: subscribable.length,
 							})}
 						{/if}
 					</Button>
@@ -198,6 +214,9 @@
 						class="h-6.5"
 						onclick={() => (isConfirmingMove = true)}
 					>
+						{#if notice.origin === 'steam'}
+							{@render sourceIcon('steam', 14)}
+						{/if}
 						<ArrowUpDownIcon />
 						{t('notices.actions.moveToFix')}
 					</Button>

@@ -5,8 +5,11 @@
 
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
-	import { NOTICE_CATEGORY_SPECS } from '@/lib/notices/categories';
-	import { ConflictsStore, LoadOrderStore } from '@/lib/store';
+	import {
+		CONFLICT_HIGHLIGHT_COLOR,
+		ConflictsStore,
+		LoadOrderStore,
+	} from '@/lib/store';
 
 	import ConflictsDialogBody from './conflicts-dialog-body.svelte';
 
@@ -29,7 +32,7 @@
 		try {
 			await loadOrderStore.table?.locate(
 				other.id,
-				NOTICE_CATEGORY_SPECS.conflict.color
+				CONFLICT_HIGHLIGHT_COLOR
 			);
 		} finally {
 			isLocating = false;

@@ -30,6 +30,18 @@ struct IndexProgress {
     total: usize,
 }
 
+#[derive(Serialize)]
+pub struct FolderDependencies {
+    folder: PathBuf,
+    requires: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct IndexReport {
+    failed: Vec<PathBuf>,
+    dependencies: Vec<FolderDependencies>,
+}
+
 struct Indexing {
     app: AppHandle,
     app_id: u32,
@@ -41,7 +53,7 @@ pub async fn index_mods(
     app: AppHandle,
     app_id: u32,
     folders: Vec<PathBuf>,
-) -> Result<Vec<PathBuf>, AppError> {
+) -> Result<IndexReport, AppError> {
     let game = games::find(app_id)?;
     let indexing = Indexing { app, app_id, game };
     tauri::async_runtime::spawn_blocking(move || indexing.run(folders))
@@ -50,7 +62,7 @@ pub async fn index_mods(
 }
 
 impl Indexing {
-    fn run(&self, folders: Vec<PathBuf>) -> Result<Vec<PathBuf>, AppError> {
+    fn run(&self, folders: Vec<PathBuf>) -> Result<IndexReport, AppError> {
         let started = Instant::now();
         let indexes = self.app.state::<PackIndexes>();
         let known: HashMap<PathBuf, IndexedMod> =
@@ -77,6 +89,7 @@ impl Indexing {
                     signature: *signature,
                     files: index.files,
                     hashes: HashMap::new(),
+                    dependencies: index.dependencies,
                 });
                 self.report(
                     IndexStep::Index,
@@ -108,6 +121,13 @@ impl Indexing {
         }
 
         let hashed = self.hash_shared(&mut mods)?;
+        let dependencies = mods
+            .iter()
+            .map(|(folder, entry)| FolderDependencies {
+                folder: folder.clone(),
+                requires: entry.dependencies.clone(),
+            })
+            .collect();
         indexes.replace(&self.app, self.app_id, mods)?;
         tracing::info!(
             app_id = self.app_id,
@@ -117,7 +137,10 @@ impl Indexing {
             elapsed_ms = started.elapsed().as_millis() as u64,
             "packs indexed"
         );
-        Ok(failed)
+        Ok(IndexReport {
+            failed,
+            dependencies,
+        })
     }
 
     fn hash_shared(&self, mods: &mut HashMap<PathBuf, IndexedMod>) -> Result<usize, AppError> {

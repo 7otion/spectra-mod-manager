@@ -4,7 +4,6 @@ import {
 	CIRCLE_ARROW_UP,
 	REFRESH_CW,
 	UNLINK,
-	ZAP,
 	type IconNode,
 } from '@/lib/mod-table/row-icons.svelte';
 
@@ -14,7 +13,6 @@ export const NOTICE_CATEGORIES = [
 	'order',
 	'nexus',
 	'steam',
-	'conflict',
 ] as const;
 export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number];
 
@@ -73,14 +71,6 @@ export const NOTICE_CATEGORY_SPECS: Record<NoticeCategory, NoticeCategorySpec> =
 			color: 'var(--st-update)',
 			isCounted: false,
 			isPlanned: false,
-		},
-		conflict: {
-			group: 'know',
-			scope: 'profile',
-			icon: ZAP,
-			color: 'var(--st-warn)',
-			isCounted: false,
-			isPlanned: true,
 		},
 	};
 

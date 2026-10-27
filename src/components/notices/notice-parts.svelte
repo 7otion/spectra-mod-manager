@@ -19,7 +19,7 @@
 	{@render icon(NOTICE_CATEGORY_SPECS[category].icon, className)}
 {/snippet}
 
-{#snippet scopeChip(scope: NoticeScope, profileName: string)}
+{#snippet scopeChip(scope: NoticeScope)}
 	<span
 		class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-fill-1 px-2 text-2xs font-semibold whitespace-nowrap text-muted-foreground"
 	>
@@ -28,7 +28,7 @@
 			{t('notices.scope.library')}
 		{:else}
 			<ListOrderedIcon class="size-3" />
-			<b class="text-foreground-2">{profileName}</b>
+			{t('notices.scope.profile')}
 		{/if}
 	</span>
 {/snippet}
@@ -58,12 +58,14 @@
 			{/snippet}
 		</Message>
 	{:else if notice.category === 'broken'}
-		{t(
-			notice.mod.isMissing
-				? 'notices.reason.gone'
-				: 'notices.reason.broken',
-			{ problem: problemText(notice.problem) }
-		)}
+		<span class="text-[13px]">
+			{t(
+				notice.mod.isMissing
+					? 'notices.reason.gone'
+					: 'notices.reason.broken',
+				{ problem: problemText(notice.problem) }
+			)}
+		</span>
 	{:else if notice.category === 'order'}
 		<Message
 			key="notices.reason.order"
@@ -76,9 +78,7 @@
 		>
 			{#snippet value(text, name)}
 				{#if name === 'number'}
-					<span class="font-mono text-2xs text-muted-foreground"
-						>{text}</span
-					>
+					<span class="font-mono text-foreground-2">{text}</span>
 				{:else}
 					{@render bold(text)}
 				{/if}

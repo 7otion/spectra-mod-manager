@@ -38,6 +38,11 @@ type LibraryMod = {
 	download_pending: boolean;
 };
 
+type IndexReport = {
+	failed: string[];
+	dependencies: { folder: string; requires: string[] }[];
+};
+
 type LibraryScan = {
 	steam_view: 'subscriptions' | 'workshop_folder' | 'unreachable';
 	mods: LibraryMod[];
@@ -314,7 +319,7 @@ export class LibraryScanStore extends ConnectionStore {
 			.whereNotNull('folder')
 			.whereNotNull('game_ref')
 			.whereNull('missing_since')
-			.select('folder')
+			.select('id', 'folder')
 			.toArray();
 		this.#enrichment = {
 			app_id: game.app_id,
@@ -323,11 +328,13 @@ export class LibraryScanStore extends ConnectionStore {
 			total: mods.length,
 		};
 		try {
-			const failed = await invoke<string[]>('index_mods', {
+			const report = await invoke<IndexReport>('index_mods', {
 				app_id: game.app_id,
 				folders: mods.map((mod) => mod.folder),
 			});
-			if (failed.length) console.debug('Packs not indexed', failed);
+			if (report.failed.length)
+				console.debug('Packs not indexed', report.failed);
+			await LibraryScanStore.applyGameDependencies(mods, report);
 			this.indexVersion++;
 		} catch (error) {
 			console.debug('Pack indexing failed', error);
@@ -562,6 +569,52 @@ export class LibraryScanStore extends ConnectionStore {
 					);
 					return tag ? [{ mod_id: mod.id, tag_id: tag.id }] : [];
 				})
+			),
+			tx
+		);
+	}
+
+	private static async applyGameDependencies(
+		mods: readonly Mod[],
+		report: IndexReport
+	): Promise<void> {
+		const requiresByFolder = Object.fromEntries(
+			report.dependencies.map(({ folder, requires }) => [
+				folder,
+				requires,
+			])
+		);
+		const pairs = mods.map((mod) => ({
+			mod,
+			dependencies: requiresByFolder[mod.folder!] ?? [],
+		}));
+		await Model.database.transaction((tx) =>
+			LibraryScanStore.saveGameDependencies(pairs, tx)
+		);
+	}
+
+	private static async saveGameDependencies(
+		mods: readonly { mod: Mod; dependencies: string[] }[],
+		tx: Transaction
+	): Promise<void> {
+		if (!mods.length) return;
+		const previous = await ModDependency.query()
+			.whereIn(
+				'mod_id',
+				mods.map(({ mod }) => mod.id)
+			)
+			.where('origin', 'game')
+			.toArray(tx);
+		await ModDependency.deleteMany(previous, tx);
+		await ModDependency.createMany(
+			mods.flatMap(({ mod, dependencies }) =>
+				LibraryScanStore.unique(dependencies).map((name) => ({
+					mod_id: mod.id,
+					required_ref: name,
+					required_title: name.replace(/\.pack$/i, ''),
+					optional: true,
+					origin: 'game' as const,
+				}))
 			),
 			tx
 		);

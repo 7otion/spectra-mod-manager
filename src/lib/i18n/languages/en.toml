@@ -298,7 +298,7 @@ dayAt = "on {date} at {time}"
 [notices]
 title = "Notices"
 filterPlaceholder = "Filter by mod name"
-filtered = { one = "{count} notice for this mod. Other categories are hidden.", other = "{count} notices for this mod. Other categories are hidden." }
+filtered = { one = "Only this mod: {count} notice in total. Other categories are collapsed.", other = "Only this mod: {count} notices in total. Other categories are collapsed." }
 showAll = "Show all"
 showMore = "Show {count} more"
 noMatch = "No notice matches."
@@ -311,6 +311,7 @@ backTo = "Back to Notices"
 flagHint = "Click the flag to see it in Notices"
 moreHint = "Click to see all in Notices"
 moreFlags = { one = "{count} more notice", other = "{count} more notices" }
+more = "{count} more"
 number = "No. {number}"
 
 # What the drawer covers: the whole library on Library, the selected group on Groups,
@@ -327,6 +328,7 @@ needAction = { one = "Notices, {count} needs action", other = "Notices, {count} 
 
 [notices.scope]
 library = "Library"
+profile = "Active profile"
 
 [notices.tabs]
 all = "All"
@@ -366,17 +368,15 @@ description = "A newer file is on Nexus for a mod you installed from there."
 name = "Updated by Steam"
 description = "Steam updated a Workshop mod since you last looked. Stays until you mark it as seen."
 
-[notices.categories.conflict]
-name = "Conflicts"
-description = "Mods in this profile replace each other's files."
-
 [notices.reason]
 missing = "Needs {title}, which is not in your library"
+needs = "Needs {title}"
+mustLoadAfter = "Must load after"
 missingMore = "Needs {title} and {count} more, not in your library"
 gone = "Gone from disk · {problem}"
 broken = "Can't be used · {problem}"
 order = "Must load after {title} {number}"
-orderPosition = "It sits at No. {position}."
+orderGame = "The mod itself names {title} as a dependency, so the game may load {title} first on its own. Conflict numbers between the two may not be what the game does."
 steam = "Steam updated it {when}"
 nexus = "v{version} is on Nexus, you have v{installed}"
 subscribing = "Subscribing to {title}"
@@ -395,6 +395,7 @@ subscribeAll = "Subscribe to all"
 remove = "Remove from library"
 openFolder = "Open folder"
 moveToFix = "Move to fix"
+moveAllToFix = "Move all to fix"
 seen = "Seen"
 markAllSeen = "Mark all as seen"
 showInTable = "Show in table"
@@ -414,6 +415,12 @@ group = { one = "The order of the {group} group changes, which applies to the {c
 block = "The whole {group} block moves in the {profile} profile."
 entry = "The order of the {profile} profile changes."
 confirm = "Move"
+
+[notices.moveAllToFix]
+title = { one = "Move {count} mod after its requirement?", other = "Move {count} mods after their requirements?" }
+description = "Each one goes right after the requirement it must load after, one at a time, so later moves see the earlier ones."
+groups = { one = "{count} of them sits in a group, whose order changes for every profile that links it.", other = "{count} of them sit in groups, whose order changes for every profile that links them." }
+confirm = "Move all"
 
 # The Load order page: the active profile's list.
 [loadOrder]
@@ -529,6 +536,7 @@ position = "No. {number} in {profile}"
 summaryLoses = { one = "overridden by {count} mod", other = "overridden by {count} mods" }
 summaryBeats = { one = "overrides {count} mod", other = "overrides {count} mods" }
 hint = "Later in the order wins."
+gameRule = "{child} itself names {parent} as a dependency, so the game may load {parent} first on its own. These numbers may not be what the game does."
 filterRivals = "Filter mods"
 rivals = "Conflicting mods"
 loses = { one = "Loses to {count} mod", other = "Loses to {count} mods" }
@@ -1430,8 +1438,10 @@ subscribeMissing = "Subscribe to missing"
 requires = "Requires"
 requiredBy = "Required by"
 notInLibrary = "Not in library · Steam"
+notInLibraryGame = "Not in library · named by the mod itself"
 unknownTitle = "Workshop item {id}"
 subscribe = "Subscribe"
 noRequirements = "This mod doesn't list any requirements."
 notRequired = "No mod in your library requires this one."
 hint = "Requirements are suggestions from the author. You can still play without them, but the mod may crash or do nothing."
+gameHint = "A requirement the mod names itself is loaded first by the game, whatever the order here."

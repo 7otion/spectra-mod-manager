@@ -6,7 +6,13 @@ import { toast } from 'svelte-sonner';
 import { SvelteSet } from 'svelte/reactivity';
 
 import { t } from '@/lib/i18n';
-import type { Group, Mod, ModDependency, Profile } from '@/lib/models';
+import type {
+	DependencyOrigin,
+	Group,
+	Mod,
+	ModDependency,
+	Profile,
+} from '@/lib/models';
 import {
 	NOTICE_CATEGORIES,
 	NOTICE_CATEGORY_SPECS,
@@ -40,6 +46,7 @@ export type BrokenNotice = NoticeBase & {
 export type OrderNotice = NoticeBase & {
 	category: 'order';
 	requirement: Mod;
+	origin: DependencyOrigin;
 	number: number;
 	requirementNumber: number;
 };
@@ -133,27 +140,33 @@ export class NoticesStore extends ConnectionStore {
 		const slots = this.#loadOrderStore.slotsByModId;
 		return this.#loadOrderStore.modRows.flatMap((slot) => {
 			if (!slot.isEnabled || slots[slot.mod.id] !== slot) return [];
-			return this.#libraryStore
-				.dependenciesOf(slot.mod)
-				.requires.flatMap(({ mod }) => {
-					const required = mod ? slots[mod.id] : undefined;
-					if (
-						!required?.isEnabled ||
-						required.mod === slot.mod ||
-						required.number < slot.number
-					)
-						return [];
-					return [
-						{
-							key: `order:${slot.mod.id}:${required.mod.id}`,
-							category: 'order',
-							mod: slot.mod,
-							requirement: required.mod,
-							number: slot.number,
-							requirementNumber: required.number,
-						},
-					];
-				});
+			const byRequirement: Record<number, OrderNotice> = {};
+			for (const { dependency, mod } of this.#libraryStore.dependenciesOf(
+				slot.mod
+			).requires) {
+				const required = mod ? slots[mod.id] : undefined;
+				if (
+					!required?.isEnabled ||
+					required.mod === slot.mod ||
+					required.number < slot.number
+				)
+					continue;
+				if (
+					required.mod.id in byRequirement &&
+					dependency.origin !== 'game'
+				)
+					continue;
+				byRequirement[required.mod.id] = {
+					key: `order:${slot.mod.id}:${required.mod.id}`,
+					category: 'order',
+					mod: slot.mod,
+					requirement: required.mod,
+					origin: dependency.origin,
+					number: slot.number,
+					requirementNumber: required.number,
+				};
+			}
+			return Object.values(byRequirement);
 		});
 	});
 	readonly #nexus = $derived.by((): NexusNotice[] =>
@@ -367,12 +380,28 @@ export class NoticesStore extends ConnectionStore {
 		);
 	}
 
+	async moveAllToFix(): Promise<void> {
+		for (let round = 0; round < 5; round++) {
+			const pending = this.list.filter(
+				(notice): notice is OrderNotice => notice.category === 'order'
+			);
+			if (!pending.length) return;
+			for (const notice of pending)
+				await this.#loadOrderStore.moveAfter(
+					notice.mod,
+					notice.requirement
+				);
+			await tick();
+		}
+	}
+
 	toSubscribe(requirements: readonly ModDependency[]): ModDependency[] {
 		const pending = this.#downloadsStore.pending.map(
 			(item) => item.source_ref
 		);
 		const refs: string[] = [];
 		return requirements.filter((requirement) => {
+			if (requirement.origin !== 'steam') return false;
 			const ref = requirement.required_ref;
 			if (refs.includes(ref) || pending.includes(ref)) return false;
 			refs.push(ref);

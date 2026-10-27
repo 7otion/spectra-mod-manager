@@ -3,6 +3,6 @@ import type { TableLayoutSpec } from '@/lib/store';
 
 export const LIBRARY_LAYOUT: TableLayoutSpec<ModColumn> = {
 	key: 'library',
-	columns: MOD_COLUMNS,
+	columns: MOD_COLUMNS.filter((column) => column !== 'conflicts'),
 	hiddenByDefault: ['added', 'version'],
 };

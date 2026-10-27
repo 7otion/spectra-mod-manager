@@ -315,10 +315,10 @@
 					{@const categories = categoriesShown(group)}
 					{#if categories.length}
 						<h3
-							class="flex items-center gap-2 px-2 pt-3 pb-1.5 text-2xs font-bold tracking-[0.07em] text-foreground-4 uppercase"
+							class="flex items-center gap-2 px-2 pt-3 pb-1.5 font-macondo tracking-[0.2em] text-pink/90 uppercase"
 						>
 							{t(`notices.groups.${group}`)}
-							<span class="font-mono font-medium tracking-normal">
+							<span class="font-mono tracking-normal">
 								{groupCount(group)}
 							</span>
 						</h3>

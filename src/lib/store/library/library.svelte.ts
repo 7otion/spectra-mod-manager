@@ -162,12 +162,17 @@ export class LibraryStore extends ConnectionStore {
 	readonly #dependenciesByModId = $derived(
 		this.#dependencies.collection.groupBy('mod_id')
 	);
-	readonly #dependentsByRef = $derived(
-		this.#dependencies.collection.groupBy('required_ref')
-	);
+	readonly #dependentsByKey = $derived.by(() => {
+		const groups: Record<string, ModDependency[]> = {};
+		for (const dependency of this.#dependencies.rows)
+			(groups[LibraryStore.requirementKey(dependency)] ??= []).push(
+				dependency
+			);
+		return groups;
+	});
 	readonly #cyclicDependencyIds = $derived.by(() => {
 		const edges = this.#dependencies.rows.flatMap((dependency) => {
-			const target = this.#steamModsByRef[dependency.required_ref];
+			const target = this.requiredMod(dependency);
 			return target ? [{ dependency, target: target.id }] : [];
 		});
 		return Object.fromEntries(
@@ -183,6 +188,13 @@ export class LibraryStore extends ConnectionStore {
 			this.list
 				.filter((mod) => mod.source === 'steam')
 				.map((mod) => [mod.source_ref, mod])
+		) as Record<string, Mod>
+	);
+	readonly #gameModsByRef = $derived(
+		Object.fromEntries(
+			this.list
+				.filter((mod) => mod.game_ref !== null)
+				.map((mod) => [mod.game_ref!.toLowerCase(), mod])
 		) as Record<string, Mod>
 	);
 	readonly #modsById = $derived(LibraryStore.byId(this.list));
@@ -298,32 +310,45 @@ export class LibraryStore extends ConnectionStore {
 			(dependency) =>
 				dependency.id in cyclic
 					? []
-					: [
-							{
-								dependency,
-								mod:
-									this.#steamModsByRef[
-										dependency.required_ref
-									] ?? null,
-							},
-						]
+					: [{ dependency, mod: this.requiredMod(dependency) }]
 		);
-		const requiredBy =
-			mod.source === 'steam'
-				? (this.#dependentsByRef.get(mod.source_ref) ?? []).flatMap(
-						(dependency) =>
-							dependency.id in cyclic
-								? []
-								: (this.#modsById[dependency.mod_id] ?? [])
-					)
-				: [];
+		const keys = [
+			...(mod.source === 'steam' ? [`steam:${mod.source_ref}`] : []),
+			...(mod.game_ref === null
+				? []
+				: [`game:${mod.game_ref.toLowerCase()}`]),
+		];
+		const requiredBy = keys
+			.flatMap((key) =>
+				(this.#dependentsByKey[key] ?? []).flatMap((dependency) =>
+					dependency.id in cyclic
+						? []
+						: (this.#modsById[dependency.mod_id] ?? [])
+				)
+			)
+			.filter((other, index, all) => all.indexOf(other) === index);
 		return { requires, requiredBy };
+	}
+
+	requiredMod(dependency: ModDependency): Mod | null {
+		return (
+			(dependency.origin === 'steam'
+				? this.#steamModsByRef[dependency.required_ref]
+				: this.#gameModsByRef[dependency.required_ref.toLowerCase()]) ??
+			null
+		);
 	}
 
 	missingRequirementsOf(mod: Mod): ModDependency[] {
 		return (this.#dependenciesByModId.get(mod.id) ?? []).filter(
-			(dependency) => !(dependency.required_ref in this.#steamModsByRef)
+			(dependency) => this.requiredMod(dependency) === null
 		);
+	}
+
+	private static requirementKey(dependency: ModDependency): string {
+		return dependency.origin === 'steam'
+			? `steam:${dependency.required_ref}`
+			: `game:${dependency.required_ref.toLowerCase()}`;
 	}
 
 	async setCustomTitle(mod: Mod, title: string | null): Promise<void> {

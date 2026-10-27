@@ -138,6 +138,12 @@ impl GameSupport for TotalWar {
 
     fn index_mod(&self, folder: &Path) -> Result<ModIndex, AppError> {
         let pack = self.open_pack(folder)?;
+        let dependencies = pack
+            .dependencies()
+            .iter()
+            .filter(|(is_hard, _)| *is_hard)
+            .map(|(_, name)| name.clone())
+            .collect();
         let mut files: Vec<String> = pack
             .paths_raw()
             .into_iter()
@@ -146,7 +152,10 @@ impl GameSupport for TotalWar {
             .collect();
         files.sort();
         files.dedup();
-        Ok(ModIndex { files })
+        Ok(ModIndex {
+            files,
+            dependencies,
+        })
     }
 
     fn hash_mod_files(

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import CheckCheckIcon from '@lucide/svelte/icons/check-check';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -14,7 +15,7 @@
 		NOTICE_CATEGORY_SPECS,
 		type NoticeCategory,
 	} from '@/lib/notices/categories';
-	import { NoticesStore, ProfilesStore, type Notice } from '@/lib/store';
+	import { LoadOrderStore, NoticesStore, type Notice } from '@/lib/store';
 
 	import NoticeEntry from './notice-entry.svelte';
 	import { categoryIcon, scopeChip } from './notice-parts.svelte';
@@ -32,13 +33,23 @@
 	let { category, notices, resolved, onremove, onsubscribe }: Props =
 		$props();
 
+	const loadOrderStore = LoadOrderStore.get();
 	const noticesStore = NoticesStore.get();
-	const profilesStore = ProfilesStore.get();
 
 	const spec = $derived(NOTICE_CATEGORY_SPECS[category]);
 
 	let isExpanded = $state(false);
 	let isConfirmingSeen = $state(false);
+	let isConfirmingMoveAll = $state(false);
+
+	const groupedMoves = $derived(
+		notices.filter(
+			(notice) =>
+				notice.category === 'order' &&
+				loadOrderStore.moveOf(notice.mod, notice.requirement)?.kind !==
+					'entry'
+		).length
+	);
 
 	const isCollapsed = $derived(noticesStore.collapsed.has(category));
 	const all = $derived([...notices, ...resolved]);
@@ -48,7 +59,6 @@
 			? all.slice(0, FOLDED_ENTRIES)
 			: all
 	);
-	const profileName = $derived(profilesStore.active?.name ?? '');
 </script>
 
 <section
@@ -92,7 +102,7 @@
 					{t(`notices.categories.${category}.name`)}
 				</span>
 				<span class="font-mono text-[11.5px] text-muted-foreground">
-					{all.length}
+					{notices.length}
 				</span>
 				{#if spec.isPlanned}
 					<Badge variant="secondary"
@@ -106,8 +116,8 @@
 				</span>
 			{/if}
 		</span>
-		{#if spec.scope === 'profile' || isEmpty}
-			{@render scopeChip(spec.scope, profileName)}
+		{#if isEmpty}
+			{@render scopeChip(spec.scope)}
 		{/if}
 		{#if category === 'missing' && notices.length}
 			<Button
@@ -117,6 +127,15 @@
 			>
 				<DownloadIcon />
 				{t('notices.actions.subscribeAll')}
+			</Button>
+		{:else if category === 'order' && notices.length}
+			<Button
+				variant="ghost"
+				size="xs"
+				onclick={() => (isConfirmingMoveAll = true)}
+			>
+				<ArrowUpDownIcon />
+				{t('notices.actions.moveAllToFix')}
 			</Button>
 		{:else if category === 'steam' && notices.length}
 			<Button
@@ -157,7 +176,33 @@
 	{/if}
 </section>
 
-{#if category === 'steam'}
+{#if category === 'order'}
+	<AlertDialog.Root bind:open={isConfirmingMoveAll}>
+		<AlertDialog.Content>
+			<AlertDialog.Header>
+				<AlertDialog.Title>
+					{t('notices.moveAllToFix.title', { count: notices.length })}
+				</AlertDialog.Title>
+				<AlertDialog.Description>
+					{t('notices.moveAllToFix.description')}
+					{#if groupedMoves}
+						{t('notices.moveAllToFix.groups', {
+							count: groupedMoves,
+						})}
+					{/if}
+				</AlertDialog.Description>
+			</AlertDialog.Header>
+			<AlertDialog.Footer>
+				<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
+				<AlertDialog.Action
+					onclick={() => void noticesStore.moveAllToFix()}
+				>
+					{t('notices.moveAllToFix.confirm')}
+				</AlertDialog.Action>
+			</AlertDialog.Footer>
+		</AlertDialog.Content>
+	</AlertDialog.Root>
+{:else if category === 'steam'}
 	<AlertDialog.Root bind:open={isConfirmingSeen}>
 		<AlertDialog.Content>
 			<AlertDialog.Header>

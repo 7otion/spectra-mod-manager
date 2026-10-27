@@ -12,6 +12,7 @@
 	import * as InputGroup from '@/components/ui/input-group';
 
 	import { t } from '@/lib/i18n';
+	import Message from '@/lib/i18n/message.svelte';
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
 	import type { Mod } from '@/lib/models';
 	import {
@@ -99,6 +100,26 @@
 	const selectedFiles = $derived(
 		selected ? conflictsStore.pairFiles(mod, selected.mod) : null
 	);
+	const gameRule = $derived.by(() => {
+		if (!selected || !slot || selected.number === null) return null;
+		const pairs: [Mod, Mod, number, number][] = [
+			[mod, selected.mod, slot.number, selected.number],
+			[selected.mod, mod, selected.number, slot.number],
+		];
+		for (const [child, parent, childNumber, parentNumber] of pairs)
+			if (
+				parentNumber > childNumber &&
+				libraryStore
+					.dependenciesOf(child)
+					.requires.some(
+						(requirement) =>
+							requirement.dependency.origin === 'game' &&
+							requirement.mod === parent
+					)
+			)
+				return { child, parent };
+		return null;
+	});
 	const groups = $derived.by((): FileGroup[] => {
 		if (!selectedFiles) return [];
 		const query = fileQuery.trim().toLowerCase();
@@ -339,12 +360,33 @@
 	<div class="flex min-h-0 flex-col gap-2">
 		{#if selected}
 			<div class="flex items-center gap-3 rounded-lg bg-card px-3 py-2">
-				<p class="min-w-0 flex-1 text-sm">
-					{t(`loadOrder.conflicts.relation.${selected.side}`, {
-						title: selected.mod.displayTitle,
-						count: selected.rival.files,
-					})}
-				</p>
+				<div class="min-w-0 flex-1">
+					<p class="text-sm">
+						<Message
+							key={`loadOrder.conflicts.relation.${selected.side}`}
+							values={{
+								title: selected.mod.displayTitle,
+								count: selected.rival.files,
+							}}
+						>
+							{#snippet value(text, name)}
+								{#if name === 'title'}
+									<i class="text-orange-100">{text}</i>
+								{:else}
+									{text}
+								{/if}
+							{/snippet}
+						</Message>
+					</p>
+					{#if gameRule}
+						<p class="text-xs text-status-warn">
+							{t('loadOrder.conflicts.gameRule', {
+								child: gameRule.child.displayTitle,
+								parent: gameRule.parent.displayTitle,
+							})}
+						</p>
+					{/if}
+				</div>
 				<Button
 					variant="ghost"
 					size="sm"

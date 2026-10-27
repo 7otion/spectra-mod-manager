@@ -38,6 +38,7 @@ pub struct ModInfo {
 #[derive(Default)]
 pub struct ModIndex {
     pub files: Vec<String>,
+    pub dependencies: Vec<String>,
 }
 
 #[derive(Serialize)]

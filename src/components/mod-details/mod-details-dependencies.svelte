@@ -39,6 +39,16 @@
 	const missing = $derived(
 		dependencies.requires.filter((requirement) => requirement.mod === null)
 	);
+	const subscribable = $derived(
+		missing.filter(
+			(requirement) => requirement.dependency.origin === 'steam'
+		)
+	);
+	const hasGameRules = $derived(
+		dependencies.requires.some(
+			(requirement) => requirement.dependency.origin === 'game'
+		)
+	);
 	const offCount = $derived(
 		dependencies.requires.filter(
 			(requirement) =>
@@ -64,8 +74,8 @@
 	}
 
 	function askSubscribeMissing(): void {
-		if (missing.length > 1) confirming = missing;
-		else void subscribe(missing);
+		if (subscribable.length > 1) confirming = subscribable;
+		else void subscribe(subscribable);
 	}
 
 	async function confirmSubscribe(): Promise<void> {
@@ -156,7 +166,7 @@
 				{t('modDetails.dependencies.summaryOff', { count: offCount })}
 			{/if}
 		</span>
-		{#if missing.length}
+		{#if subscribable.length}
 			<Button
 				size="sm"
 				disabled={isSubscribing}
@@ -202,23 +212,32 @@
 										)}
 								</b>
 								<span class="text-xs text-status-missing">
-									{t('modDetails.dependencies.notInLibrary')}
+									{t(
+										requirement.dependency.origin ===
+											'steam'
+											? 'modDetails.dependencies.notInLibrary'
+											: 'modDetails.dependencies.notInLibraryGame'
+									)}
 								</span>
 							</span>
-							<Button
-								variant="secondary"
-								size="sm"
-								disabled={isSubscribing}
-								onclick={() => subscribe([requirement])}
-							>
-								{t('modDetails.dependencies.subscribe')}
-							</Button>
+							{#if requirement.dependency.origin === 'steam'}
+								<Button
+									variant="secondary"
+									size="sm"
+									disabled={isSubscribing}
+									onclick={() => subscribe([requirement])}
+								>
+									{t('modDetails.dependencies.subscribe')}
+								</Button>
+							{/if}
 						</div>
 					{/snippet}
 				</ContextMenu.Trigger>
 				<ContextMenu.Content class="min-w-52">
 					<ModContextMenuItems
-						steamRef={requirement.dependency.required_ref}
+						steamRef={requirement.dependency.origin === 'steam'
+							? requirement.dependency.required_ref
+							: undefined}
 					/>
 				</ContextMenu.Content>
 			</ContextMenu.Root>
@@ -244,6 +263,11 @@
 </section>
 
 <p class="text-sm text-muted-foreground">{t('modDetails.dependencies.hint')}</p>
+{#if hasGameRules}
+	<p class="text-sm text-muted-foreground">
+		{t('modDetails.dependencies.gameHint')}
+	</p>
+{/if}
 
 <SubscribeRequirementsDialog
 	bind:open={
