@@ -87,7 +87,7 @@ class Parser {
 				if (block) blocks.push(block);
 				continue;
 			}
-			inline.push(...this.inline(closing));
+			inline.push(...this.inline());
 		}
 		flush();
 		return blocks;
@@ -152,7 +152,18 @@ class Parser {
 				current = null;
 				continue;
 			}
-			const nodes = this.inline(tag);
+			if (token.type === 'open' && this.isBlock(token.tag)) {
+				this.#at++;
+				const block = this.block(token.tag, token.argument);
+				if (!block) continue;
+				if (!current) {
+					current = [];
+					items.push(current);
+				}
+				current.push(block);
+				continue;
+			}
+			const nodes = this.inline();
 			if (current) current.push(...nodes);
 			else if (nodes.some((node) => Parser.hasText(node))) {
 				current = [...nodes];
@@ -170,7 +181,8 @@ class Parser {
 				this.#at++;
 				break;
 			}
-			nodes.push(...this.inline(tag));
+			if (token.type === 'open' && this.isBlock(token.tag)) break;
+			nodes.push(...this.inline());
 		}
 		return nodes;
 	}
@@ -185,7 +197,7 @@ class Parser {
 		return text;
 	}
 
-	private inline(closing: string | null): DescriptionNode[] {
+	private inline(): DescriptionNode[] {
 		const token = this.#tokens[this.#at++];
 		if (token.type === 'text') return Parser.linked(token.text);
 		if (token.type === 'close') return [];
@@ -206,11 +218,6 @@ class Parser {
 		}
 		if (token.tag === 'noparse')
 			return [{ kind: 'text', text: this.rawUntil('noparse') }];
-		if (this.isBlock(token.tag)) {
-			this.#at--;
-			return [];
-		}
-		void closing;
 		return [];
 	}
 

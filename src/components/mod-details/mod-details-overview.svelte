@@ -18,10 +18,11 @@
 	const profilesStore = ProfilesStore.get();
 
 	const HEADING_CLASSES = {
-		1: 'text-lg font-bold text-foreground',
-		2: 'text-md font-bold text-foreground',
-		3: 'text-md font-semibold text-foreground',
+		1: 'text-lg font-bold text-foreground mb-2.5',
+		2: 'text-md font-bold text-foreground mb-1.5',
+		3: 'text-md font-semibold text-foreground mb-1.5',
 	};
+	const BLOCK_GAPS = '[&>*+*]:mt-5 [&>h1+*]:mt-0 [&>h2+*]:mt-0 [&>h3+*]:mt-0';
 	const STYLE_CLASSES = {
 		bold: 'font-semibold text-foreground',
 		italic: 'italic',
@@ -53,22 +54,25 @@
 		{:else if node.kind === 'paragraph'}
 			<p class="whitespace-pre-line">{@render nodes(node.children)}</p>
 		{:else if node.kind === 'heading'}
-			<p class={cn('whitespace-pre-line', HEADING_CLASSES[node.level])}>
+			<svelte:element
+				this={`h${node.level}`}
+				class={cn('whitespace-pre-line', HEADING_CLASSES[node.level])}
+			>
 				{@render nodes(node.children)}
-			</p>
+			</svelte:element>
 		{:else if node.kind === 'list'}
 			{#if node.isOrdered}
-				<ol class="list-decimal pl-5">
+				<ol class="list-decimal pl-5 [&>li+li]:mt-3">
 					{#each node.items as item, position (position)}
-						<li class="whitespace-pre-line">
+						<li class="whitespace-pre-line [&>*+*]:mt-2.5">
 							{@render nodes(item)}
 						</li>
 					{/each}
 				</ol>
 			{:else}
-				<ul class="list-disc pl-5">
+				<ul class="list-disc pl-5 [&>li+li]:mt-3">
 					{#each node.items as item, position (position)}
-						<li class="whitespace-pre-line">
+						<li class="whitespace-pre-line [&>*+*]:mt-2.5">
 							{@render nodes(item)}
 						</li>
 					{/each}
@@ -76,7 +80,10 @@
 			{/if}
 		{:else if node.kind === 'quote'}
 			<blockquote
-				class="flex flex-col gap-2 border-l-2 border-line-2 pl-3 text-muted-foreground"
+				class={cn(
+					'flex flex-col border-l-2 border-line-2 pl-3 text-muted-foreground',
+					BLOCK_GAPS
+				)}
 			>
 				{#if node.author}
 					<span class="text-xs font-semibold">{node.author}</span>
@@ -101,7 +108,12 @@
 {/snippet}
 
 {#if blocks.length}
-	<div class="flex flex-col gap-2 text-md leading-relaxed text-foreground-2">
+	<div
+		class={cn(
+			'flex flex-col text-md leading-5 text-foreground-2',
+			BLOCK_GAPS
+		)}
+	>
 		{@render nodes(blocks)}
 	</div>
 {:else}
