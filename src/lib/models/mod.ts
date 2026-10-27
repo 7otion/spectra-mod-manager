@@ -1,5 +1,6 @@
 import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
 
+import { workshopPageUrl } from '@/lib/steam-links';
 import { oneOf } from '@/lib/utils';
 
 import { Download } from './download';
@@ -53,6 +54,13 @@ export class Mod extends Model<typeof Mod.schema> {
 
 	get displayTitle(): string {
 		return this.custom_title ?? this.title;
+	}
+
+	get webPageUrl(): string | null {
+		if (this.page_url) return this.page_url;
+		return this.source === 'steam'
+			? workshopPageUrl(this.source_ref)
+			: null;
 	}
 
 	get coverFile(): string | null {

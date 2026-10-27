@@ -56,7 +56,7 @@
 			: ''
 	);
 	const flags = $derived.by((): NoticeCategory[] => {
-		if (row.kind === 'groupSeparator' || !row.entry.collapsed) return [];
+		if (row.kind === 'groupSeparator') return [];
 		return NOTICE_CATEGORIES.filter((category) =>
 			mods.some((mod) => noticesStore.flagsOf(mod.mod).includes(category))
 		);

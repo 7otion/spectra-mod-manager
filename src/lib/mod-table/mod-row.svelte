@@ -142,6 +142,16 @@
 			{#if inlineVersion}
 				<span class="shrink-0">{inlineVersion}</span>
 			{/if}
+			{#if table.hasFlags && flags.length}
+				<span class="shrink-0">
+					{@render flagPills(
+						flags,
+						flagSize,
+						isFlagActive,
+						openNotices
+					)}
+				</span>
+			{/if}
 			<button
 				type="button"
 				class={DETAILS_BUTTON}
@@ -315,9 +325,6 @@
 			column.key,
 			column === table.layout.visibleColumns.at(-1)
 		)}
-		{#if column.key === 'mod' && table.hasFlags}
-			{@render flagPills(flags, flagSize, isFlagActive, openNotices)}
-		{/if}
 	{/each}
 	{#if table.hasRowActions}
 		<span class="grid place-items-center">

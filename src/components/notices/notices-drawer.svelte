@@ -344,13 +344,13 @@
 			{/if}
 		</div>
 		<div
-			class="flex items-center gap-2 border-t px-4.5 py-2.5 text-xs text-muted-foreground"
+			class="flex items-center gap-2 border-t px-4.5 py-2.5 text-sm text-muted-foreground"
 		>
-			<ClockIcon class="size-3.5 shrink-0" />
+			<ClockIcon class="size-4 shrink-0" />
 			<span class="flex-1">{checkedText}</span>
 			<Button
 				variant="ghost"
-				size="xs"
+				size="sm"
 				disabled={scanStore.isScanning}
 				onclick={() => {
 					void scanStore.scan();

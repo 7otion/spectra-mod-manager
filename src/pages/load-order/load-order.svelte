@@ -416,6 +416,8 @@
 					onrename={(mod) => (table.renamingMod = mod)}
 					ondetails={(mod) => table.openDetails(mod)}
 					onpriority={(rows) => (movingRows = rows)}
+					oneditseparator={(separator) =>
+						(editingSeparator = separator)}
 				/>
 			{/snippet}
 			{#snippet bulkActions()}

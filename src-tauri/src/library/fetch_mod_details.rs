@@ -62,6 +62,8 @@ pub async fn fetch_mod_details(
     Ok(details)
 }
 
+const WORKSHOP_PAGE: &str = "https://steamcommunity.com/sharedfiles/filedetails/?id=";
+
 fn steam_details(
     game: &dyn GameSupport,
     item: WorkshopItem,
@@ -85,7 +87,11 @@ fn steam_details(
         description: item.description,
         author_name: item.creator_name,
         author_ref: item.creator_id,
-        page_url: item.url,
+        page_url: if item.url.trim().is_empty() {
+            format!("{WORKSHOP_PAGE}{}", item.published_file_id)
+        } else {
+            item.url
+        },
         preview_url: item.preview_url,
         published_at: item.time_created,
         remote_updated_at: item.time_updated,

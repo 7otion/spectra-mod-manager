@@ -22,7 +22,7 @@
 		{#if hasExpanded}
 			<SidebarHeadingAction
 				tooltip={t('sidebar.outline.collapseAllTooltip')}
-				onclick={() => loadOrderStore.collapseAll()}
+				onclick={() => loadOrderStore.setAllCollapsed(true)}
 			>
 				{t('sidebar.outline.collapseAll')}
 			</SidebarHeadingAction>

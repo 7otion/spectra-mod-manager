@@ -84,6 +84,7 @@ type SortItem = {
 
 export type ScrollTarget = {
 	scrollToKey(key: number): void;
+	pulse(key: number): void;
 };
 
 type EntryTarget = {
@@ -344,10 +345,12 @@ export class LoadOrderStore extends ConnectionStore {
 		return row ? this.reveal(row.key) : false;
 	}
 
-	async scrollTo(row: LoadOrderRow): Promise<void> {
+	async scrollTo(row: SeparatorRow | GroupRow): Promise<void> {
 		await this.reveal(row.key);
+		if (row.entry.collapsed) await this.setCollapsed(row, false);
 		await tick();
 		this.table?.scrollToKey(row.key);
+		this.table?.pulse(row.key);
 	}
 
 	async reorder(keys: readonly number[]): Promise<void> {
@@ -533,11 +536,11 @@ export class LoadOrderStore extends ConnectionStore {
 		await row.entry.update({ collapsed: isCollapsed });
 	}
 
-	async collapseAll(): Promise<void> {
+	async setAllCollapsed(isCollapsed: boolean): Promise<void> {
 		const entries = this.outline
-			.filter((row) => !row.entry.collapsed)
+			.filter((row) => row.entry.collapsed !== isCollapsed)
 			.map((row) => row.entry);
-		for (const entry of entries) entry.draft().collapsed = true;
+		for (const entry of entries) entry.draft().collapsed = isCollapsed;
 		await ProfileEntry.updateMany(entries);
 	}
 

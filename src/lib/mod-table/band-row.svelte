@@ -73,7 +73,9 @@
 	style:--c={tagColor(color)}
 	class={[
 		'group grid h-full grid-cols-(--table-columns) items-center gap-x-3 bg-(--c)/9 text-[13px] font-semibold',
-		kind === 'separator' || isCollapsed ? 'rounded-md' : 'rounded-t-md',
+		kind === 'group' && (isCollapsed ? 'rounded-md' : 'rounded-t-md'),
+		kind === 'separator' &&
+			'border-b border-transparent in-data-pulse:animate-band-line-pulse in-data-separator-line:border-(--c)/40',
 	]}
 	ondblclick={toggle}
 >
@@ -117,7 +119,7 @@
 		{:else}
 			<span class="size-2 shrink-0 rounded-full bg-(--c)"></span>
 		{/if}
-		<span class="truncate">{title}</span>
+		<span class="truncate in-data-pulse:animate-band-pulse">{title}</span>
 		{#if kind === 'group'}
 			<Badge variant="secondary">{t('modTable.band.group')}</Badge>
 		{/if}

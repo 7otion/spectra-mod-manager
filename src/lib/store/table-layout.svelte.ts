@@ -22,6 +22,7 @@ export class TableLayout<Column extends string> {
 	readonly #uiStateStore = UiStateStore.get();
 	readonly #coverSizeField: UiStateField<CoverSize>;
 	readonly #rowDividerField: UiStateField<boolean>;
+	readonly #separatorLineField: UiStateField<boolean>;
 
 	constructor(
 		spec: TableLayoutSpec<Column>,
@@ -40,6 +41,11 @@ export class TableLayout<Column extends string> {
 			initial: false,
 			is: (value): value is boolean => typeof value === 'boolean',
 		};
+		this.#separatorLineField = {
+			key: `${spec.key}.separator_line`,
+			initial: false,
+			is: (value): value is boolean => typeof value === 'boolean',
+		};
 	}
 
 	readonly coverSize = $derived.by(() =>
@@ -47,6 +53,9 @@ export class TableLayout<Column extends string> {
 	);
 	readonly hasRowDivider = $derived.by(() =>
 		this.#uiStateStore.get(this.#rowDividerField)
+	);
+	readonly hasSeparatorLine = $derived.by(() =>
+		this.#uiStateStore.get(this.#separatorLineField)
 	);
 
 	readonly columns = $derived.by((): ColumnState<Column>[] => {
@@ -93,6 +102,13 @@ export class TableLayout<Column extends string> {
 		await this.#uiStateStore.set(this.#rowDividerField, hasRowDivider);
 	}
 
+	async setSeparatorLine(hasSeparatorLine: boolean): Promise<void> {
+		await this.#uiStateStore.set(
+			this.#separatorLineField,
+			hasSeparatorLine
+		);
+	}
+
 	async setVisible(key: Column, isVisible: boolean): Promise<void> {
 		await this.save(
 			this.columns.map((column) =>
@@ -126,6 +142,10 @@ export class TableLayout<Column extends string> {
 		await this.#uiStateStore.set(
 			this.#rowDividerField,
 			this.#rowDividerField.initial
+		);
+		await this.#uiStateStore.set(
+			this.#separatorLineField,
+			this.#separatorLineField.initial
 		);
 	}
 

@@ -6,15 +6,13 @@
 
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
+	import { workshopPageUrl } from '@/lib/steam-links';
 	import { LibraryStore, SettingsStore } from '@/lib/store';
 
 	type Props = {
 		mod?: Mod;
 		steamRef?: string;
 	};
-
-	const STEAM_PAGE =
-		'https://steamcommunity.com/sharedfiles/filedetails/?id=';
 
 	let { mod, steamRef }: Props = $props();
 
@@ -29,7 +27,7 @@
 			: (steamRef ?? null)
 	);
 	const pageUrl = $derived(
-		mod ? mod.page_url : steamRef ? `${STEAM_PAGE}${steamRef}` : null
+		mod ? mod.webPageUrl : steamRef ? workshopPageUrl(steamRef) : null
 	);
 	const hasRpfm = $derived(Boolean(settingsStore.current?.rpfm_path));
 	const canOpenPack = $derived(

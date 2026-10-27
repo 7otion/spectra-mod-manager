@@ -113,6 +113,32 @@
 			opacity: 0;
 		}
 	}
+	--animate-band-pulse: band-pulse 1s ease-in-out 2;
+	@keyframes band-pulse {
+		0%,
+		100% {
+			opacity: 1;
+			filter: brightness(1);
+		}
+		30% {
+			opacity: 0.3;
+			filter: brightness(1);
+		}
+		60% {
+			opacity: 1;
+			filter: brightness(1);
+		}
+		75% {
+			opacity: 1;
+			filter: brightness(1.25);
+		}
+	}
+	--animate-band-line-pulse: band-line-pulse 1s ease-in-out 2;
+	@keyframes band-line-pulse {
+		75% {
+			border-color: var(--c);
+		}
+	}
 	--animate-ellipsis: ellipsis 1.2s ease-in-out infinite;
 	@keyframes ellipsis {
 		0%,

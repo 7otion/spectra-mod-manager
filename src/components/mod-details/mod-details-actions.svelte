@@ -66,8 +66,8 @@
 				</span>
 			</DropdownMenu.Item>
 			<DropdownMenu.Item
-				disabled={!mod.page_url}
-				onSelect={() => mod.page_url && openUrl(mod.page_url)}
+				disabled={!mod.webPageUrl}
+				onSelect={() => mod.webPageUrl && openUrl(mod.webPageUrl)}
 			>
 				{t('modDetails.actions.browser')}
 			</DropdownMenu.Item>

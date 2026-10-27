@@ -122,6 +122,8 @@
 	{@const liftTop = isGhost ? null : (drag?.liftTopOf(key) ?? null)}
 	<li
 		data-row={isGhost ? undefined : key}
+		data-separator-line={table.layout.hasSeparatorLine || undefined}
+		data-pulse={(!isGhost && table.pulsedKey === key) || undefined}
 		class={cn(
 			'absolute top-0 transition-[background-color,transform] duration-150 ease-out select-none',
 			ROW_INSETS[table.inset],
@@ -177,7 +179,10 @@
 	{#if isEmpty}
 		{@render empty?.()}
 	{:else}
-		<div class="min-h-0 flex-1 overflow-y-auto" bind:this={table.viewport}>
+		<div
+			class="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto"
+			bind:this={table.viewport}
+		>
 			{#if rowMenu}
 				<ContextMenu.Root>
 					<ContextMenu.Trigger disabled={!menuRows.length}>
@@ -269,6 +274,7 @@
 		bind:open={table.isSettingsOpen}
 		layout={table.layout}
 		title={t(table.settingsTitleKey)}
+		hasBands={band !== undefined}
 	/>
 {/if}
 

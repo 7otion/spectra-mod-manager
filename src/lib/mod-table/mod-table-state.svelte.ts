@@ -92,19 +92,19 @@ export type VisibleRow<Row> = {
 	top: number;
 };
 
-const LIST_PADDING = 4;
+const PULSE_MS = 2000;
+const LIST_PADDING = 0;
 const OVERSCAN_PX = 240;
 const MIN_OVERSCAN = 2;
 const GRIP_WIDTH = '16px';
 const NUMBER_WIDTH = '28px';
 const ENABLE_WIDTH = '20px';
-const FLAGS_WIDTH = '68px';
 const LOCATE_MS = 1200;
 const LINE_INSETS: Record<TableInset, number> = { page: 24, drawer: 10 };
 
 export const ROW_INSETS: Record<TableInset, string> = {
-	page: 'inset-x-6',
-	drawer: 'inset-x-2.5',
+	page: 'left-6 right-3.5',
+	drawer: 'left-2.5 right-0',
 };
 
 export const HEADER_INSETS: Record<TableInset, string> = {
@@ -136,6 +136,8 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	viewport = $state<HTMLElement | null>(null);
 	bulkBar = $state<HTMLElement | null>(null);
 	isSettingsOpen = $state(false);
+	pulsedKey = $state<number | null>(null);
+	#pulseTimer: ReturnType<typeof setTimeout> | undefined;
 	renamingMod = $state.raw<Mod | null>(null);
 	located = $state.raw<Located | null>(null);
 	#detailsModId = $state<number | null>(null);
@@ -159,7 +161,6 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 			layout: options.layout,
 			specs: MOD_COLUMN_SPECS,
 			coverColumn: 'mod',
-			flagsWidth: this.hasFlags ? FLAGS_WIDTH : null,
 			leadingWidths: [
 				...(this.drag?.hasHandle ? [GRIP_WIDTH] : []),
 				...(this.isNumbered ? [NUMBER_WIDTH] : []),
@@ -386,6 +387,18 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	scrollToKey(key: number): void {
 		const index = this.keys.indexOf(key);
 		if (index >= 0) this.virtualList.scrollToIndex(index);
+	}
+
+	pulse(key: number): void {
+		clearTimeout(this.#pulseTimer);
+		this.pulsedKey = null;
+		requestAnimationFrame(() => {
+			this.pulsedKey = key;
+			this.#pulseTimer = setTimeout(
+				() => (this.pulsedKey = null),
+				PULSE_MS
+			);
+		});
 	}
 
 	register(): () => void {

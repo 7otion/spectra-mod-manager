@@ -6,7 +6,7 @@
 	import LoadOrderMoveItems from './load-order-move-items.svelte';
 
 	import { t } from '@/lib/i18n';
-	import type { Mod } from '@/lib/models';
+	import type { Mod, Separator } from '@/lib/models';
 	import {
 		GroupsStore,
 		LoadOrderStore,
@@ -21,9 +21,11 @@
 		onrename: (mod: Mod) => void;
 		ondetails: (mod: Mod) => void;
 		onpriority: (rows: readonly LoadOrderRow[]) => void;
+		oneditseparator: (separator: Separator) => void;
 	};
 
-	let { rows, onrename, ondetails, onpriority }: Props = $props();
+	let { rows, onrename, ondetails, onpriority, oneditseparator }: Props =
+		$props();
 
 	const groupsStore = GroupsStore.get();
 	const loadOrderStore = LoadOrderStore.get();
@@ -34,6 +36,12 @@
 	);
 	const mods = $derived(modRows.map((row) => row.mod));
 	const canRemove = $derived(modRows.some((row) => !row.member));
+	const hasExpanded = $derived(
+		loadOrderStore.outline.some((row) => !row.entry.collapsed)
+	);
+	const hasCollapsed = $derived(
+		loadOrderStore.outline.some((row) => row.entry.collapsed)
+	);
 </script>
 
 {#snippet collapseItem(row: SeparatorRow | GroupRow)}
@@ -99,7 +107,23 @@
 		{t('common.removeFromProfile')}
 	</ContextMenu.Item>
 {:else if first?.kind === 'separator'}
+	<ContextMenu.Item onSelect={() => oneditseparator(first.separator)}>
+		{t('loadOrder.band.editSeparator')}
+	</ContextMenu.Item>
 	{@render collapseItem(first)}
+	<ContextMenu.Separator />
+	<ContextMenu.Item
+		disabled={!hasExpanded}
+		onSelect={() => loadOrderStore.setAllCollapsed(true)}
+	>
+		{t('loadOrder.menu.collapseAll')}
+	</ContextMenu.Item>
+	<ContextMenu.Item
+		disabled={!hasCollapsed}
+		onSelect={() => loadOrderStore.setAllCollapsed(false)}
+	>
+		{t('loadOrder.menu.expandAll')}
+	</ContextMenu.Item>
 	<ContextMenu.Separator />
 	<ContextMenu.Item
 		variant="destructive"

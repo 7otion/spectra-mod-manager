@@ -22,9 +22,15 @@
 		open: boolean;
 		layout: TableLayout<ModColumn>;
 		title: string;
+		hasBands?: boolean;
 	};
 
-	let { open = $bindable(false), layout, title }: Props = $props();
+	let {
+		open = $bindable(false),
+		layout,
+		title,
+		hasBands = false,
+	}: Props = $props();
 
 	let isConfirmingReset = $state(false);
 
@@ -87,6 +93,27 @@
 				}
 			/>
 		</div>
+
+		{#if hasBands}
+			<div class="flex items-center justify-between gap-3">
+				<span class="flex flex-col gap-0.5">
+					<span class="text-sm font-semibold">
+						{t('modTable.settings.separatorLine')}
+					</span>
+					<span class="text-sm text-muted-foreground">
+						{t('modTable.settings.separatorLineHint')}
+					</span>
+				</span>
+				<Switch
+					aria-label={t('modTable.settings.separatorLine')}
+					bind:checked={
+						() => layout.hasSeparatorLine,
+						(hasSeparatorLine) =>
+							void layout.setSeparatorLine(hasSeparatorLine)
+					}
+				/>
+			</div>
+		{/if}
 
 		<div class="flex flex-col gap-2">
 			<span class="text-sm font-semibold">
