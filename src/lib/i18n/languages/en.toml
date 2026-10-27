@@ -548,6 +548,22 @@ confirm = "Move"
 separator = "Separator"
 top = "Top of the list"
 
+[loadOrder.sort]
+title = "Sort “{profile}”"
+description = "Changes the load order itself. Nothing is applied until you press Apply."
+hint = "A to Z by pack name, the way the game's launcher orders them, except that a required mod moves above the mods that need it. Groups move as blocks. Separators go to the bottom."
+now = "Now"
+after = "After"
+planning = "Working out the order"
+moves = { one = "{count} move.", other = "{count} moves." }
+noMoves = "Already in order."
+reasonRequired = "“{mod}” is required by “{dependent}”, which loaded before it."
+reasonAlphabetical = "Alphabetical order."
+reasonSeparator = "Separators go to the bottom."
+checked = "{checked} entries checked · {unchanged} unchanged"
+apply = { one = "Apply {count} move", other = "Apply {count} moves" }
+applied = { one = "{count} move applied", other = "{count} moves applied" }
+
 [loadOrder.separator]
 title = "New separator"
 description = "Mods below it belong to it until the next separator."
@@ -677,7 +693,6 @@ autosave = "Changes save automatically."
 # Section names; each is also the title of its card.
 [settings.sections]
 folders = "Folders"
-loadOrder = "Load order"
 display = "Display"
 accounts = "Accounts & tools"
 import = "Import data"
@@ -709,10 +724,6 @@ description = "Where installed mods go"
 [settings.folders.downloads]
 title = "Downloads folder"
 description = "Nexus downloads, kept until installed or hidden"
-
-[settings.loadOrder.previewSort]
-title = "Preview before Auto-sort"
-description = "Show the before / after list instead of sorting straight away"
 
 
 [settings.display.dateFormat]

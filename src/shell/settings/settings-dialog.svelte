@@ -14,7 +14,6 @@
 	import DisplayCard from './display-card.svelte';
 	import FoldersCard from './folders-card.svelte';
 	import ImportCard from './import-card.svelte';
-	import LoadOrderCard from './load-order-card.svelte';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
@@ -27,11 +26,6 @@
 			id: 'folders',
 			labelKey: 'settings.sections.folders',
 			card: FoldersCard,
-		},
-		{
-			id: 'load-order',
-			labelKey: 'settings.sections.loadOrder',
-			card: LoadOrderCard,
 		},
 		{
 			id: 'display',

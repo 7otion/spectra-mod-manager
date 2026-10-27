@@ -59,6 +59,7 @@
 			labelKey: 'header.loadOrder.sort',
 			icon: ArrowDownWideNarrowIcon,
 			opensDialog: true,
+			onclick: () => (loadOrderStore.isSorting = true),
 		},
 	];
 

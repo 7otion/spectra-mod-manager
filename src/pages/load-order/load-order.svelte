@@ -43,6 +43,7 @@
 	import LastSave from './last-save.svelte';
 	import PlayButton from './play-button.svelte';
 	import SeparatorDialog from './separator-dialog.svelte';
+	import SortDialog from './sort-dialog.svelte';
 
 	type EnabledFilter = 'all' | 'on' | 'off';
 
@@ -444,6 +445,7 @@
 
 <MoveToPriorityDialog bind:rows={movingRows} />
 <SeparatorDialog bind:open={loadOrderStore.isCreatingSeparator} />
+<SortDialog bind:open={loadOrderStore.isSorting} />
 <SeparatorDialog
 	bind:open={
 		() => editingSeparator !== null,

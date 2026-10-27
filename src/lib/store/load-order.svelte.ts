@@ -1,4 +1,5 @@
 import { ConnectionStore, Model, type Transaction } from '@7otion-tauri/orm';
+import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
 
 import type { EnableBoxState } from '@/lib/mod-table/enable-box.svelte';
@@ -53,6 +54,27 @@ export type MoveTarget = {
 	profile: Profile;
 };
 
+export type SortMove = {
+	key: number;
+	title: string;
+	from: number;
+	to: number;
+	requiredBy: string | null;
+	isSeparator: boolean;
+};
+
+export type SortPlan = {
+	checked: number;
+	moves: SortMove[];
+	order: ProfileEntry[];
+};
+
+type SortItem = {
+	id: string;
+	name: string;
+	requires: string[];
+};
+
 export type ScrollTarget = {
 	scrollToKey(key: number): void;
 };
@@ -87,6 +109,7 @@ export class LoadOrderStore extends ConnectionStore {
 
 	isPicking = $state(false);
 	isCreatingSeparator = $state(false);
+	isSorting = $state(false);
 	table: ScrollTarget | null = null;
 
 	readonly profile = $derived(this.#profilesStore.active);
@@ -301,13 +324,83 @@ export class LoadOrderStore extends ConnectionStore {
 			if (!row || (row.kind === 'mod' && row.member)) return [];
 			return [row.entry, ...(hidden[row.entry.id] ?? [])];
 		});
-		const changes = rekeyOrder(
-			ordered.map((entry) => ({ id: entry.id, key: entry.position }))
+		await this.rekey(ordered);
+	}
+
+	async planSort(): Promise<SortPlan> {
+		const units = this.#units;
+		const sortable = units.filter(
+			(unit) => unit.rows[0].kind !== 'separator'
 		);
-		const moved = ordered.filter((entry) => changes.has(entry.id));
-		for (const entry of moved)
-			entry.draft().position = changes.get(entry.id)!;
-		await ProfileEntry.updateMany(moved);
+		const separators = units.filter(
+			(unit) => unit.rows[0].kind === 'separator'
+		);
+		const unitByModId: Record<number, Unit> = {};
+		for (const unit of sortable)
+			for (const row of LoadOrderStore.modsOf(unit))
+				unitByModId[row.mod.id] = unit;
+		const items: SortItem[] = sortable.map((unit) => {
+			const mods = LoadOrderStore.modsOf(unit);
+			const requires: string[] = [];
+			for (const row of mods)
+				for (const { mod } of this.#libraryStore.dependenciesOf(row.mod)
+					.requires) {
+					const target = mod ? unitByModId[mod.id] : undefined;
+					if (!target || target === unit) continue;
+					const id = String(target.entry.id);
+					if (!requires.includes(id)) requires.push(id);
+				}
+			return {
+				id: String(unit.entry.id),
+				name: mods[0]?.mod.game_ref ?? mods[0]?.mod.displayTitle ?? '',
+				requires,
+			};
+		});
+		const ids = await invoke<string[]>('sort_load_order', {
+			app_id: this.profile!.game_id,
+			items,
+		});
+		const byId = Object.fromEntries(
+			sortable.map((unit) => [String(unit.entry.id), unit])
+		) as Record<string, Unit>;
+		const sorted = [...ids.flatMap((id) => byId[id] ?? []), ...separators];
+		const before = LoadOrderStore.firstNumbers(units);
+		const after = LoadOrderStore.firstNumbers(sorted);
+		const requirers = Object.fromEntries(
+			items.map((item) => [item.id, item.requires])
+		) as Record<string, string[]>;
+		const moves: SortMove[] = [];
+		units.forEach((unit, index) => {
+			if (sorted[index] === unit) return;
+			const id = String(unit.entry.id);
+			const requiredBy = items.find(
+				(item) =>
+					item.id !== id &&
+					requirers[item.id].includes(id) &&
+					units.indexOf(byId[item.id]) < index
+			);
+			moves.push({
+				key: unit.entry.id,
+				title: LoadOrderStore.titleOf(unit),
+				from: before[unit.entry.id] ?? 0,
+				to: after[unit.entry.id] ?? 0,
+				requiredBy: requiredBy
+					? LoadOrderStore.titleOf(byId[requiredBy.id])
+					: null,
+				isSeparator: unit.rows[0].kind === 'separator',
+			});
+		});
+		return {
+			checked: units.length,
+			moves,
+			order: sorted.map((unit) => unit.entry),
+		};
+	}
+
+	async applySort(plan: SortPlan): Promise<() => Promise<void>> {
+		const previous = [...this.entries];
+		await this.rekey(plan.order);
+		return () => this.rekey(previous);
 	}
 
 	enableStateOf(row: LoadOrderRow): EnableBoxState | null {
@@ -603,6 +696,43 @@ export class LoadOrderStore extends ConnectionStore {
 			...movedKeys,
 			...keys.slice(at),
 		]);
+	}
+
+	private async rekey(ordered: readonly ProfileEntry[]): Promise<void> {
+		const changes = rekeyOrder(
+			ordered.map((entry) => ({ id: entry.id, key: entry.position }))
+		);
+		const moved = ordered.filter((entry) => changes.has(entry.id));
+		for (const entry of moved)
+			entry.draft().position = changes.get(entry.id)!;
+		await ProfileEntry.updateMany(moved);
+	}
+
+	private static modsOf(unit: Unit): ModRow[] {
+		const [head] = unit.rows;
+		if (head.kind === 'mod') return [head];
+		if (head.kind === 'group') return head.members;
+		return [];
+	}
+
+	private static titleOf(unit: Unit): string {
+		const [head] = unit.rows;
+		if (head.kind === 'mod') return head.mod.displayTitle;
+		if (head.kind === 'group') return head.group.name;
+		return head.separator.title;
+	}
+
+	private static firstNumbers(
+		units: readonly Unit[]
+	): Record<number, number> {
+		const numbers: Record<number, number> = {};
+		let counted = 0;
+		for (const unit of units) {
+			const mods = LoadOrderStore.modsOf(unit);
+			if (mods.length) numbers[unit.entry.id] = counted + 1;
+			counted += mods.length;
+		}
+		return numbers;
 	}
 
 	private entryFor(

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
+use crate::load_order::SortItem;
 
 pub mod check_game_folder;
 pub mod detect_games;
@@ -100,6 +101,8 @@ pub trait GameSupport: Sync {
     fn saves_folder(&self, roaming: &Path) -> PathBuf;
 
     fn save_extension(&self) -> &'static str;
+
+    fn sort_order(&self, items: &[SortItem]) -> Vec<SortItem>;
 
     fn launch(
         &self,

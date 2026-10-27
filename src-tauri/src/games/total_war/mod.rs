@@ -10,6 +10,7 @@ use super::{
     Selection, SourceEntry,
 };
 use crate::error::AppError;
+use crate::load_order::{self, SortItem};
 use crate::paths::{extension_of, file_name_of, stem_of};
 
 mod three_kingdoms;
@@ -150,6 +151,10 @@ impl GameSupport for TotalWar {
 
     fn save_extension(&self) -> &'static str {
         SAVE_EXTENSION
+    }
+
+    fn sort_order(&self, items: &[SortItem]) -> Vec<SortItem> {
+        load_order::respect_requirements(load_order::alphabetical(items))
     }
 
     #[cfg(not(windows))]

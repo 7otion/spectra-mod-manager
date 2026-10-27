@@ -5,6 +5,7 @@ mod games;
 mod languages;
 mod launch;
 mod library;
+mod load_order;
 mod migrations;
 mod nexus;
 mod paths;
@@ -106,6 +107,7 @@ pub fn run() {
             library::scan_library::scan_library,
             library::set_cover_image::set_cover_image,
             library::subscribe_mods::subscribe_mods,
+            load_order::sort_load_order::sort_load_order,
             nexus::connect_nexus::connect_nexus,
             nexus::nexus_download_url::nexus_download_url,
             nexus::nexus_mod_details::nexus_mod_details,
