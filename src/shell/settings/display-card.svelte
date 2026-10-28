@@ -25,7 +25,7 @@
 	const languageStore = LanguageStore.get();
 	const settingsStore = SettingsStore.get();
 
-	const TEMPLATE_NAME = 'tmo-language-en.toml';
+	const TEMPLATE_NAME = 'spectra-language-en.toml';
 
 	const today = new Date();
 

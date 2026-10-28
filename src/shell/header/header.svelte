@@ -11,7 +11,7 @@
 	<div
 		class="-mr-3 grid w-rail shrink-0 place-items-center border-r border-line"
 	>
-		<img src="/logo.png" alt="TW Mod Organizer" class="size-8" />
+		<img src="/logo.png" alt="Spectra Mod Manager" class="size-8" />
 	</div>
 	<GameSelector />
 	<HeaderActions />

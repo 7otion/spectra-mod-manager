@@ -14,7 +14,7 @@ const MESSAGE_KEY_FILE = fileURLToPath(
 
 export function languagePacks(): Plugin {
 	return {
-		name: 'tmo-language-packs',
+		name: 'spectra-language-packs',
 		buildStart() {
 			writeMessageKeys();
 		},

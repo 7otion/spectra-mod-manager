@@ -17,13 +17,19 @@
 	import S7forgeSetup from '@/pages/s7forge-setup/s7forge-setup.svelte';
 
 	import { t } from '@/lib/i18n';
-	import { AppStore, NavigationStore, S7forgeStore } from '@/lib/store';
+	import {
+		AppStore,
+		AppUpdateStore,
+		NavigationStore,
+		S7forgeStore,
+	} from '@/lib/store';
 	import { logError, toastError } from '@/lib/utils';
 
 	let { children } = $props();
 
 	const appStore = AppStore.get();
 	const s7forgeStore = S7forgeStore.get();
+	const appUpdateStore = AppUpdateStore.get();
 	NavigationStore.get();
 
 	$effect(() => {
@@ -56,6 +62,27 @@
 		);
 	});
 
+	$effect(() => {
+		const update = appUpdateStore.update;
+		if (!update) return;
+		toast.info(t('app.update.available', { version: update.version }), {
+			description: t('app.update.current', {
+				version: update.currentVersion,
+			}),
+			action: {
+				label: t('app.update.install'),
+				onClick: () =>
+					toast.promise(appUpdateStore.install(), {
+						loading: t('app.update.installing'),
+						error: (error) => {
+							logError(error);
+							return String(error);
+						},
+					}),
+			},
+		});
+	});
+
 	function onRejection(event: PromiseRejectionEvent): void {
 		event.preventDefault();
 		toastError(event.reason);
@@ -72,7 +99,7 @@
 	}
 </script>
 
-<svelte:head><title>TW Mod Organizer</title></svelte:head>
+<svelte:head><title>Spectra Mod Manager</title></svelte:head>
 
 <svelte:window
 	onunhandledrejection={onRejection}

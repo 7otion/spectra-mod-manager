@@ -40,7 +40,7 @@ impl Release {
 
 fn client() -> Result<reqwest::Client, AppError> {
     Ok(reqwest::Client::builder()
-        .user_agent("tw-mod-organizer")
+        .user_agent("spectra-mod-manager")
         .build()?)
 }
 

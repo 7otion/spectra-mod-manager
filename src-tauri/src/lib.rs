@@ -23,8 +23,8 @@ mod steam;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_window_state::StateFlags;
 
-pub const APP_IDENTIFIER: &str = "tw-mod-organizer.v2";
-pub const DATABASE: &str = "twmodorganizer_v2.db";
+pub const APP_IDENTIFIER: &str = "spectra-mod-manager";
+pub const DATABASE: &str = "spectra.db";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -39,6 +39,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)

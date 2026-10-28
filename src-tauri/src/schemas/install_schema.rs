@@ -55,7 +55,7 @@ pub async fn install_schema(app: AppHandle, app_id: u32) -> Result<InstalledSche
         Err(error) => {
             std::fs::remove_file(&staging)?;
             return Err(AppError::Custom(format!(
-                "This version of TMO can't read the downloaded schema: {error}"
+                "This version of Spectra can't read the downloaded schema: {error}"
             )));
         }
     };

@@ -4,7 +4,7 @@ export const ssr = false;
 
 Model.connect(
 	new Database({
-		path: 'twmodorganizer_v2.db',
+		path: 'spectra.db',
 		migrations: 'app',
 		loggerEnabled: import.meta.env.DEV,
 	})

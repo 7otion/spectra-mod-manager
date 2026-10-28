@@ -1,8 +1,8 @@
 {
 	"$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-	"productName": "TW Mod Organizer",
-	"version": "2.0.0",
-	"identifier": "com.tw-mod-organizer.v2",
+	"productName": "Spectra Mod Manager",
+	"version": "1.0.0-beta.1",
+	"identifier": "com.spectra-mod-manager",
 	"build": {
 		"frontendDist": "../build",
 		"devUrl": "http://localhost:2222",
@@ -12,7 +12,7 @@
 	"app": {
 		"windows": [
 			{
-				"title": "TW Mod Organizer",
+				"title": "Spectra Mod Manager",
 				"width": 1400,
 				"height": 860,
 				"minWidth": 1400,
@@ -40,17 +40,32 @@
 			"desktop": {
 				"schemes": ["nxm"]
 			}
+		},
+		"updater": {
+			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1MTI4MEIxQkVBNkFENTcKUldSWHJhYStzWUFTbFF6SFRpVEVCSWloMVN2aWpYcDMrenlUU2hZb0RZWGk1ZFM1L0lmNnFwamYK",
+			"endpoints": [
+				"https://github.com/7otion/spectra-mod-organizer/releases/latest/download/latest.json"
+			],
+			"windows": {
+				"installMode": "quiet"
+			}
 		}
 	},
 	"bundle": {
 		"active": true,
-		"targets": "all",
+		"targets": ["nsis"],
+		"createUpdaterArtifacts": true,
 		"icon": [
 			"icons/32x32.png",
 			"icons/128x128.png",
 			"icons/128x128@2x.png",
 			"icons/icon.icns",
 			"icons/icon.ico"
-		]
+		],
+		"windows": {
+			"nsis": {
+				"installMode": "currentUser"
+			}
+		}
 	}
 }

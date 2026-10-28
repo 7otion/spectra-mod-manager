@@ -38,7 +38,7 @@ pub fn client(api_key: &str) -> Result<reqwest::Client, AppError> {
     headers.insert("accept", HeaderValue::from_static("application/json"));
     Ok(reqwest::Client::builder()
         .default_headers(headers)
-        .user_agent(concat!("TWModOrganizer/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("SpectraModManager/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
 

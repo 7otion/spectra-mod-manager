@@ -15,7 +15,7 @@ pub mod log_frontend_error;
 pub mod open_logs_folder;
 
 const FOLDER: &str = "logs";
-const FILE_PREFIX: &str = "tmo";
+const FILE_PREFIX: &str = "spectra";
 const FILE_SUFFIX: &str = "log";
 const KEPT_FILES: usize = 7;
 const SECONDS_PER_DAY: u64 = 86_400;

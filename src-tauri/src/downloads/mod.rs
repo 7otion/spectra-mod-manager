@@ -165,7 +165,7 @@ impl Transfer {
             0
         };
         let client = reqwest::Client::builder()
-            .user_agent(concat!("TWModOrganizer/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("SpectraModManager/", env!("CARGO_PKG_VERSION")))
             .build()?;
         let mut request = client.get(&self.url);
         if received > 0 {

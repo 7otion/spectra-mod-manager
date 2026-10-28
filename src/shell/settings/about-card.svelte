@@ -3,16 +3,27 @@
 	import * as Card from '@/components/ui/card';
 
 	import { t } from '@/lib/i18n';
-	import { AppStore } from '@/lib/store';
+	import { AppStore, AppUpdateStore } from '@/lib/store';
 
 	import LicencesDialog from './licences-dialog.svelte';
 	import SettingRow from './setting-row.svelte';
-
-	const AVAILABLE_VERSION = '2.1.0';
+	import WhatsNewDialog from './whats-new-dialog.svelte';
 
 	const appStore = AppStore.get();
+	const appUpdateStore = AppUpdateStore.get();
 
 	let isShowingLicences = $state(false);
+	let isShowingWhatsNew = $state(false);
+
+	const update = $derived(appUpdateStore.update);
+	const updateDescription = $derived.by(() => {
+		if (update)
+			return t('settings.about.available', { version: update.version });
+		if (appUpdateStore.isChecking) return t('settings.about.checking');
+		if (appUpdateStore.isCheckedThisRun)
+			return t('settings.about.upToDate');
+		return t('settings.about.checkSchedule');
+	});
 </script>
 
 <Card.Root>
@@ -22,15 +33,38 @@
 	<Card.Content class="gap-0 p-0">
 		<SettingRow
 			title={t('settings.about.version', { version: appStore.version })}
-			description={t('settings.about.available', {
-				version: AVAILABLE_VERSION,
-			})}
+			description={updateDescription}
 		>
 			<div class="flex gap-1.5">
-				<Button variant="secondary" size="sm">
-					{t('settings.about.whatsNew')}
-				</Button>
-				<Button size="sm">{t('settings.about.updateRestart')}</Button>
+				{#if update}
+					{#if update.body}
+						<Button
+							variant="secondary"
+							size="sm"
+							onclick={() => (isShowingWhatsNew = true)}
+						>
+							{t('settings.about.whatsNew')}
+						</Button>
+					{/if}
+					<Button
+						size="sm"
+						disabled={appUpdateStore.isInstalling}
+						onclick={() => appUpdateStore.install()}
+					>
+						{appUpdateStore.isInstalling
+							? t('settings.about.updating')
+							: t('settings.about.updateRestart')}
+					</Button>
+				{:else}
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={appUpdateStore.isChecking}
+						onclick={() => appUpdateStore.check()}
+					>
+						{t('settings.about.checkNow')}
+					</Button>
+				{/if}
 			</div>
 		</SettingRow>
 		<SettingRow
@@ -61,3 +95,6 @@
 </Card.Root>
 
 <LicencesDialog bind:open={isShowingLicences} />
+{#if update}
+	<WhatsNewDialog bind:open={isShowingWhatsNew} {update} />
+{/if}
