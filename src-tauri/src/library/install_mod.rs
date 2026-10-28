@@ -1,20 +1,19 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
+use super::mods_folder::ModsFolder;
 use crate::archive;
+use crate::cancel_slot::{CancelFlag, CancelSlot};
 use crate::error::AppError;
-use crate::games::{self, GameSupport};
-use crate::paths::file_name_of;
-use crate::settings;
+use crate::files;
+use crate::games::{self, GameSupport, ModProblem};
+use crate::progress::ProgressReporter;
+use crate::time::millis_now;
 
-const REPORT_EVERY_BYTES: u64 = 4 << 20;
-const INVALID_NAME_CHARS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+const PROGRESS_EVENT: &str = "install-progress";
 
 #[derive(Deserialize)]
 pub struct InstallRequest {
@@ -40,7 +39,7 @@ pub struct InstallResult {
 #[derive(Serialize)]
 pub struct InstallProblem {
     name: String,
-    problem: String,
+    problem: ModProblem,
 }
 
 #[derive(Clone, Serialize)]
@@ -62,21 +61,18 @@ pub enum InstallStep {
     Adding,
 }
 
-#[derive(Default)]
-pub struct Installs {
-    running: Mutex<Option<Arc<AtomicBool>>>,
-}
+pub type Installs = CancelSlot<()>;
 
 struct Install {
-    app: AppHandle,
+    progress: ProgressReporter,
     game: &'static dyn GameSupport,
     source: PathBuf,
-    mods_folder: PathBuf,
-    is_cancelled: Arc<AtomicBool>,
+    mods_folder: ModsFolder,
+    cancel: CancelFlag,
     total: usize,
 }
 
-struct Staged {
+struct StagingFolder {
     folder: PathBuf,
 }
 
@@ -87,48 +83,48 @@ pub async fn install_mod(
     app_id: u32,
     request: InstallRequest,
 ) -> Result<InstallResult, AppError> {
-    let is_cancelled = installs.start();
+    let cancel = installs.start_one();
     let game = games::find(app_id)?;
-    let mods_folder = settings::mods_dir(&app)
-        .await?
-        .join(game.mods_folder_name());
-    fs::create_dir_all(&mods_folder)?;
+    let mods_folder = ModsFolder::of(&app, game).await?;
+    fs::create_dir_all(mods_folder.path())?;
     let install = Install {
-        app,
+        progress: ProgressReporter::new(app, PROGRESS_EVENT),
         game,
         source: request.source,
         mods_folder,
-        is_cancelled,
+        cancel: cancel.clone(),
         total: request.mods.len(),
     };
-    tauri::async_runtime::spawn_blocking(move || install.run(request.mods))
-        .await
-        .map_err(|error| AppError::Custom(error.to_string()))?
+    let result = tauri::async_runtime::spawn_blocking(move || install.run(request.mods)).await?;
+    installs.finish(&cancel);
+    result
 }
 
 impl Install {
     fn run(&self, mods: Vec<ModToInstall>) -> Result<InstallResult, AppError> {
         let mut result = InstallResult::default();
         for (index, item) in mods.into_iter().enumerate() {
-            let staged = Staged {
+            let staged = StagingFolder {
                 folder: self
                     .mods_folder
+                    .path()
                     .join(format!(".installing-{}-{index}", millis_now())),
             };
             fs::create_dir_all(&staged.folder)?;
             match self.install_one(index, &item, &staged) {
                 Ok(Some(folder)) => result.installed.push(folder),
                 Ok(None) => {
+                    let problem = self.problem_of(&staged);
                     staged.discard()?;
                     result.problem = Some(InstallProblem {
                         name: item.name,
-                        problem: self.problem_of(&staged)?,
+                        problem,
                     });
                     return Ok(result);
                 }
                 Err(error) => {
                     staged.discard()?;
-                    if self.is_cancelled.load(Ordering::SeqCst) {
+                    if self.cancel.is_cancelled() {
                         result.cancelled = true;
                         return Ok(result);
                     }
@@ -143,28 +139,24 @@ impl Install {
         &self,
         index: usize,
         item: &ModToInstall,
-        staged: &Staged,
+        staged: &StagingFolder,
     ) -> Result<Option<PathBuf>, AppError> {
         if archive::is_archive(&self.source) {
-            let mut source = archive::open(&self.source)?;
             let mut report =
                 self.reporter(index, &item.name, InstallStep::Unpacking, item.size_bytes);
-            let mut unpacked = 0u64;
-            for entry in &item.entries {
-                let destination = staged.folder.join(file_name_of(entry));
-                let base = unpacked;
-                let mut progress = |written: u64| report(base + written);
-                source.extract(entry, &destination, &mut progress)?;
-                unpacked += fs::metadata(&destination)?.len();
-            }
+            archive::open(&self.source)?.extract_all(&item.entries, &staged.folder, &mut report)?;
         } else {
             let mut report =
                 self.reporter(index, &item.name, InstallStep::Copying, item.size_bytes);
+            let mut copied = 0u64;
             for entry in &item.entries {
                 let path = Path::new(entry);
                 let destination = staged.folder.join(path.file_name().unwrap_or_default());
-                let mut file = File::open(path)?;
-                archive::copy_with_progress(&mut file, &destination, &mut report)?;
+                let base = copied;
+                let mut progress = |written: u64| report(base + written);
+                let file =
+                    files::copy_with_progress(&mut File::open(path)?, &destination, &mut progress)?;
+                copied += file.metadata()?.len();
             }
         }
         self.report(index, &item.name, InstallStep::Checking, 0, 0);
@@ -175,9 +167,9 @@ impl Install {
         self.report(index, &item.name, InstallStep::Adding, 0, 0);
         self.check_cancelled()?;
         let folder = match &item.replace_folder {
-            Some(existing) => self.replace_into(existing, staged)?,
+            Some(existing) => staged.replace_into(existing)?,
             None => {
-                let folder = unique_folder(&self.mods_folder, &sanitise(&item.name));
+                let folder = self.mods_folder.new_mod_folder(&item.name);
                 fs::rename(&staged.folder, &folder)?;
                 folder
             }
@@ -185,18 +177,68 @@ impl Install {
         Ok(Some(folder))
     }
 
-    fn problem_of(&self, staged: &Staged) -> Result<String, AppError> {
-        Ok(self
-            .game
+    fn problem_of(&self, staged: &StagingFolder) -> ModProblem {
+        self.game
             .mod_info(&staged.folder)
             .ok()
             .and_then(|info| info.problem)
-            .unwrap_or("unreadable_folder")
-            .to_owned())
+            .unwrap_or(ModProblem::UnreadableFolder)
     }
 
-    fn replace_into(&self, existing: &Path, staged: &Staged) -> Result<PathBuf, AppError> {
-        let incoming: Vec<PathBuf> = fs::read_dir(&staged.folder)?
+    fn reporter<'a>(
+        &'a self,
+        index: usize,
+        name: &'a str,
+        step: InstallStep,
+        total: u64,
+    ) -> impl FnMut(u64) -> Result<(), AppError> + 'a {
+        self.report(index, name, step, 0, total);
+        move |done| {
+            self.check_cancelled()?;
+            let progress = self.progress_of(index, name, step, done, total);
+            if done >= total {
+                self.progress.emit(progress);
+            } else {
+                self.progress.report(progress);
+            }
+            Ok(())
+        }
+    }
+
+    fn report(&self, index: usize, name: &str, step: InstallStep, done: u64, total_bytes: u64) {
+        self.progress
+            .emit(self.progress_of(index, name, step, done, total_bytes));
+    }
+
+    fn progress_of(
+        &self,
+        index: usize,
+        name: &str,
+        step: InstallStep,
+        done: u64,
+        total_bytes: u64,
+    ) -> InstallProgress {
+        InstallProgress {
+            index,
+            total: self.total,
+            name: name.to_owned(),
+            step,
+            done,
+            total_bytes,
+        }
+    }
+
+    fn check_cancelled(&self) -> Result<(), AppError> {
+        if self.cancel.is_cancelled() {
+            return Err(AppError::Custom("The install was cancelled".to_owned()));
+        }
+        Ok(())
+    }
+}
+
+impl StagingFolder {
+    fn replace_into(&self, existing: &Path) -> Result<PathBuf, AppError> {
+        let incoming: Vec<PathBuf> = fs::read_dir(&self.folder)?
             .map(|entry| entry.map(|entry| entry.path()))
             .collect::<Result<_, _>>()?;
         let keep: Vec<_> = incoming
@@ -223,52 +265,10 @@ impl Install {
             };
             fs::rename(&path, existing.join(name))?;
         }
-        fs::remove_dir(&staged.folder)?;
+        fs::remove_dir(&self.folder)?;
         Ok(existing.to_path_buf())
     }
 
-    fn reporter<'a>(
-        &'a self,
-        index: usize,
-        name: &'a str,
-        step: InstallStep,
-        total: u64,
-    ) -> impl FnMut(u64) -> Result<(), AppError> + 'a {
-        let mut last_reported = 0u64;
-        self.report(index, name, step, 0, total);
-        move |done| {
-            self.check_cancelled()?;
-            if done - last_reported >= REPORT_EVERY_BYTES || done >= total {
-                last_reported = done;
-                self.report(index, name, step, done, total);
-            }
-            Ok(())
-        }
-    }
-
-    fn report(&self, index: usize, name: &str, step: InstallStep, done: u64, total_bytes: u64) {
-        let progress = InstallProgress {
-            index,
-            total: self.total,
-            name: name.to_owned(),
-            step,
-            done,
-            total_bytes,
-        };
-        if let Err(error) = self.app.emit("install-progress", &progress) {
-            tracing::debug!("couldn't report install progress: {error}");
-        }
-    }
-
-    fn check_cancelled(&self) -> Result<(), AppError> {
-        if self.is_cancelled.load(Ordering::SeqCst) {
-            return Err(AppError::Custom("The install was cancelled".to_owned()));
-        }
-        Ok(())
-    }
-}
-
-impl Staged {
     fn discard(&self) -> Result<(), AppError> {
         if !self.folder.exists() {
             return Ok(());
@@ -280,69 +280,4 @@ impl Staged {
         }
         Ok(())
     }
-}
-
-impl Installs {
-    fn start(&self) -> Arc<AtomicBool> {
-        let is_cancelled = Arc::new(AtomicBool::new(false));
-        let mut running = self
-            .running
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some(previous) = running.replace(is_cancelled.clone()) {
-            previous.store(true, Ordering::SeqCst);
-        }
-        is_cancelled
-    }
-
-    pub fn cancel(&self) {
-        let running = self
-            .running
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some(install) = running.as_ref() {
-            install.store(true, Ordering::SeqCst);
-        }
-    }
-}
-
-pub(crate) fn sanitise(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|character| {
-            if INVALID_NAME_CHARS.contains(&character) || character.is_control() {
-                '_'
-            } else {
-                character
-            }
-        })
-        .collect();
-    let trimmed = cleaned.trim().trim_end_matches('.').trim();
-    if trimmed.is_empty() {
-        "mod".to_owned()
-    } else {
-        trimmed.to_owned()
-    }
-}
-
-pub(crate) fn unique_folder(parent: &Path, name: &str) -> PathBuf {
-    let first = parent.join(name);
-    if !first.exists() {
-        return first;
-    }
-    let mut counter = 2;
-    loop {
-        let candidate = parent.join(format!("{name} ({counter})"));
-        if !candidate.exists() {
-            return candidate;
-        }
-        counter += 1;
-    }
-}
-
-fn millis_now() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis())
-        .unwrap_or_default()
 }

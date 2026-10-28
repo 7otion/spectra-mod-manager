@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::UNIX_EPOCH;
 
 use rpfm_lib::files::pack::Pack;
 use rpfm_lib::files::table::DecodedData;
@@ -18,12 +17,15 @@ use rpfm_lib::schema::{Definition, FieldType, Schema};
 
 use super::{
     Candidate, DecodedFragment, Fact, GameInfo, GameSupport, InstallInputs, Installable, LaunchMod,
-    ModContents, ModInfo, RequiredMod, SchemaSource, Selection, SourceEntry,
+    ModContents, ModInfo, ModProblem, RequiredMod, SchemaSource, Selection, SourceEntry,
 };
 use crate::conflicts::hash_bytes;
 use crate::error::AppError;
 use crate::load_order::{self, SortItem};
-use crate::paths::{extension_of, file_name_of, stem_of};
+use crate::paths::{extension_of, file_name_of, file_name_string, has_extension, stem_of};
+#[cfg(windows)]
+use crate::process::spawn_detached;
+use crate::time::unix_seconds;
 
 mod three_kingdoms;
 mod warhammer_2;
@@ -57,8 +59,8 @@ const LAUNCH_LIST: &str = "spectra_mod_manager_used_mods.txt";
 const SAVES_ROOT: &str = "The Creative Assembly";
 const SAVES_FOLDER: &str = "save_games";
 const SAVE_EXTENSION: &str = "save";
-#[cfg(windows)]
-const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+const NO_PACK_FILE: &str = "no_pack_file";
+const MANY_PACK_FILES: &str = "many_pack_files";
 
 type SchemaCache = Mutex<HashMap<PathBuf, (u64, Option<Arc<Schema>>)>>;
 
@@ -98,7 +100,7 @@ impl GameSupport for TotalWar {
     fn find_installable(&self, entries: &[SourceEntry]) -> Installable {
         let mut packs: Vec<&SourceEntry> = entries
             .iter()
-            .filter(|entry| extension_of(&entry.path) == Some(PACK_EXTENSION.to_owned()))
+            .filter(|entry| has_extension(&entry.path, PACK_EXTENSION))
             .collect();
         packs.sort_by(|a, b| b.size.cmp(&a.size));
         let candidates = packs
@@ -247,7 +249,7 @@ impl GameSupport for TotalWar {
     }
 
     fn local_source_ref(&self, folder_name: &str) -> String {
-        format!("{folder_name}.pack")
+        format!("{folder_name}.{PACK_EXTENSION}")
     }
 
     fn ignored_steam_tags(&self) -> &'static [&'static str] {
@@ -257,6 +259,11 @@ impl GameSupport for TotalWar {
     #[cfg(windows)]
     fn process_name(&self) -> &'static str {
         self.exe
+    }
+
+    #[cfg(not(windows))]
+    fn process_name(&self) -> &'static str {
+        unimplemented!("naming the game process on this platform")
     }
 
     fn saves_folder(&self, roaming: &Path) -> PathBuf {
@@ -274,11 +281,6 @@ impl GameSupport for TotalWar {
         load_order::respect_requirements(load_order::alphabetical(items))
     }
 
-    #[cfg(not(windows))]
-    fn process_name(&self) -> &'static str {
-        unimplemented!("naming the game process on this platform")
-    }
-
     #[cfg(windows)]
     fn launch(
         &self,
@@ -294,13 +296,7 @@ impl GameSupport for TotalWar {
         if let Some(save) = save {
             command.raw_arg(format!("game_startup_mode campaign_load \"{save}\";"));
         }
-        command.creation_flags(CREATE_BREAKAWAY_FROM_JOB);
-        if command.spawn().is_ok() {
-            return Ok(());
-        }
-        command.creation_flags(0);
-        command.spawn()?;
-        Ok(())
+        spawn_detached(&mut command)
     }
 
     #[cfg(not(windows))]
@@ -338,7 +334,7 @@ impl TotalWar {
             )));
         };
         let game = rpfm_game(self.info.app_id)?;
-        Pack::read_and_merge(&[pack.clone()], &game, true, false, false)
+        Pack::read_and_merge(std::slice::from_ref(pack), &game, true, false, false)
             .map_err(|error| AppError::Custom(error.to_string()))
     }
 
@@ -350,14 +346,13 @@ impl TotalWar {
                 folders.push(folder);
             }
         }
-        let mut list = String::new();
-        for folder in folders {
-            list.push_str(&format!("add_working_directory \"{folder}\";\n"));
-        }
-        for item in mods {
-            list.push_str(&format!("mod \"{}\";\n", item.game_ref));
-        }
-        list
+        let directories = folders
+            .iter()
+            .map(|folder| format!("add_working_directory \"{folder}\";\n"));
+        let lines = mods
+            .iter()
+            .map(|item| format!("mod \"{}\";\n", item.game_ref));
+        directories.chain(lines).collect()
     }
 }
 
@@ -418,8 +413,7 @@ fn load_schema(path: &Path) -> Option<Arc<Schema>> {
     let modified = fs::metadata(path)
         .and_then(|metadata| metadata.modified())
         .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map(|elapsed| elapsed.as_secs())
+        .and_then(unix_seconds)
         .unwrap_or_default();
     let Ok(mut schemas) = SCHEMAS.get_or_init(Default::default).lock() else {
         tracing::warn!("schema lock poisoned, decoding loc only");
@@ -534,7 +528,7 @@ fn is_numeric(field_type: &FieldType) -> bool {
 }
 
 fn pack_title(file_name: &str) -> &str {
-    if extension_of(file_name).as_deref() == Some(PACK_EXTENSION) {
+    if has_extension(file_name, PACK_EXTENSION) {
         stem_of(file_name)
     } else {
         file_name
@@ -580,10 +574,7 @@ fn companion_image<'a>(entries: &'a [SourceEntry], stem: &str) -> Option<&'a Sou
 impl FolderContents {
     fn read(folder: &Path) -> Result<Self, AppError> {
         let mut contents = Self {
-            folder_name: folder
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
+            folder_name: file_name_string(folder),
             pack_files: Vec::new(),
             image_files: Vec::new(),
             size_bytes: 0,
@@ -600,11 +591,10 @@ impl FolderContents {
     }
 
     fn record_file(&mut self, file: PathBuf) {
-        let Some(extension) = file.extension() else {
+        let Some(extension) = extension_of(&file) else {
             return;
         };
-        let extension = extension.to_string_lossy().to_ascii_lowercase();
-        if extension == "pack" {
+        if extension == PACK_EXTENSION {
             self.pack_files.push(file);
         } else if IMAGE_EXTENSIONS.contains(&extension.as_str()) {
             self.image_files.push(file);
@@ -617,9 +607,9 @@ impl FolderContents {
             _ => None,
         };
         let problem = match self.pack_files.len() {
-            0 => Some("no_pack_file"),
+            0 => Some(ModProblem::Game(NO_PACK_FILE)),
             1 => None,
-            _ => Some("many_pack_files"),
+            _ => Some(ModProblem::Game(MANY_PACK_FILES)),
         };
         ModInfo {
             game_ref: pack

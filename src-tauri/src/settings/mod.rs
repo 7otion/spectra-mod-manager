@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use serde::Deserialize;
 use sqlx::{Row, SqliteConnection};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_7otion_sqlite::SqliteExt;
@@ -8,6 +9,31 @@ use crate::error::AppError;
 
 pub mod move_folder;
 pub mod system_date_pattern;
+
+const RPFM_PATH_COLUMN: &str = "rpfm_path";
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderColumn {
+    ModsDir,
+    DownloadsDir,
+}
+
+impl FolderColumn {
+    fn name(self) -> &'static str {
+        match self {
+            Self::ModsDir => "mods_dir",
+            Self::DownloadsDir => "downloads_dir",
+        }
+    }
+
+    fn other(self) -> Self {
+        match self {
+            Self::ModsDir => Self::DownloadsDir,
+            Self::DownloadsDir => Self::ModsDir,
+        }
+    }
+}
 
 pub async fn ensure_folders(app: &AppHandle) -> Result<(), AppError> {
     let defaults = app.path().app_data_dir()?;
@@ -35,23 +61,22 @@ pub async fn ensure_folders(app: &AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
-pub async fn mods_dir(app: &AppHandle) -> Result<PathBuf, AppError> {
-    with_database(app, async |connection: &mut SqliteConnection| {
-        let row = sqlx::query("SELECT mods_dir FROM settings WHERE id = 1")
-            .fetch_one(&mut *connection)
-            .await?;
-        Ok(PathBuf::from(row.try_get::<String, _>("mods_dir")?))
-    })
-    .await
+pub async fn read_folder(app: &AppHandle, column: FolderColumn) -> Result<PathBuf, AppError> {
+    read_column(app, column.name())
+        .await?
+        .map(PathBuf::from)
+        .ok_or_else(|| AppError::Custom(format!("The settings hold no {}.", column.name())))
 }
 
 pub async fn rpfm_path(app: &AppHandle) -> Result<Option<PathBuf>, AppError> {
+    Ok(read_column(app, RPFM_PATH_COLUMN).await?.map(PathBuf::from))
+}
+
+async fn read_column(app: &AppHandle, column: &str) -> Result<Option<String>, AppError> {
     with_database(app, async |connection: &mut SqliteConnection| {
-        let row = sqlx::query("SELECT rpfm_path FROM settings WHERE id = 1")
-            .fetch_one(&mut *connection)
-            .await?;
-        let path: Option<String> = row.try_get("rpfm_path")?;
-        Ok(path.map(PathBuf::from))
+        let sql = format!("SELECT {column} FROM settings WHERE id = 1");
+        let row = sqlx::query(&sql).fetch_one(&mut *connection).await?;
+        Ok(row.try_get(0)?)
     })
     .await
 }

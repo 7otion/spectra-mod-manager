@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use super::{Archive, Entry, Progress, normalise, not_found};
+use super::{Archive, Entry, normalise, not_found};
 use crate::error::AppError;
+use crate::files::ByteProgress;
 
 pub struct Rar {
     path: PathBuf,
@@ -32,7 +33,7 @@ impl Archive for Rar {
         Ok(entries)
     }
 
-    fn extract(&mut self, entry: &str, to: &Path, progress: Progress) -> Result<(), AppError> {
+    fn extract(&mut self, entry: &str, to: &Path, progress: ByteProgress) -> Result<(), AppError> {
         let mut archive = unrar::Archive::new(&self.path).open_for_processing()?;
         while let Some(header) = archive.read_header()? {
             let file = header.entry();

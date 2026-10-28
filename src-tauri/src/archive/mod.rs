@@ -1,28 +1,41 @@
-use std::fs::File;
-use std::io::{Read, Write};
+use std::fs;
 use std::path::Path;
 
 use crate::error::AppError;
-use crate::paths::extension_of;
+use crate::files::ByteProgress;
+use crate::paths::{extension_of, file_name_of};
 
 mod rar;
 mod seven_zip;
 mod zip;
 
 pub const EXTENSIONS: [&str; 3] = ["zip", "7z", "rar"];
-const BUFFER_SIZE: usize = 1 << 20;
 
 pub struct Entry {
     pub path: String,
     pub size: u64,
 }
 
-pub type Progress<'a> = &'a mut dyn FnMut(u64) -> Result<(), AppError>;
-
 pub trait Archive {
     fn entries(&mut self) -> Result<Vec<Entry>, AppError>;
 
-    fn extract(&mut self, entry: &str, to: &Path, progress: Progress) -> Result<(), AppError>;
+    fn extract(&mut self, entry: &str, to: &Path, progress: ByteProgress) -> Result<(), AppError>;
+
+    fn extract_all(
+        &mut self,
+        entries: &[String],
+        folder: &Path,
+        progress: ByteProgress,
+    ) -> Result<(), AppError> {
+        let mut unpacked = 0u64;
+        for entry in entries {
+            let destination = folder.join(file_name_of(entry));
+            let base = unpacked;
+            self.extract(entry, &destination, &mut |written| progress(base + written))?;
+            unpacked += fs::metadata(&destination)?.len();
+        }
+        Ok(())
+    }
 }
 
 pub fn open(path: &Path) -> Result<Box<dyn Archive>, AppError> {
@@ -39,27 +52,6 @@ pub fn open(path: &Path) -> Result<Box<dyn Archive>, AppError> {
 
 pub fn is_archive(path: &Path) -> bool {
     extension_of(path).is_some_and(|extension| EXTENSIONS.contains(&extension.as_str()))
-}
-
-pub fn copy_with_progress(
-    reader: &mut dyn Read,
-    to: &Path,
-    progress: Progress,
-) -> Result<(), AppError> {
-    let mut file = File::create(to)?;
-    let mut buffer = vec![0u8; BUFFER_SIZE];
-    let mut written = 0u64;
-    loop {
-        let read = reader.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        file.write_all(&buffer[..read])?;
-        written += read as u64;
-        progress(written)?;
-    }
-    file.flush()?;
-    Ok(())
 }
 
 fn normalise(path: &str) -> String {

@@ -3,8 +3,9 @@ use std::path::Path;
 
 use zip::ZipArchive;
 
-use super::{Archive, Entry, Progress, copy_with_progress, normalise, not_found};
+use super::{Archive, Entry, normalise, not_found};
 use crate::error::AppError;
+use crate::files::{ByteProgress, copy_with_progress};
 
 pub struct Zip {
     archive: ZipArchive<File>,
@@ -33,11 +34,12 @@ impl Archive for Zip {
         Ok(entries)
     }
 
-    fn extract(&mut self, entry: &str, to: &Path, progress: Progress) -> Result<(), AppError> {
+    fn extract(&mut self, entry: &str, to: &Path, progress: ByteProgress) -> Result<(), AppError> {
         for index in 0..self.archive.len() {
             let mut file = self.archive.by_index(index)?;
             if file.is_file() && normalise(&file.name()?) == entry {
-                return copy_with_progress(&mut file, to, progress);
+                copy_with_progress(&mut file, to, progress)?;
+                return Ok(());
             }
         }
         Err(not_found(entry))

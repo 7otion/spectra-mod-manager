@@ -5,12 +5,11 @@ use tauri::AppHandle;
 
 use crate::error::AppError;
 use crate::games::{self, GameSupport};
-use crate::library::install_mod::{sanitise, unique_folder};
-use crate::settings;
+use crate::library::mods_folder::ModsFolder;
 
 struct V1Move {
     game: &'static dyn GameSupport,
-    mods_folder: PathBuf,
+    mods_folder: ModsFolder,
     folder: PathBuf,
     name: String,
     entries: Vec<PathBuf>,
@@ -25,9 +24,7 @@ pub async fn move_v1_mod(
     entries: Vec<PathBuf>,
 ) -> Result<Option<PathBuf>, AppError> {
     let game = games::find(app_id)?;
-    let mods_folder = settings::mods_dir(&app)
-        .await?
-        .join(game.mods_folder_name());
+    let mods_folder = ModsFolder::of(&app, game).await?;
     let job = V1Move {
         game,
         mods_folder,
@@ -35,9 +32,7 @@ pub async fn move_v1_mod(
         name,
         entries,
     };
-    tauri::async_runtime::spawn_blocking(move || job.run())
-        .await
-        .map_err(|error| AppError::Custom(error.to_string()))?
+    tauri::async_runtime::spawn_blocking(move || job.run()).await?
 }
 
 impl V1Move {
@@ -49,8 +44,8 @@ impl V1Move {
         if !is_usable {
             return Ok(None);
         }
-        fs::create_dir_all(&self.mods_folder)?;
-        let destination = unique_folder(&self.mods_folder, &sanitise(&self.name));
+        fs::create_dir_all(self.mods_folder.path())?;
+        let destination = self.mods_folder.new_mod_folder(&self.name);
         fs::create_dir(&destination)?;
         for entry in &self.entries {
             let Some(file_name) = entry.file_name() else {

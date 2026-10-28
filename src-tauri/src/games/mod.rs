@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::archive::Entry as SourceEntry;
 use crate::error::AppError;
 use crate::load_order::SortItem;
 
@@ -37,7 +38,14 @@ pub struct ModInfo {
     pub title: String,
     pub preview_file: Option<PathBuf>,
     pub size_bytes: u64,
-    pub problem: Option<&'static str>,
+    pub problem: Option<ModProblem>,
+}
+
+#[derive(Clone, Copy)]
+pub enum ModProblem {
+    NotDownloaded,
+    UnreadableFolder,
+    Game(&'static str),
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -94,11 +102,6 @@ struct RowHasher<'a> {
 pub struct InstallInputs {
     pub extensions: &'static [&'static str],
     pub folders: bool,
-}
-
-pub struct SourceEntry {
-    pub path: String,
-    pub size: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -208,6 +211,22 @@ pub fn find(app_id: u32) -> Result<&'static dyn GameSupport, AppError> {
     Err(AppError::Custom(format!(
         "App {app_id} isn't a supported game."
     )))
+}
+
+impl ModProblem {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NotDownloaded => "not_downloaded",
+            Self::UnreadableFolder => "unreadable_folder",
+            Self::Game(code) => code,
+        }
+    }
+}
+
+impl Serialize for ModProblem {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.code())
+    }
 }
 
 impl From<ModContents> for ModIndex {

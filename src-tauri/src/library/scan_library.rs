@@ -1,20 +1,23 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Instant, UNIX_EPOCH};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
+use super::mods_folder::ModsFolder;
+use crate::cancel_slot::CancelSlot;
 use crate::error::AppError;
-use crate::games::{self, GameSupport};
+use crate::games::{self, GameSupport, ModProblem};
+use crate::paths::file_name_string;
+use crate::progress::ProgressReporter;
 use crate::s7forge::workshop::{self, StateRoute, WorkshopStateItem};
-use crate::settings;
+use crate::time::unix_seconds;
 
-const PROGRESS_EVERY: usize = 25;
+const PROGRESS_EVENT: &str = "library-scan-progress";
 
 #[derive(Serialize)]
 pub struct LibraryScan {
@@ -48,7 +51,7 @@ struct LibraryMod {
     title: Option<String>,
     preview_file: Option<PathBuf>,
     size_bytes: Option<u64>,
-    problem: Option<&'static str>,
+    problem: Option<ModProblem>,
     installed_updated_at: Option<u64>,
     added_at: Option<u64>,
     unchanged: bool,
@@ -62,15 +65,15 @@ enum ScanSource {
     Local,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct ScanProgress {
     app_id: u32,
     done: usize,
     total: usize,
 }
 
-struct Progress {
-    app: AppHandle,
+struct ScanCounter {
+    reporter: ProgressReporter,
     app_id: u32,
     total: usize,
     done: AtomicUsize,
@@ -87,15 +90,7 @@ enum Job {
     },
 }
 
-#[derive(Default)]
-pub struct LibraryScans {
-    running: Mutex<Option<RunningScan>>,
-}
-
-struct RunningScan {
-    app_id: u32,
-    is_cancelled: Arc<AtomicBool>,
-}
+pub type LibraryScans = CancelSlot<u32>;
 
 struct SteamState {
     route: StateRoute,
@@ -112,11 +107,9 @@ pub async fn scan_library(
     known: Vec<KnownMod>,
 ) -> Result<Option<LibraryScan>, AppError> {
     let started = Instant::now();
-    let is_cancelled = scans.start(app_id);
+    let cancel = scans.start(app_id);
     let game = games::find(app_id)?;
-    let mods_folder = settings::mods_dir(&app)
-        .await?
-        .join(game.mods_folder_name());
+    let mods_folder = ModsFolder::of(&app, game).await?;
     let steam = steam_state(&app, app_id, &known).await;
     let steam_view = match &steam {
         Some(SteamState {
@@ -134,9 +127,9 @@ pub async fn scan_library(
     );
 
     let scan = tauri::async_runtime::spawn_blocking({
-        let is_cancelled = is_cancelled.clone();
+        let cancel = cancel.clone();
         move || {
-            fs::create_dir_all(&mods_folder)?;
+            fs::create_dir_all(mods_folder.path())?;
             let mut jobs: Vec<Job> = match steam {
                 Some(SteamState { items, changed, .. }) => items
                     .into_iter()
@@ -147,7 +140,7 @@ pub async fn scan_library(
                     .collect(),
                 None => Vec::new(),
             };
-            for (name, folder) in subfolders(&mods_folder)? {
+            for (name, folder) in subfolders(mods_folder.path())? {
                 jobs.push(Job::Local {
                     source_ref: game.local_source_ref(&name),
                     folder,
@@ -163,11 +156,11 @@ pub async fn scan_library(
                 })
                 .collect();
 
-            let progress = Progress::start(app, app_id, jobs.len());
+            let progress = ScanCounter::start(app, app_id, jobs.len());
             let mods: Vec<Option<LibraryMod>> = jobs
                 .into_par_iter()
                 .map(|job| {
-                    if is_cancelled.load(Ordering::SeqCst) {
+                    if cancel.is_cancelled() {
                         return None;
                     }
                     let library_mod = match job {
@@ -180,7 +173,7 @@ pub async fn scan_library(
                     Some(library_mod)
                 })
                 .collect();
-            if is_cancelled.load(Ordering::SeqCst) {
+            if cancel.is_cancelled() {
                 return Ok(None);
             }
             Ok(Some(LibraryScan {
@@ -190,15 +183,14 @@ pub async fn scan_library(
             }))
         }
     })
-    .await
-    .map_err(|error| AppError::Custom(error.to_string()))?;
-    scans.finish(&is_cancelled);
+    .await?;
+    scans.finish(&cancel);
     tracing::info!(
         app_id,
         elapsed_ms = started.elapsed().as_millis() as u64,
         "library scan built"
     );
-    if is_cancelled.load(Ordering::SeqCst) {
+    if cancel.is_cancelled() {
         return Ok(None);
     }
     scan
@@ -247,73 +239,32 @@ impl KnownMod {
     }
 }
 
-impl Progress {
+impl ScanCounter {
     fn start(app: AppHandle, app_id: u32, total: usize) -> Self {
-        let progress = Self {
-            app,
+        let counter = Self {
+            reporter: ProgressReporter::new(app, PROGRESS_EVENT),
             app_id,
             total,
             done: AtomicUsize::new(0),
         };
-        progress.report(0);
-        progress
+        counter.reporter.emit(counter.progress_of(0));
+        counter
     }
 
     fn done(&self) {
         let done = self.done.fetch_add(1, Ordering::SeqCst) + 1;
-        if done % PROGRESS_EVERY == 0 || done == self.total {
-            self.report(done);
+        if done == self.total {
+            self.reporter.emit(self.progress_of(done));
+        } else {
+            self.reporter.report(self.progress_of(done));
         }
     }
 
-    fn report(&self, done: usize) {
-        let progress = ScanProgress {
+    fn progress_of(&self, done: usize) -> ScanProgress {
+        ScanProgress {
             app_id: self.app_id,
             done,
             total: self.total,
-        };
-        if let Err(error) = self.app.emit("library-scan-progress", &progress) {
-            tracing::debug!("couldn't report scan progress: {error}");
-        }
-    }
-}
-
-impl LibraryScans {
-    fn start(&self, app_id: u32) -> Arc<AtomicBool> {
-        let is_cancelled = Arc::new(AtomicBool::new(false));
-        let mut running = self
-            .running
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some(previous) = running.replace(RunningScan {
-            app_id,
-            is_cancelled: is_cancelled.clone(),
-        }) {
-            previous.is_cancelled.store(true, Ordering::SeqCst);
-        }
-        is_cancelled
-    }
-
-    pub fn cancel(&self, app_id: u32) {
-        let running = self
-            .running
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some(scan) = running.as_ref().filter(|scan| scan.app_id == app_id) {
-            scan.is_cancelled.store(true, Ordering::SeqCst);
-        }
-    }
-
-    fn finish(&self, is_cancelled: &Arc<AtomicBool>) {
-        let mut running = self
-            .running
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if running
-            .as_ref()
-            .is_some_and(|scan| Arc::ptr_eq(&scan.is_cancelled, is_cancelled))
-        {
-            *running = None;
         }
     }
 }
@@ -341,7 +292,12 @@ fn state_mod(game: &dyn GameSupport, item: WorkshopStateItem, is_changed: bool) 
         .filter(|folder| item.installed && folder.is_dir())
     {
         Some(folder) => read_mod(game, ScanSource::Steam, source_ref, folder),
-        None => without_files(ScanSource::Steam, source_ref, None, "not_downloaded"),
+        None => without_files(
+            ScanSource::Steam,
+            source_ref,
+            None,
+            ModProblem::NotDownloaded,
+        ),
     };
     LibraryMod {
         size_bytes: item.size_on_disk.or(files.size_bytes),
@@ -377,7 +333,12 @@ fn read_mod(
         },
         Err(error) => {
             tracing::warn!(folder = %folder.display(), "can't read the mod folder: {error}");
-            without_files(source, source_ref, Some(folder), "unreadable_folder")
+            without_files(
+                source,
+                source_ref,
+                Some(folder),
+                ModProblem::UnreadableFolder,
+            )
         }
     }
 }
@@ -386,7 +347,7 @@ fn without_files(
     source: ScanSource,
     source_ref: String,
     folder: Option<PathBuf>,
-    problem: &'static str,
+    problem: ModProblem,
 ) -> LibraryMod {
     LibraryMod {
         source,
@@ -408,20 +369,21 @@ fn subfolders(folder: &Path) -> Result<Vec<(String, PathBuf)>, AppError> {
     let mut folders = Vec::new();
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            folders.push((
-                entry.file_name().to_string_lossy().into_owned(),
-                entry.path(),
-            ));
+        if !entry.file_type()?.is_dir() {
+            continue;
+        }
+        let path = entry.path();
+        let name = file_name_string(&path);
+        if !name.starts_with('.') {
+            folders.push((name, path));
         }
     }
     Ok(folders)
 }
 
 fn created_at(folder: &Path) -> Option<u64> {
-    let created = fs::metadata(folder).and_then(|metadata| metadata.created());
-    created
+    fs::metadata(folder)
+        .and_then(|metadata| metadata.created())
         .ok()
-        .and_then(|created| created.duration_since(UNIX_EPOCH).ok())
-        .map(|since| since.as_secs())
+        .and_then(unix_seconds)
 }

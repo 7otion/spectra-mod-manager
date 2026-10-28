@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::AppHandle;
 
+use super::mods_folder::ModsFolder;
 use crate::error::AppError;
 use crate::games;
 use crate::s7forge::workshop;
-use crate::settings;
 
 #[derive(Default, Serialize)]
 pub struct RemovedMods {
@@ -23,9 +23,7 @@ pub async fn remove_mods(
     folders: Vec<PathBuf>,
 ) -> Result<RemovedMods, AppError> {
     let game = games::find(app_id)?;
-    let mods_folder = settings::mods_dir(&app)
-        .await?
-        .join(game.mods_folder_name());
+    let mods_folder = ModsFolder::of(&app, game).await?;
     let mut removed = RemovedMods::default();
     match workshop::unsubscribe(&app, app_id, &item_ids).await {
         Ok(results) => {
@@ -48,29 +46,56 @@ pub async fn remove_mods(
             }
         }
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        let mut trashable = Vec::with_capacity(folders.len());
         for folder in folders {
-            match trash_mod_folder(&mods_folder, &folder) {
-                Ok(()) => removed.trashed.push(folder),
-                Err(error) => removed
-                    .failures
-                    .push(format!("{}: {error}", folder.display())),
+            match mod_folder(&mods_folder, &folder) {
+                Ok(canonical) => trashable.push((folder, canonical)),
+                Err(error) => removed.fail(&folder, error),
             }
         }
+        removed.trash(trashable);
         removed
     })
-    .await
-    .map_err(|error| AppError::Custom(error.to_string()))
+    .await?)
 }
 
-fn trash_mod_folder(mods_folder: &Path, folder: &Path) -> Result<(), AppError> {
-    let mods_folder = mods_folder.canonicalize()?;
+impl RemovedMods {
+    fn trash(&mut self, folders: Vec<(PathBuf, PathBuf)>) {
+        if folders.is_empty() {
+            return;
+        }
+        match trash::delete_all(folders.iter().map(|(_, canonical)| canonical)) {
+            Ok(()) => {
+                self.trashed
+                    .extend(folders.into_iter().map(|(folder, _)| folder));
+                return;
+            }
+            Err(error) => tracing::debug!("trashing the folders together failed: {error}"),
+        }
+        for (folder, canonical) in folders {
+            if !canonical.exists() {
+                self.trashed.push(folder);
+                continue;
+            }
+            match trash::delete(&canonical) {
+                Ok(()) => self.trashed.push(folder),
+                Err(error) => self.fail(&folder, error.into()),
+            }
+        }
+    }
+
+    fn fail(&mut self, folder: &Path, error: AppError) {
+        self.failures.push(format!("{}: {error}", folder.display()));
+    }
+}
+
+fn mod_folder(mods_folder: &ModsFolder, folder: &Path) -> Result<PathBuf, AppError> {
     let folder = folder.canonicalize()?;
-    if folder.parent() != Some(mods_folder.as_path()) {
+    if !mods_folder.holds(&folder)? {
         return Err(AppError::Custom(
             "isn't a mod folder inside the mods folder".to_owned(),
         ));
     }
-    trash::delete(&folder)?;
-    Ok(())
+    Ok(folder)
 }
