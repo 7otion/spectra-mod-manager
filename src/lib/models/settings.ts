@@ -1,6 +1,6 @@
 import { Column, Model } from '@7otion-tauri/orm';
 
-import { oneOf } from '@/lib/utils';
+import { oneOf } from '@/lib/values';
 
 export const DATE_FORMATS = [
 	'system',
