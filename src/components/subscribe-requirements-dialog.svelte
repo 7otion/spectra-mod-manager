@@ -1,12 +1,10 @@
 <script lang="ts">
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 
-	import { openUrl } from '@tauri-apps/plugin-opener';
-
 	import { t } from '@/lib/i18n';
 	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
-	import { workshopClientUrl } from '@/lib/steam-links';
 	import type { ModDependency } from '@/lib/models';
+	import { LibraryStore } from '@/lib/store';
 
 	type Props = {
 		open: boolean;
@@ -15,6 +13,8 @@
 	};
 
 	let { open = $bindable(false), requirements, onconfirm }: Props = $props();
+
+	const libraryStore = LibraryStore.get();
 </script>
 
 <AlertDialog.Root bind:open>
@@ -43,8 +43,8 @@
 						title={t('modDetails.actions.openInSteam')}
 						aria-label={t('modDetails.actions.openInSteam')}
 						onclick={() =>
-							openUrl(
-								workshopClientUrl(requirement.required_ref)
+							libraryStore.openWorkshopItem(
+								requirement.required_ref
 							)}
 					>
 						{@render sourceIcon('steam', 16)}

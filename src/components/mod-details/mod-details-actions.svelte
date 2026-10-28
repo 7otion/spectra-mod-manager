@@ -15,11 +15,6 @@
 
 	const libraryStore = LibraryStore.get();
 	const settingsStore = SettingsStore.get();
-
-	const hasRpfm = $derived(Boolean(settingsStore.current?.rpfm_path));
-	const canOpenPack = $derived(
-		mod.folder !== null && mod.game_ref !== null && !mod.isMissing
-	);
 </script>
 
 <div class="flex flex-wrap gap-1.5 pt-2">
@@ -53,12 +48,12 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="start" class="min-w-56">
 			<DropdownMenu.Item
-				disabled={!hasRpfm || !canOpenPack}
+				disabled={!libraryStore.canOpenInRpfm(mod)}
 				onSelect={() => libraryStore.openInRpfm(mod)}
 			>
 				<span class="flex flex-col">
 					{t('modDetails.actions.rpfm')}
-					{#if !hasRpfm}
+					{#if !settingsStore.hasRpfm}
 						<span class="text-xs text-muted-foreground">
 							{t('modDetails.actions.rpfmMissing')}
 						</span>

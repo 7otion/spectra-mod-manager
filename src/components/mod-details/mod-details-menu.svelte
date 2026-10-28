@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { open } from '@tauri-apps/plugin-dialog';
-	import { toast } from 'svelte-sonner';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 
 	import RemoveModsDialog from '@/components/remove-mods-dialog.svelte';
@@ -10,6 +9,7 @@
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
 	import { LibraryStore } from '@/lib/store';
+	import { copyToClipboard } from '@/lib/utils';
 
 	type Props = {
 		mod: Mod;
@@ -35,11 +35,6 @@
 		});
 		if (source) await libraryStore.setCover(mod, source);
 	}
-
-	async function copySteamId(): Promise<void> {
-		await navigator.clipboard.writeText(mod.source_ref);
-		toast.success(t('modDetails.menu.steamIdCopied'));
-	}
 </script>
 
 <DropdownMenu.Root>
@@ -48,8 +43,7 @@
 			<Button
 				{...props}
 				variant="ghost"
-				size="icon-sm"
-				class="size-7.5"
+				size="icon-md"
 				aria-label={t('modDetails.menu.label')}
 			>
 				<EllipsisIcon />
@@ -64,7 +58,13 @@
 			{t('modDetails.menu.setCover')}
 		</DropdownMenu.Item>
 		{#if mod.source === 'steam'}
-			<DropdownMenu.Item onSelect={copySteamId}>
+			<DropdownMenu.Item
+				onSelect={() =>
+					copyToClipboard(
+						mod.source_ref,
+						t('modDetails.menu.steamIdCopied')
+					)}
+			>
 				{t('modDetails.menu.copySteamId')}
 			</DropdownMenu.Item>
 		{/if}
@@ -84,4 +84,4 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<RemoveModsDialog bind:open={isRemoving} mods={[mod]} onremoved={() => {}} />
+<RemoveModsDialog bind:open={isRemoving} mods={[mod]} />

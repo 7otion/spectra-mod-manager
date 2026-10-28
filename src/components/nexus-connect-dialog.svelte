@@ -1,17 +1,15 @@
 <script lang="ts">
-	import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
-	import { toast } from 'svelte-sonner';
 
 	import { Button } from '@/components/ui/button';
 	import * as Dialog from '@/components/ui/dialog';
 
 	import { t } from '@/lib/i18n';
 	import { NexusStore } from '@/lib/store';
-	import { toastError } from '@/lib/utils';
+	import { copyToClipboard } from '@/lib/utils';
 
 	type Step = 'start' | 'waiting' | 'connected';
 
@@ -34,7 +32,7 @@
 			setTimeout(() => (open = false), CLOSE_AFTER_MS);
 		} catch (error) {
 			step = 'start';
-			toastError(error);
+			throw error;
 		}
 	}
 
@@ -45,8 +43,7 @@
 
 	async function copyLink(): Promise<void> {
 		if (!nexusStore.ssoUrl) return;
-		await writeText(nexusStore.ssoUrl);
-		toast.success(t('nexus.connect.copied'));
+		await copyToClipboard(nexusStore.ssoUrl, t('nexus.connect.copied'));
 	}
 
 	$effect(() => {
