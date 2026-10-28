@@ -26,6 +26,8 @@ pub enum AppError {
     Rar(#[from] unrar::error::UnrarError),
     #[error("Couldn't open the log file: {0}")]
     Log(#[from] tracing_appender::rolling::InitError),
+    #[error("Couldn't write the cache: {0}")]
+    Cache(#[from] rmp_serde::encode::Error),
     #[error("{0}")]
     Custom(String),
 }

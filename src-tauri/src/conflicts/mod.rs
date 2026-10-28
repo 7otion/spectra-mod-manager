@@ -22,7 +22,8 @@ pub mod record_tree;
 
 const CACHE_FORMAT: u32 = 9;
 const CACHE_NAME: &str = "mod-index";
-const CACHE_STAGING_EXTENSION: &str = "json.tmp";
+const CACHE_EXTENSION: &str = "bin";
+const CACHE_STAGING_EXTENSION: &str = "bin.tmp";
 
 pub type IndexedMods = HashMap<PathBuf, Arc<IndexedMod>>;
 
@@ -413,7 +414,7 @@ impl CacheFile {
         Ok(app
             .path()
             .app_cache_dir()?
-            .join(format!("{CACHE_NAME}-{app_id}.json")))
+            .join(format!("{CACHE_NAME}-{app_id}.{CACHE_EXTENSION}")))
     }
 
     fn load(app: &AppHandle, app_id: u32) -> IndexedMods {
@@ -423,7 +424,7 @@ impl CacheFile {
         let Ok(bytes) = fs::read(&path) else {
             return HashMap::new();
         };
-        match serde_json::from_slice::<CacheFile>(&bytes) {
+        match rmp_serde::from_slice::<CacheFile>(&bytes) {
             Ok(cache) if cache.format == CACHE_FORMAT => cache
                 .mods
                 .into_iter()
@@ -452,7 +453,7 @@ impl<'a> CacheFileRef<'a> {
         }
         let staging = path.with_extension(CACHE_STAGING_EXTENSION);
         let mut writer = BufWriter::new(fs::File::create(&staging)?);
-        serde_json::to_writer(&mut writer, self)?;
+        rmp_serde::encode::write(&mut writer, self)?;
         writer.flush()?;
         drop(writer);
         fs::rename(&staging, &path)?;
