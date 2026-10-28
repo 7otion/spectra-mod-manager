@@ -1,19 +1,13 @@
 <script lang="ts">
-	import PaletteIcon from '@lucide/svelte/icons/palette';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
+	import ColorSubmenu from '@/components/color-submenu.svelte';
 	import * as ContextMenu from '@/components/ui/context-menu';
 	import { Input } from '@/components/ui/input';
 
 	import { t } from '@/lib/i18n';
-	import {
-		Tag,
-		TAG_PRESETS,
-		type TagColor,
-		type TagPreset,
-	} from '@/lib/models';
+	import type { Tag, TagColor } from '@/lib/models';
 	import { LibraryFilterStore, TagsStore } from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 	import { nameError } from '@/lib/utils';
@@ -61,17 +55,10 @@
 		}
 	}
 
-	async function recolor(option: TagColor): Promise<void> {
-		if (option !== color) await tagsStore.recolor(tag, option);
+	async function recolor(picked: TagColor | null): Promise<void> {
+		if (picked) await tagsStore.recolor(tag, picked);
 	}
 </script>
-
-{#snippet dot(option: TagPreset)}
-	<span
-		class="size-2 shrink-0 rounded-full"
-		style:background-color={tagColor(option)}
-	></span>
-{/snippet}
 
 {#if isRenaming}
 	<li class="flex flex-col gap-1 px-4 py-0.5">
@@ -113,30 +100,7 @@
 				<PencilIcon />
 				{t('common.renameEllipsis')}
 			</ContextMenu.Item>
-			<ContextMenu.Sub>
-				<ContextMenu.SubTrigger>
-					<PaletteIcon />
-					{t('tags.changeColour')}
-				</ContextMenu.SubTrigger>
-				<ContextMenu.SubContent>
-					<ContextMenu.RadioGroup
-						value={Tag.isPreset(color) ? color : ''}
-						onValueChange={(option) => recolor(option as TagPreset)}
-					>
-						{#each TAG_PRESETS as option (option)}
-							<ContextMenu.RadioItem value={option}>
-								{@render dot(option)}
-								{t(`tags.colors.${option}`)}
-							</ContextMenu.RadioItem>
-						{/each}
-					</ContextMenu.RadioGroup>
-					<ContextMenu.Separator />
-					<ContextMenu.Item onSelect={onpickcolor}>
-						<PlusIcon />
-						{t('colorPicker.custom')}
-					</ContextMenu.Item>
-				</ContextMenu.SubContent>
-			</ContextMenu.Sub>
+			<ColorSubmenu {color} onpick={recolor} oncustom={onpickcolor} />
 			<ContextMenu.Separator />
 			<ContextMenu.Item variant="destructive" onSelect={ondelete}>
 				<Trash2Icon />

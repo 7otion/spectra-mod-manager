@@ -192,7 +192,7 @@
 						class="size-3 rounded-full"
 						style:background-color={tagColor(group.color)}
 					></span>
-					{t('groups.changeColour')}
+					{t('colorPicker.change')}
 				</Popover.Trigger>
 				<Popover.Content align="start" class="w-80 p-3">
 					<TagColorPicker

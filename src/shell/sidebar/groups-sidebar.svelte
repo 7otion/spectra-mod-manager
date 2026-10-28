@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
+	import ColorDialog from '@/components/color-dialog.svelte';
 	import DeleteGroupDialog from '@/components/delete-group-dialog.svelte';
 	import { diamond } from '@/components/markers.svelte';
 	import NewGroupDialog from '@/components/new-group-dialog.svelte';
@@ -21,6 +22,7 @@
 
 	let isCreating = $state(false);
 	let deleting = $state<Group | null>(null);
+	let recoloring = $state.raw<Group | null>(null);
 
 	const selected = $derived(groupsStore.selected);
 	const linked = $derived(
@@ -41,7 +43,11 @@
 	<div class="min-h-0 flex-1 overflow-y-auto">
 		<ul class="flex flex-col gap-px">
 			{#each groupsStore.list as group (group.id)}
-				<GroupItem {group} ondelete={() => (deleting = group)} />
+				<GroupItem
+					{group}
+					ondelete={() => (deleting = group)}
+					onpickcolor={() => (recoloring = group)}
+				/>
 			{/each}
 		</ul>
 	</div>
@@ -77,3 +83,9 @@
 
 <NewGroupDialog bind:open={isCreating} />
 <DeleteGroupDialog bind:group={deleting} />
+<ColorDialog
+	name={recoloring?.name ?? null}
+	color={recoloring?.color ?? 'ash'}
+	onpick={(color) => groupsStore.recolor(recoloring!, color)}
+	onclose={() => (recoloring = null)}
+/>

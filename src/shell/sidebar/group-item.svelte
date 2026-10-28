@@ -1,43 +1,33 @@
 <script lang="ts">
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import PaletteIcon from '@lucide/svelte/icons/palette';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import PlusIcon from '@lucide/svelte/icons/plus';
 
-	import TagColorPicker from '@/components/tag-color-picker.svelte';
+	import ColorSubmenu from '@/components/color-submenu.svelte';
 	import * as ContextMenu from '@/components/ui/context-menu';
-	import * as Dialog from '@/components/ui/dialog';
 	import { Input } from '@/components/ui/input';
 
 	import { t } from '@/lib/i18n';
-	import {
-		TAG_PRESETS,
-		Tag,
-		type Group,
-		type TagColor,
-		type TagPreset,
-	} from '@/lib/models';
+	import type { Group } from '@/lib/models';
 	import { GroupsStore } from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 	import { cn, nameError } from '@/lib/utils';
 
-	const NO_COLOR = 'none';
+	type Props = {
+		group: Group;
+		ondelete: () => void;
+		onpickcolor: () => void;
+	};
 
-	let { group, ondelete }: { group: Group; ondelete: () => void } = $props();
+	let { group, ondelete, onpickcolor }: Props = $props();
 
 	const groupsStore = GroupsStore.get();
 
 	const isSelected = $derived(group === groupsStore.selected);
 	const color = $derived(group.color);
-	const colorOption = $derived.by(() => {
-		if (color === null) return NO_COLOR;
-		return Tag.isPreset(color) ? color : '';
-	});
 	const memberCount = $derived(groupsStore.memberCount(group));
 	const linkedCount = $derived(groupsStore.linkedProfiles(group).length);
 
 	let isRenaming = $state(false);
-	let isPickingColor = $state(false);
 	let name = $state('');
 	let input = $state<HTMLInputElement | null>(null);
 
@@ -65,23 +55,7 @@
 				await groupsStore.rename(group, name);
 		}
 	}
-
-	async function recolor(option: string): Promise<void> {
-		const next = option === NO_COLOR ? null : (option as TagPreset);
-		if (next !== color) await groupsStore.recolor(group, next);
-	}
-
-	async function pickCustom(picked: TagColor): Promise<void> {
-		await groupsStore.recolor(group, picked);
-	}
 </script>
-
-{#snippet dot(option: TagPreset)}
-	<span
-		class="size-2 shrink-0 rounded-full"
-		style:background-color={tagColor(option)}
-	></span>
-{/snippet}
 
 <li>
 	{#if isRenaming}
@@ -157,38 +131,12 @@
 					<CopyIcon />
 					{t('groups.duplicate')}
 				</ContextMenu.Item>
-				<ContextMenu.Sub>
-					<ContextMenu.SubTrigger>
-						<PaletteIcon />
-						{t('groups.changeColour')}
-					</ContextMenu.SubTrigger>
-					<ContextMenu.SubContent>
-						<ContextMenu.RadioGroup
-							value={colorOption}
-							onValueChange={recolor}
-						>
-							<ContextMenu.RadioItem value={NO_COLOR}>
-								<span
-									class="size-2 shrink-0 rounded-full border border-muted-foreground"
-								></span>
-								{t('groups.noColour')}
-							</ContextMenu.RadioItem>
-							{#each TAG_PRESETS as option (option)}
-								<ContextMenu.RadioItem value={option}>
-									{@render dot(option)}
-									{t(`tags.colors.${option}`)}
-								</ContextMenu.RadioItem>
-							{/each}
-						</ContextMenu.RadioGroup>
-						<ContextMenu.Separator />
-						<ContextMenu.Item
-							onSelect={() => (isPickingColor = true)}
-						>
-							<PlusIcon />
-							{t('colorPicker.custom')}
-						</ContextMenu.Item>
-					</ContextMenu.SubContent>
-				</ContextMenu.Sub>
+				<ColorSubmenu
+					{color}
+					hasNone
+					onpick={(picked) => groupsStore.recolor(group, picked)}
+					oncustom={onpickcolor}
+				/>
 				<ContextMenu.Separator />
 				<ContextMenu.Item variant="destructive" onSelect={ondelete}>
 					{t('common.delete')}
@@ -197,14 +145,3 @@
 		</ContextMenu.Root>
 	{/if}
 </li>
-
-<Dialog.Root bind:open={isPickingColor}>
-	<Dialog.Content class="sm:max-w-[340px]">
-		<Dialog.Header>
-			<Dialog.Title>
-				{t('groups.colourTitle', { name: group.name })}
-			</Dialog.Title>
-		</Dialog.Header>
-		<TagColorPicker color={color ?? 'ash'} onpick={pickCustom} />
-	</Dialog.Content>
-</Dialog.Root>

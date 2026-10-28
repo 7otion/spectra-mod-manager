@@ -1,9 +1,8 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
+	import ColorDialog from '@/components/color-dialog.svelte';
 	import { diamond } from '@/components/markers.svelte';
-	import TagColorPicker from '@/components/tag-color-picker.svelte';
-	import * as Dialog from '@/components/ui/dialog';
 
 	import { t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
@@ -154,16 +153,9 @@
 </div>
 <ManageTagsDialog bind:open={isManagingTags} />
 <DeleteTagDialog bind:tag={deleting} />
-<Dialog.Root
-	open={recoloring !== null}
-	onOpenChange={(isOpen) => !isOpen && (recoloring = null)}
->
-	<Dialog.Content class="sm:max-w-[360px]">
-		<Dialog.Header>
-			<Dialog.Title>
-				{t('tags.colourTitle', { name: recoloring?.name ?? '' })}
-			</Dialog.Title>
-		</Dialog.Header>
-		<TagColorPicker color={recoloring?.color ?? 'ash'} onpick={recolor} />
-	</Dialog.Content>
-</Dialog.Root>
+<ColorDialog
+	name={recoloring?.name ?? null}
+	color={recoloring?.color ?? 'ash'}
+	onpick={recolor}
+	onclose={() => (recoloring = null)}
+/>
