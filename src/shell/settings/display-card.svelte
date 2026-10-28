@@ -161,7 +161,7 @@
 				<Select.Root
 					type="single"
 					bind:value={
-						() => settingsStore.current?.date_format ?? 'system',
+						() => settingsStore.current!.date_format,
 						(format) =>
 							void settingsStore.setDateFormat(
 								format as DateFormat
@@ -173,9 +173,7 @@
 						aria-label={t('settings.display.dateFormat.title')}
 						class="min-w-48"
 					>
-						{example(
-							settingsStore.current?.date_format ?? 'system'
-						)}
+						{example(settingsStore.current!.date_format)}
 					</Select.Trigger>
 					<Select.Content align="end">
 						{#each DATE_FORMATS as format (format)}
