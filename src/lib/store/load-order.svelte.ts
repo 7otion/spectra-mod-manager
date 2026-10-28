@@ -618,6 +618,54 @@ export class LoadOrderStore extends ConnectionStore {
 		);
 	}
 
+	async copyEntries(
+		from: Profile,
+		to: Profile,
+		tx: Transaction
+	): Promise<number> {
+		const entries = await ProfileEntry.query()
+			.where('profile_id', from.id)
+			.toArray(tx);
+		const separatorIds = ProfileEntry.separatorIds(entries);
+		const separators = separatorIds.length
+			? await Separator.query().whereIn('id', separatorIds).toArray(tx)
+			: [];
+		const copies = await Separator.createMany(
+			separators.map((separator) => Separator.copyOf(separator)),
+			tx
+		);
+		const originalIds = separators.map((separator) => separator.id);
+		await ProfileEntry.createMany(
+			entries.map((entry) => ({
+				profile_id: to.id,
+				position: entry.position,
+				enabled: entry.enabled,
+				collapsed: entry.collapsed,
+				mod_id: entry.mod_id,
+				separator_id:
+					entry.separator_id === null
+						? null
+						: copies[originalIds.indexOf(entry.separator_id)].id,
+				group_id: entry.group_id,
+			})),
+			tx
+		);
+		const disabled = await ProfileGroupDisabled.query()
+			.where('profile_id', from.id)
+			.toArray(tx);
+		await ProfileGroupDisabled.createMany(
+			disabled.map((row) => ({
+				profile_id: to.id,
+				group_id: row.group_id,
+				mod_id: row.mod_id,
+			})),
+			tx
+		);
+		return (
+			await ProfileEntry.query().where('profile_id', to.id).toArray(tx)
+		).length;
+	}
+
 	async setMembership(
 		profile: Profile,
 		mods: readonly Mod[],

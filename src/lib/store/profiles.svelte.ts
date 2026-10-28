@@ -1,18 +1,14 @@
-import { ConnectionStore, Model, type Transaction } from '@7otion-tauri/orm';
+import { ConnectionStore, Model } from '@7otion-tauri/orm';
 
 import { t } from '@/lib/i18n';
-import {
-	Profile,
-	ProfileEntry,
-	ProfileGroupDisabled,
-	Separator,
-} from '@/lib/models';
-import { GamesStore } from '@/lib/store';
+import { Profile } from '@/lib/models';
+import { GamesStore, LoadOrderStore } from '@/lib/store';
 import { copyName, isNameTaken } from '@/lib/utils';
 import { unixNow } from '@/lib/values';
 
 export class ProfilesStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
+	readonly #loadOrderStore = LoadOrderStore.lazy();
 	readonly #profiles = this.query(() =>
 		Profile.query()
 			.where('game_id', this.#gamesStore.currentId)
@@ -56,7 +52,8 @@ export class ProfilesStore extends ConnectionStore {
 				},
 				tx
 			);
-			if (copyOf) await this.copyContents(copyOf, created, tx);
+			if (copyOf)
+				await this.#loadOrderStore().copyEntries(copyOf, created, tx);
 			return created;
 		});
 		if (makeActive) await this.activate(profile);
@@ -101,58 +98,8 @@ export class ProfilesStore extends ConnectionStore {
 	}
 
 	async copyInto(from: Profile, to: Profile): Promise<number> {
-		return Model.database.transaction(async (tx) => {
-			await this.copyContents(from, to, tx);
-			return (
-				await ProfileEntry.query()
-					.where('profile_id', to.id)
-					.toArray(tx)
-			).length;
-		});
-	}
-
-	private async copyContents(
-		from: Profile,
-		to: Profile,
-		tx: Transaction
-	): Promise<void> {
-		const entries = await ProfileEntry.query()
-			.where('profile_id', from.id)
-			.toArray(tx);
-		const separatorIds = ProfileEntry.separatorIds(entries);
-		const separators = separatorIds.length
-			? await Separator.query().whereIn('id', separatorIds).toArray(tx)
-			: [];
-		const copies = await Separator.createMany(
-			separators.map((separator) => Separator.copyOf(separator)),
-			tx
-		);
-		const originalIds = separators.map((separator) => separator.id);
-		await ProfileEntry.createMany(
-			entries.map((entry) => ({
-				profile_id: to.id,
-				position: entry.position,
-				enabled: entry.enabled,
-				collapsed: entry.collapsed,
-				mod_id: entry.mod_id,
-				separator_id:
-					entry.separator_id === null
-						? null
-						: copies[originalIds.indexOf(entry.separator_id)].id,
-				group_id: entry.group_id,
-			})),
-			tx
-		);
-		const disabled = await ProfileGroupDisabled.query()
-			.where('profile_id', from.id)
-			.toArray(tx);
-		await ProfileGroupDisabled.createMany(
-			disabled.map((row) => ({
-				profile_id: to.id,
-				group_id: row.group_id,
-				mod_id: row.mod_id,
-			})),
-			tx
+		return Model.database.transaction((tx) =>
+			this.#loadOrderStore().copyEntries(from, to, tx)
 		);
 	}
 }
