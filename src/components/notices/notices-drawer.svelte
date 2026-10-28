@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import ClockIcon from '@lucide/svelte/icons/clock';
 	import InfoIcon from '@lucide/svelte/icons/info';
@@ -31,6 +30,7 @@
 	import { isOneOf } from '@/lib/values';
 
 	import NoticeCategoryBlock from './notice-category.svelte';
+	import { ResolvedNotices } from './resolved-notices.svelte';
 
 	type ScopeValues = {
 		key: 'library' | 'group' | 'profile' | 'noProfile';
@@ -38,7 +38,6 @@
 	};
 
 	const TABS: NoticesTab[] = ['all', 'action', 'know'];
-	const RESOLVED_MS = 2000;
 
 	const gamesStore = GamesStore.get();
 	const noticesStore = NoticesStore.get();
@@ -48,9 +47,11 @@
 	let root = $state<HTMLElement | null>(null);
 	let removing = $state.raw<Mod | null>(null);
 	let subscribing = $state.raw<readonly ModDependency[]>([]);
-	let lingering = $state.raw<readonly Notice[]>([]);
-	let known: Record<string, Notice> = {};
-	let knownScope = '';
+
+	const resolved = new ResolvedNotices({
+		list: () => noticesStore.list,
+		scopeKey: () => noticesStore.scopeKey,
+	});
 
 	const filterMod = $derived(noticesStore.filterMod);
 	const isFiltered = $derived(
@@ -58,8 +59,8 @@
 	);
 	const lingeringShown = $derived(
 		filterMod
-			? lingering.filter((notice) => notice.mod === filterMod)
-			: lingering
+			? resolved.lingering.filter((notice) => notice.mod === filterMod)
+			: resolved.lingering
 	);
 	const byCategory = $derived(
 		Map.groupBy<NoticeCategory, Notice>(
@@ -79,7 +80,7 @@
 		)
 	);
 	const isAllClear = $derived(
-		!noticesStore.list.length && !lingering.length && !isFiltered
+		!noticesStore.list.length && !resolved.lingering.length && !isFiltered
 	);
 	const hasAnyShown = $derived(
 		shownGroups.some((group) => categoriesShown(group).length)
@@ -122,32 +123,6 @@
 
 	$effect(() => {
 		root?.focus();
-	});
-
-	$effect(() => {
-		const current = noticesStore.list;
-		const scope = noticesStore.scopeKey;
-		if (scope !== knownScope) {
-			knownScope = scope;
-			known = Object.fromEntries(
-				current.map((notice) => [notice.key, notice])
-			);
-			return;
-		}
-		const keys = Object.fromEntries(
-			current.map((notice) => [notice.key, true])
-		) as Record<string, true>;
-		const gone = Object.values(known).filter(
-			(notice) => !(notice.key in keys)
-		);
-		known = Object.fromEntries(
-			current.map((notice) => [notice.key, notice])
-		);
-		if (!gone.length) return;
-		lingering = [...untrack(() => lingering), ...gone];
-		setTimeout(() => {
-			lingering = lingering.filter((notice) => !gone.includes(notice));
-		}, RESOLVED_MS);
 	});
 
 	function categoriesShown(group: NoticeGroup): NoticeCategory[] {
