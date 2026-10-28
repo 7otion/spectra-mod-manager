@@ -95,11 +95,6 @@ pub fn run() {
             launch::watch_game::watch_game,
             library::cancel_install::cancel_install,
             library::cancel_library_scan::cancel_library_scan,
-            library::fetch_collection::fetch_collection,
-            library::fetch_download_progress::fetch_download_progress,
-            library::fetch_mod_details::fetch_mod_details,
-            library::fetch_subscription_times::fetch_subscription_times,
-            library::force_update_mods::force_update_mods,
             library::inspect_install_source::inspect_install_source,
             library::install_inputs::install_inputs,
             library::install_mod::install_mod,
@@ -108,7 +103,6 @@ pub fn run() {
             library::request_thumbnails::request_thumbnails,
             library::scan_library::scan_library,
             library::set_cover_image::set_cover_image,
-            library::subscribe_mods::subscribe_mods,
             load_order::sort_load_order::sort_load_order,
             logs::log_frontend_error::log_frontend_error,
             logs::open_logs_folder::open_logs_folder,
@@ -130,7 +124,13 @@ pub fn run() {
             saves::list_saves::list_saves,
             settings::move_folder::move_folder,
             settings::system_date_pattern::system_date_pattern,
+            steam::fetch_collection::fetch_collection,
+            steam::fetch_download_progress::fetch_download_progress,
+            steam::fetch_mod_details::fetch_mod_details,
+            steam::fetch_subscription_times::fetch_subscription_times,
+            steam::force_update_mods::force_update_mods,
             steam::steam_status::steam_status,
+            steam::subscribe_mods::subscribe_mods,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
