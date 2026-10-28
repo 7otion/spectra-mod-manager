@@ -18,6 +18,7 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
 	import ModTableView from '@/lib/mod-table/mod-table.svelte';
+	import { workshopHubUrl } from '@/lib/steam-links';
 	import {
 		AppStore,
 		GamesStore,
@@ -86,9 +87,7 @@
 	}
 
 	function openWorkshop(): void {
-		void openUrl(
-			`https://steamcommunity.com/app/${gamesStore.current!.app_id}/workshop/`
-		);
+		void openUrl(workshopHubUrl(gamesStore.current!.app_id));
 	}
 </script>
 

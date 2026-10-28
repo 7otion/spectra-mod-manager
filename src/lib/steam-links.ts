@@ -13,6 +13,18 @@ export function workshopClientUrl(id: string): string {
 	return `steam://url/CommunityFilePage/${id}`;
 }
 
+export function workshopChangeNotesUrl(id: string): string {
+	return `https://steamcommunity.com/sharedfiles/filedetails/changelog/${id}`;
+}
+
+export function workshopHubUrl(appId: number): string {
+	return `https://steamcommunity.com/app/${appId}/workshop/`;
+}
+
+export function storePageUrl(appId: number): string {
+	return `https://store.steampowered.com/app/${appId}/`;
+}
+
 export function parseWorkshopId(text: string): string | null {
 	const trimmed = text.trim();
 	if (WORKSHOP_ID.test(trimmed)) return trimmed;

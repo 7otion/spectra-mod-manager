@@ -8,14 +8,12 @@
 	import { formatDate, t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
 	import type { Mod } from '@/lib/models';
+	import { workshopChangeNotesUrl } from '@/lib/steam-links';
 	import { LibraryStore } from '@/lib/store';
 
 	let { mod }: { mod: Mod } = $props();
 
 	const libraryStore = LibraryStore.get();
-
-	const CHANGE_NOTES_URL =
-		'https://steamcommunity.com/sharedfiles/filedetails/changelog/';
 </script>
 
 <div
@@ -44,7 +42,7 @@
 			variant="ghost"
 			size="sm"
 			class="shrink-0"
-			onclick={() => openUrl(`${CHANGE_NOTES_URL}${mod.source_ref}`)}
+			onclick={() => openUrl(workshopChangeNotesUrl(mod.source_ref))}
 		>
 			<ScrollTextIcon />
 			{t('modDetails.update.changeNotes')}
