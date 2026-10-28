@@ -14,7 +14,7 @@
 <RailAction
 	icon={SettingsIcon}
 	label={t('settings.title')}
-	active={appStore.isSettingsOpen}
+	isActive={appStore.isSettingsOpen}
 	onclick={() => (appStore.isSettingsOpen = true)}
 />
 

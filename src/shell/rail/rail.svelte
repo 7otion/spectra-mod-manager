@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import TagIcon from '@lucide/svelte/icons/tag';
@@ -9,6 +10,7 @@
 	import ManageTagsDialog from '@/shell/sidebar/manage-tags-dialog.svelte';
 
 	import { t } from '@/lib/i18n';
+	import { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
 	import { navRoutes } from '@/lib/nav-routes';
 	import { LibraryScanStore, NexusDownloadsStore } from '@/lib/store';
 
@@ -16,8 +18,8 @@
 	import RailAction from './rail-action.svelte';
 	import RailButton from './rail-button.svelte';
 
-	const downloadsStore = NexusDownloadsStore.get();
 	const libraryScanStore = LibraryScanStore.get();
+	const nexusDownloadsStore = NexusDownloadsStore.get();
 
 	let isManagingTags = $state(false);
 
@@ -26,8 +28,27 @@
 		return location === path || location.startsWith(path + '/');
 	}
 
-	const active = $derived(navRoutes.find((route) => isAt(route.path)));
+	const activeRoute = $derived(navRoutes.find((route) => isAt(route.path)));
+
+	function onkeydown(event: KeyboardEvent): void {
+		if (
+			!event.ctrlKey ||
+			event.shiftKey ||
+			event.altKey ||
+			event.defaultPrevented ||
+			ModTable.isTyping(event.target)
+		)
+			return;
+		const route = navRoutes.find(
+			(candidate) => event.code === `Digit${candidate.shortcutKey}`
+		);
+		if (!route) return;
+		event.preventDefault();
+		void goto(route.path);
+	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <nav
 	aria-label={t('nav.sections')}
@@ -37,9 +58,9 @@
 		{#each navRoutes as route (route.id)}
 			<RailButton
 				{route}
-				active={route === active}
+				isActive={route === activeRoute}
 				badge={route.id === 'downloads'
-					? downloadsStore.active.length
+					? nexusDownloadsStore.active.length
 					: undefined}
 			/>
 		{/each}
@@ -47,13 +68,13 @@
 		<RailAction
 			icon={TagIcon}
 			label={t('nav.manageTags')}
-			active={isManagingTags}
+			isActive={isManagingTags}
 			onclick={() => (isManagingTags = true)}
 		/>
 		<RailAction
 			icon={RefreshCwIcon}
 			label={t('nav.rescan')}
-			busy={libraryScanStore.isScanning}
+			isBusy={libraryScanStore.isScanning}
 			iconClass={libraryScanStore.isScanning
 				? 'animate-spin text-status-lose'
 				: 'text-status-ok'}

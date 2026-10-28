@@ -1,15 +1,24 @@
+<script lang="ts" module>
+	import { cn } from '@/lib/utils';
+
+	export function railItemClass(isActive: boolean): string {
+		return cn(
+			'relative grid size-10 place-items-center rounded-shell text-muted-foreground outline-0 hover:bg-hover hover:text-foreground',
+			isActive && 'bg-pink-deep/12 text-pink-deep hover:text-pink-deep'
+		);
+	}
+</script>
+
 <script lang="ts">
 	import type { LucideIcon } from '@lucide/svelte';
 
 	import * as Tooltip from '@/components/ui/tooltip';
 
-	import { cn } from '@/lib/utils';
-
 	type Props = {
 		icon: LucideIcon;
 		label: string;
-		active?: boolean;
-		busy?: boolean;
+		isActive?: boolean;
+		isBusy?: boolean;
 		iconClass?: string;
 		badge?: string | null;
 		hasDot?: boolean;
@@ -19,8 +28,8 @@
 	let {
 		icon: Icon,
 		label,
-		active = false,
-		busy = false,
+		isActive = false,
+		isBusy = false,
 		iconClass,
 		badge = null,
 		hasDot = false,
@@ -31,11 +40,8 @@
 <Tooltip.Root>
 	<Tooltip.Trigger
 		aria-label={label}
-		aria-busy={busy || undefined}
-		class={cn(
-			'relative grid size-10 place-items-center rounded-shell text-muted-foreground outline-0 hover:bg-hover hover:text-foreground',
-			active && 'bg-pink-deep/12 text-pink-deep hover:text-pink-deep'
-		)}
+		aria-busy={isBusy || undefined}
+		class={railItemClass(isActive)}
 		{onclick}
 	>
 		<Icon class={cn('size-5', iconClass)} />

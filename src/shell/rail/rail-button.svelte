@@ -4,15 +4,16 @@
 
 	import { t } from '@/lib/i18n';
 	import type { NavRoute } from '@/lib/nav-routes';
-	import { cn } from '@/lib/utils';
+
+	import { railItemClass } from './rail-action.svelte';
 
 	type Props = {
 		route: NavRoute;
-		active: boolean;
+		isActive: boolean;
 		badge?: number;
 	};
 
-	let { route, active, badge }: Props = $props();
+	let { route, isActive, badge }: Props = $props();
 </script>
 
 <Tooltip.Root>
@@ -22,12 +23,8 @@
 				{...props}
 				href={route.path}
 				aria-label={t(route.labelKey)}
-				aria-current={active ? 'page' : undefined}
-				class={cn(
-					'relative grid size-10 place-items-center rounded-shell text-muted-foreground outline-0 hover:bg-hover hover:text-foreground',
-					active &&
-						'bg-pink-deep/12 text-pink-deep hover:text-pink-deep'
-				)}
+				aria-current={isActive ? 'page' : undefined}
+				class={railItemClass(isActive)}
 			>
 				<route.icon class="size-5" />
 				{#if badge}

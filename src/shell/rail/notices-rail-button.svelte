@@ -27,6 +27,6 @@
 	{label}
 	{badge}
 	hasDot={noticesStore.hasDot}
-	active={noticesStore.isOpen}
+	isActive={noticesStore.isOpen}
 	onclick={() => noticesStore.toggle()}
 />
