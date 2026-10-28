@@ -12,7 +12,7 @@
 
 	const launchStore = LaunchStore.get();
 	const libraryScanStore = LibraryScanStore.get();
-	const downloadsStore = WorkshopDownloadsStore.get();
+	const workshopDownloadsStore = WorkshopDownloadsStore.get();
 
 	const PILL_CLASSES =
 		'flex h-6.5 items-center gap-2 self-center rounded-full bg-fill-1 px-3 text-sm font-semibold tabular-nums';
@@ -28,7 +28,7 @@
 		});
 	});
 	const hasDownloads = $derived(
-		downloadsStore.total > 0 && !downloadsStore.isOpen
+		workshopDownloadsStore.total > 0 && !workshopDownloadsStore.isOpen
 	);
 </script>
 
@@ -44,21 +44,21 @@
 	<button
 		type="button"
 		class="{PILL_CLASSES} clickable-content cursor-pointer hover:bg-fill-2"
-		onclick={() => (downloadsStore.isOpen = true)}
+		onclick={() => (workshopDownloadsStore.isOpen = true)}
 	>
 		<span
 			class="size-1.5 rounded-full bg-status-update"
-			class:animate-pulse={downloadsStore.isActive}
+			class:animate-pulse={workshopDownloadsStore.isActive}
 		></span>
-		{#if downloadsStore.isActive}
-			{t(`header.downloads.progress.${downloadsStore.kind}`, {
-				done: downloadsStore.done,
-				total: downloadsStore.total,
+		{#if workshopDownloadsStore.isActive}
+			{t(`header.downloads.progress.${workshopDownloadsStore.kind}`, {
+				done: workshopDownloadsStore.done,
+				total: workshopDownloadsStore.total,
 			})}<AnimatedEllipsis />
 		{:else}
-			{t(`header.downloads.finished.${downloadsStore.kind}`, {
-				done: downloadsStore.done,
-				total: downloadsStore.total,
+			{t(`header.downloads.finished.${workshopDownloadsStore.kind}`, {
+				done: workshopDownloadsStore.done,
+				total: workshopDownloadsStore.total,
 			})}
 		{/if}
 	</button>

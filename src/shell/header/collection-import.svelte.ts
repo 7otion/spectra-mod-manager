@@ -47,7 +47,7 @@ const SELECTABLE: readonly ItemStatus[] = ['new', 'skipped'];
 export class CollectionImport {
 	readonly #gamesStore = GamesStore.get();
 	readonly #libraryStore = LibraryStore.get();
-	readonly #downloadsStore = WorkshopDownloadsStore.get();
+	readonly #workshopDownloadsStore = WorkshopDownloadsStore.get();
 	readonly #groupsStore = GroupsStore.get();
 	readonly #skipped = new SvelteSet<string>();
 
@@ -139,7 +139,7 @@ export class CollectionImport {
 			.map((row) => row.item.source_ref);
 		this.isSubscribing = true;
 		try {
-			await this.#downloadsStore.subscribe(items);
+			await this.#workshopDownloadsStore.subscribe(items);
 			if (createGroup) await this.createGroup(collection, memberRefs);
 			this.reset();
 		} finally {

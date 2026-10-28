@@ -45,7 +45,7 @@
 	const gamesStore = GamesStore.get();
 	const noticesStore = NoticesStore.get();
 	const nexusStore = NexusStore.get();
-	const scanStore = LibraryScanStore.get();
+	const libraryScanStore = LibraryScanStore.get();
 
 	const chipClasses = toggleVariants({ variant: 'filter', size: 'sm' });
 
@@ -117,7 +117,7 @@
 		t(`notices.empty.${scopeValues.key}`, scopeValues.values)
 	);
 	const checkedText = $derived.by(() => {
-		if (scanStore.isScanning) return t('notices.checking');
+		if (libraryScanStore.isScanning) return t('notices.checking');
 		const checkedAt = noticesStore.checkedAt;
 		return checkedAt
 			? t('notices.checked', { time: timeAgo(checkedAt) })
@@ -351,14 +351,16 @@
 			<Button
 				variant="ghost"
 				size="sm"
-				disabled={scanStore.isScanning}
+				disabled={libraryScanStore.isScanning}
 				onclick={() => {
-					void scanStore.scan();
+					void libraryScanStore.scan();
 					void nexusStore.checkUpdates(true);
 				}}
 			>
 				<RefreshCwIcon
-					class={scanStore.isScanning ? 'animate-spin' : undefined}
+					class={libraryScanStore.isScanning
+						? 'animate-spin'
+						: undefined}
 				/>
 				{t('notices.checkNow')}
 			</Button>
