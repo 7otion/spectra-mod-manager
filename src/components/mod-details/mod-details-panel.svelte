@@ -87,7 +87,7 @@
 		</Button>
 	</div>
 
-	<div class="min-h-0 flex-1 overflow-y-auto">
+	<div class="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
 		<ModDetailsCover {mod}>
 			<ModDetailsTitle {mod} onrename={() => (renaming = mod)} />
 			<p class="text-sm text-foreground-2">
