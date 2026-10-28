@@ -59,6 +59,8 @@ type RequiredMod = {
 	title: string;
 };
 
+type SteamTitles = ReadonlyMap<string, readonly Mod[]>;
+
 type IndexReport = {
 	failed: string[];
 	dependencies: { folder: string; requires: RequiredMod[] }[];
@@ -125,7 +127,7 @@ export type Thumbnail = {
 };
 
 const STEAM_SYNC_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
-const DETAILS_CHUNK = 100;
+const DETAILS_CHUNK = 300;
 
 export class LibraryScanStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
@@ -427,6 +429,8 @@ export class LibraryScanStore extends ConnectionStore {
 		};
 		this.report(game.app_id, scanId, progress);
 		try {
+			const library = await LibraryScanStore.steamTitles(game.app_id);
+			const knownIds = [...library.keys()].map(Number);
 			for (let start = 0; start < refs.length; start += DETAILS_CHUNK) {
 				if (this.#scans[game.app_id] !== scanId) return enriched;
 				const chunk = refs.slice(start, start + DETAILS_CHUNK);
@@ -435,9 +439,17 @@ export class LibraryScanStore extends ConnectionStore {
 					{
 						app_id: game.app_id,
 						item_ids: chunk.map(Number),
+						known_ids: knownIds,
 					}
 				);
-				if (await this.applyDetails(game.app_id, details, createdRefs))
+				if (
+					await this.applyDetails(
+						game.app_id,
+						details,
+						createdRefs,
+						library
+					)
+				)
 					enriched.isPreviewChanged = true;
 				progress = {
 					...progress,
@@ -470,7 +482,8 @@ export class LibraryScanStore extends ConnectionStore {
 	private async applyDetails(
 		gameId: number,
 		details: readonly ModDetails[],
-		createdRefs: ReadonlySet<string>
+		createdRefs: ReadonlySet<string>,
+		library: SteamTitles
 	): Promise<boolean> {
 		let isPreviewChanged = false;
 		await Model.database.transaction(async (tx) => {
@@ -508,7 +521,7 @@ export class LibraryScanStore extends ConnectionStore {
 					.map(({ mod, steam }) => ({ mod, names: steam.tags })),
 				tx
 			);
-			await LibraryScanStore.saveSteamDependencies(detailed, tx);
+			await LibraryScanStore.saveSteamDependencies(detailed, library, tx);
 		});
 		return isPreviewChanged;
 	}
@@ -544,6 +557,15 @@ export class LibraryScanStore extends ConnectionStore {
 			syncedAt === null ||
 			Date.now() - syncedAt.getTime() > STEAM_SYNC_EVERY_MS
 		);
+	}
+
+	private static async steamTitles(gameId: number): Promise<SteamTitles> {
+		const mods = await Mod.query()
+			.where('game_id', gameId)
+			.where('source', 'steam')
+			.select('id', 'source_ref', 'title')
+			.toArray();
+		return Map.groupBy(mods, (mod) => mod.source_ref);
 	}
 
 	private static async knownSteamMods(gameId: number): Promise<KnownMod[]> {
@@ -727,6 +749,7 @@ export class LibraryScanStore extends ConnectionStore {
 
 	private static async saveSteamDependencies(
 		mods: readonly { mod: Mod; steam: SteamDetails }[],
+		library: SteamTitles,
 		tx: Transaction
 	): Promise<void> {
 		if (!mods.length) return;
@@ -743,7 +766,10 @@ export class LibraryScanStore extends ConnectionStore {
 				steam.required.map((required): DependencyRow => ({
 					mod_id: mod.id,
 					required_ref: required.item_ref,
-					required_title: required.title,
+					required_title:
+						required.title ??
+						library.get(required.item_ref)?.[0].title ??
+						null,
 					optional: false,
 					origin: 'steam',
 					notes: null,

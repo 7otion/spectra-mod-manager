@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use serde::Serialize;
@@ -42,11 +42,12 @@ pub async fn fetch_mod_details(
     app: AppHandle,
     app_id: u32,
     item_ids: Vec<u64>,
+    known_ids: HashSet<u64>,
 ) -> Result<Vec<SteamModDetails>, AppError> {
     let started = Instant::now();
     let game = games::find(app_id)?;
     let items = workshop::workshop_items(&app, app_id, &item_ids).await?;
-    let titles = required_titles(&app, app_id, &items).await;
+    let titles = required_titles(&app, app_id, &items, &known_ids).await;
     let details = items
         .into_iter()
         .map(|item| SteamModDetails {
@@ -104,19 +105,24 @@ async fn required_titles(
     app: &AppHandle,
     app_id: u32,
     items: &[WorkshopItem],
+    known_ids: &HashSet<u64>,
 ) -> HashMap<u64, String> {
     let mut titles = HashMap::with_capacity(items.len());
     for item in items {
         titles.insert(item.published_file_id, item.title.clone());
     }
-    let mut missing = Vec::new();
+    let mut missing = HashSet::new();
     for item in items {
         for item_id in &item.required_items {
-            if !titles.contains_key(item_id) && !missing.contains(item_id) {
-                missing.push(*item_id);
+            if !titles.contains_key(item_id) && !known_ids.contains(item_id) {
+                missing.insert(*item_id);
             }
         }
     }
+    if missing.is_empty() {
+        return titles;
+    }
+    let missing: Vec<u64> = missing.into_iter().collect();
     match workshop::workshop_items(app, app_id, &missing).await {
         Ok(found) => {
             for item in found {
