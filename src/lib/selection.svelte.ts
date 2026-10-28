@@ -63,13 +63,7 @@ export class Selection<Key> {
 		const order = this.#order();
 		if (!order.length) return;
 		const at = this.#cursor === null ? -1 : order.indexOf(this.#cursor);
-		const index =
-			at === -1
-				? direction === 1
-					? 0
-					: order.length - 1
-				: Math.min(order.length - 1, Math.max(0, at + direction));
-		const key = order[index];
+		const key = order[Selection.stepIndex(order.length, at, direction)];
 		if (isExtending) {
 			this.#keys.add(key);
 		} else {
@@ -90,8 +84,9 @@ export class Selection<Key> {
 	}
 
 	retain(keys: readonly Key[]): void {
+		const kept = Map.groupBy(keys, (key) => key);
 		for (const key of this.#keys)
-			if (!keys.includes(key)) this.#keys.delete(key);
+			if (!kept.has(key)) this.#keys.delete(key);
 		if (this.#anchor !== null && !this.#keys.has(this.#anchor))
 			this.#anchor = null;
 		if (this.#cursor !== null && !this.#keys.has(this.#cursor))
@@ -120,5 +115,14 @@ export class Selection<Key> {
 	private replace(keys: readonly Key[]): void {
 		this.#keys.clear();
 		for (const key of keys) this.#keys.add(key);
+	}
+
+	private static stepIndex(
+		length: number,
+		at: number,
+		direction: 1 | -1
+	): number {
+		if (at !== -1) return Math.min(length - 1, Math.max(0, at + direction));
+		return direction === 1 ? 0 : length - 1;
 	}
 }
