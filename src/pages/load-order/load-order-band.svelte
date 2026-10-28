@@ -26,13 +26,16 @@
 	const loadOrderStore = LoadOrderStore.get();
 	const noticesStore = NoticesStore.get();
 
-	const mods = $derived(
-		row.kind === 'separator'
-			? row.mods
-			: row.kind === 'group'
-				? row.members
-				: []
-	);
+	const mods = $derived.by(() => {
+		switch (row.kind) {
+			case 'separator':
+				return row.mods;
+			case 'group':
+				return row.members;
+			default:
+				return [];
+		}
+	});
 	const meta = $derived.by(() => {
 		if (row.kind === 'groupSeparator') return '';
 		if (row.kind === 'group')
@@ -57,9 +60,11 @@
 	);
 	const flags = $derived.by((): NoticeCategory[] => {
 		if (row.kind === 'groupSeparator') return [];
-		return NOTICE_CATEGORIES.filter((category) =>
-			mods.some((mod) => noticesStore.flagsOf(mod.mod).includes(category))
+		const present = Map.groupBy(
+			mods.flatMap((mod) => noticesStore.flagsOf(mod.mod)),
+			(category) => category
 		);
+		return NOTICE_CATEGORIES.filter((category) => present.has(category));
 	});
 </script>
 
