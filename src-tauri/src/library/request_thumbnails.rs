@@ -6,10 +6,9 @@ use std::io::{self, BufWriter, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use fast_image_resize::images::Image;
-use fast_image_resize::{IntoImageView, Resizer};
+use fast_image_resize::{ResizeOptions, Resizer};
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageReader};
 use rayon::prelude::*;
@@ -17,13 +16,17 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::error::AppError;
+use crate::paths::{file_name_string, has_extension};
+use crate::time::millis_now;
 
+const THUMBNAILS_EVENT: &str = "library-thumbnails";
 const MAX_SIDE: u32 = 150;
 const JPEG_QUALITY: u8 = 80;
 const EMIT_EVERY: usize = 20;
-const THREADS: usize = 4;
+const SPARE_THREADS: usize = 2;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15);
 const FINGERPRINT_BYTES: usize = 4096;
+const PARTIAL_EXTENSION: &str = "part";
 
 #[derive(Deserialize)]
 pub struct ThumbnailSource {
@@ -35,11 +38,11 @@ pub struct ThumbnailSource {
 #[derive(Serialize)]
 struct Thumbnail {
     mod_id: i64,
-    file: PathBuf,
-    width: u32,
-    height: u32,
+    #[serde(flatten)]
+    cached: CachedThumbnail,
 }
 
+#[derive(Clone, Serialize)]
 struct CachedThumbnail {
     file: PathBuf,
     width: u32,
@@ -89,11 +92,9 @@ fn make_thumbnails(
             continue;
         };
         match cached.get(&key) {
-            Some(thumbnail) => ready.push(Thumbnail {
+            Some(cached) => ready.push(Thumbnail {
                 mod_id: source.mod_id,
-                file: thumbnail.file.clone(),
-                width: thumbnail.width,
-                height: thumbnail.height,
+                cached: cached.clone(),
             }),
             None => missing.push((source, key.clone())),
         }
@@ -115,8 +116,11 @@ fn make_thumbnails(
         .timeout(DOWNLOAD_TIMEOUT)
         .build()?;
 
+    let threads = thread::available_parallelism()
+        .map_or(1, |count| count.get().saturating_sub(SPARE_THREADS))
+        .max(1);
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(THREADS)
+        .num_threads(threads)
         .build()
         .map_err(|error| AppError::Custom(error.to_string()))?;
     let is_current = || {
@@ -133,13 +137,11 @@ fn make_thumbnails(
                     return;
                 }
                 match source_bytes(&client, source)
-                    .and_then(|bytes| write_thumbnail(&bytes, folder, key))
+                    .and_then(|bytes| write_thumbnail(&bytes, folder, key, request))
                 {
-                    Ok(thumbnail) => made.push(Thumbnail {
+                    Ok(cached) => made.push(Thumbnail {
                         mod_id: source.mod_id,
-                        file: thumbnail.file,
-                        width: thumbnail.width,
-                        height: thumbnail.height,
+                        cached,
                     }),
                     Err(error) => tracing::debug!(mod_id = source.mod_id, "no thumbnail: {error}"),
                 }
@@ -163,11 +165,10 @@ fn cached_thumbnails(
     let mut unreadable = Vec::new();
     for entry in fs::read_dir(folder)? {
         let file = entry?.path();
-        let name = file
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        match parse_thumbnail_name(&name) {
+        if has_extension(&file, PARTIAL_EXTENSION) {
+            continue;
+        }
+        match parse_thumbnail_name(&file_name_string(&file)) {
             Some((key, width, height)) => {
                 cached.insert(
                     key,
@@ -220,11 +221,7 @@ fn file_fingerprint(file: &Path) -> io::Result<(u64, Vec<u8>)> {
 }
 
 fn trash_stale(folder: &Path, stale: &[PathBuf]) -> Result<(), AppError> {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis())
-        .unwrap_or_default();
-    let bin = folder.join(format!("stale-{millis}"));
+    let bin = folder.join(format!("stale-{}", millis_now()));
     fs::create_dir_all(&bin)?;
     for file in stale {
         if let Some(name) = file.file_name() {
@@ -249,25 +246,35 @@ fn source_bytes(client: &reqwest::Client, source: &ThumbnailSource) -> Result<Ve
     })
 }
 
-fn write_thumbnail(bytes: &[u8], folder: &Path, key: &str) -> Result<CachedThumbnail, AppError> {
-    let decoded = ImageReader::new(Cursor::new(bytes))
+fn write_thumbnail(
+    bytes: &[u8],
+    folder: &Path,
+    key: &str,
+    request: u64,
+) -> Result<CachedThumbnail, AppError> {
+    let image = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()?
         .decode()?;
-    let image = DynamicImage::ImageRgb8(decoded.to_rgb8());
     let scale = (f64::from(MAX_SIDE) / f64::from(image.width().max(image.height()))).min(1.0);
     let width = ((f64::from(image.width()) * scale).round() as u32).max(1);
     let height = ((f64::from(image.height()) * scale).round() as u32).max(1);
-    let pixel_type = image
-        .pixel_type()
-        .ok_or_else(|| AppError::Custom("unsupported pixel type".to_owned()))?;
-    let mut thumbnail = Image::new(width, height, pixel_type);
+    let mut thumbnail = DynamicImage::new(width, height, image.color());
     Resizer::new()
-        .resize(&image, &mut thumbnail, None)
+        .resize(
+            &image,
+            &mut thumbnail,
+            &ResizeOptions::new().use_alpha(false),
+        )
         .map_err(|error| AppError::Custom(error.to_string()))?;
 
-    let partial = folder.join(format!("{key}.part"));
+    let partial = folder.join(format!("{key}.{request}.{PARTIAL_EXTENSION}"));
     JpegEncoder::new_with_quality(BufWriter::new(fs::File::create(&partial)?), JPEG_QUALITY)
-        .write_image(thumbnail.buffer(), width, height, ExtendedColorType::Rgb8)?;
+        .write_image(
+            thumbnail.to_rgb8().as_raw(),
+            width,
+            height,
+            ExtendedColorType::Rgb8,
+        )?;
     let file = folder.join(format!("{key}-{width}x{height}.jpg"));
     fs::rename(&partial, &file)?;
     Ok(CachedThumbnail {
@@ -281,7 +288,7 @@ fn emit(app: &AppHandle, thumbnails: &[Thumbnail]) {
     if thumbnails.is_empty() {
         return;
     }
-    if let Err(error) = app.emit("library-thumbnails", thumbnails) {
-        tracing::debug!("couldn't report thumbnails: {error}");
+    if let Err(error) = app.emit(THUMBNAILS_EVENT, thumbnails) {
+        tracing::warn!("couldn't report thumbnails: {error}");
     }
 }
