@@ -18,21 +18,26 @@
 				secondary:
 					'bg-secondary text-secondary-foreground hover:bg-fill-2 active:bg-fill-3 aria-expanded:bg-fill-2',
 				ghost: 'text-foreground-2 hover:bg-fill-1 hover:text-foreground active:bg-fill-2 aria-expanded:bg-fill-1 aria-expanded:text-foreground',
+				bulk: 'text-foreground hover:bg-fill-1 active:bg-fill-2 aria-expanded:bg-fill-1',
 				destructive: 'bg-danger text-white hover:bg-danger-hover',
 				'destructive-outline':
 					'text-status-missing hover:bg-fill-1 active:bg-fill-2',
 				link: 'text-foreground underline decoration-white/30 underline-offset-3 hover:decoration-white/60',
 				pink: 'bg-pink-deep text-white hover:bg-pink-deep/70',
+				signal: 'bg-pink text-pink-ink hover:bg-pink-hover',
 			},
 			size: {
 				default:
 					'h-8 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5',
 				xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
+				'xs-tall':
+					"h-6.5 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
 				sm: "h-7 px-2 text-sm [&_svg:not([class*='size-'])]:size-3.5",
 				lg: 'h-9 px-5',
 				icon: 'size-8',
 				'icon-xs': "size-6 [&_svg:not([class*='size-'])]:size-3",
 				'icon-sm': 'size-7',
+				'icon-md': 'size-7.5',
 				'icon-lg': 'size-9',
 			},
 		},

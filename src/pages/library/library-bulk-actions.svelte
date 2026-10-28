@@ -31,16 +31,11 @@
 </script>
 
 <AddToProfileMenu {mods} />
-<AddToGroupMenu {mods} class="text-foreground" />
+<AddToGroupMenu {mods} variant="bulk" />
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button
-				{...props}
-				variant="ghost"
-				size="sm"
-				class="text-foreground"
-			>
+			<Button {...props} variant="bulk" size="sm">
 				<TagIcon />
 				{t('common.tag')}
 				<ChevronDownIcon />

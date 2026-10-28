@@ -25,12 +25,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button
-				{...props}
-				variant="pink"
-				size="sm"
-				class="bg-pink text-pink-ink hover:bg-pink-hover"
-			>
+			<Button {...props} variant="signal" size="sm">
 				<PlusIcon />
 				{t('library.bulk.addToProfile')}
 				<ChevronDownIcon />

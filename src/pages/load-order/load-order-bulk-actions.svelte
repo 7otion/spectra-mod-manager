@@ -11,8 +11,6 @@
 	import { Button } from '@/components/ui/button';
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
 
-	import LoadOrderMoveItems from './load-order-move-items.svelte';
-
 	import { t } from '@/lib/i18n';
 	import type { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
 	import {
@@ -20,6 +18,8 @@
 		type LoadOrderRow,
 		type ModRow,
 	} from '@/lib/store';
+
+	import LoadOrderMoveItems from './load-order-move-items.svelte';
 
 	type Props = {
 		table: ModTable<LoadOrderRow, number>;
@@ -43,9 +43,8 @@
 </script>
 
 <Button
-	variant="ghost"
+	variant="bulk"
 	size="sm"
-	class="text-foreground"
 	onclick={() => loadOrderStore.setEnabled(rows, !isAllOn)}
 >
 	{#if isAllOn}
@@ -59,12 +58,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button
-				{...props}
-				variant="ghost"
-				size="sm"
-				class="text-foreground"
-			>
+			<Button {...props} variant="bulk" size="sm">
 				<ArrowDownUpIcon />
 				{t('loadOrder.move.menu')}
 				<ChevronDownIcon />
@@ -82,12 +76,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button
-				{...props}
-				variant="ghost"
-				size="sm"
-				class="text-foreground"
-			>
+			<Button {...props} variant="bulk" size="sm">
 				<TagIcon />
 				{t('common.tag')}
 				<ChevronDownIcon />

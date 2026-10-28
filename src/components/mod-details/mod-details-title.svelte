@@ -23,8 +23,8 @@
 	</h2>
 	<Button
 		variant="ghost"
-		size="icon-sm"
-		class="size-7.5 shrink-0"
+		size="icon-md"
+		class="shrink-0"
 		aria-label={t('modDetails.titleEdit.set')}
 		onclick={onrename}
 	>

@@ -1,15 +1,9 @@
 <script lang="ts" module>
-	import type { UiStateField } from '@/lib/store';
+	import { UiStateField } from '@/lib/ui-state-field';
 
 	const TABS = ['overview', 'info', 'dependencies'] as const;
 
-	type Tab = (typeof TABS)[number];
-
-	const TAB_FIELD: UiStateField<Tab> = {
-		key: 'mod_details.tab',
-		initial: 'overview',
-		is: (value): value is Tab => TABS.some((tab) => tab === value),
-	};
+	const TAB_FIELD = UiStateField.oneOf('mod_details.tab', TABS, 'overview');
 </script>
 
 <script lang="ts">
@@ -83,8 +77,7 @@
 		<ModDetailsMenu {mod} onrename={() => (renaming = mod)} />
 		<Button
 			variant="ghost"
-			size="icon-sm"
-			class="size-7.5"
+			size="icon-md"
 			aria-label={t('modDetails.close')}
 			onclick={onclose}
 		>
