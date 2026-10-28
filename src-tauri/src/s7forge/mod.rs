@@ -18,6 +18,10 @@ pub mod workshop;
 
 const LATEST_RELEASE: &str = "https://api.github.com/repos/7otion/s7forge/releases/latest";
 const CACHE_ENV: &str = "S7FORGE_CACHE_DIR";
+#[cfg(windows)]
+const EXE: &str = "s7forge.exe";
+#[cfg(windows)]
+const STEAM_API: &str = "steam_api64.dll";
 
 #[derive(Deserialize)]
 struct Release {
@@ -32,9 +36,44 @@ struct Asset {
     browser_download_url: String,
 }
 
+struct S7forgeArgs {
+    args: Vec<String>,
+}
+
 impl Release {
     fn version(&self) -> String {
         self.tag_name.trim_start_matches('v').to_owned()
+    }
+}
+
+impl S7forgeArgs {
+    fn new(command: &str) -> Self {
+        Self {
+            args: vec![command.to_owned()],
+        }
+    }
+
+    fn app_id(self, app_id: u32) -> Self {
+        self.with("--app-id", app_id.to_string())
+    }
+
+    fn item_id(self, item_id: u64) -> Self {
+        self.with("--item-id", item_id.to_string())
+    }
+
+    fn item_ids(self, item_ids: &[u64]) -> Self {
+        let ids: Vec<String> = item_ids.iter().map(u64::to_string).collect();
+        self.with("--item-ids", ids.join(","))
+    }
+
+    fn with(mut self, flag: &str, value: String) -> Self {
+        self.args.push(flag.to_owned());
+        self.args.push(value);
+        self
+    }
+
+    fn into_args(self) -> Vec<String> {
+        self.args
     }
 }
 
@@ -53,9 +92,10 @@ async fn latest_release(client: &reqwest::Client) -> Result<Release, AppError> {
         .json()
         .await?)
 }
+
 #[cfg(windows)]
 fn assets() -> [&'static str; 2] {
-    ["s7forge.exe", "steam_api64.dll"]
+    [EXE, STEAM_API]
 }
 
 #[cfg(not(windows))]
@@ -65,7 +105,7 @@ fn assets() -> [&'static str; 2] {
 
 #[cfg(windows)]
 fn command(folder: &Path) -> Command {
-    windowless_command(folder.join(assets()[0]))
+    windowless_command(folder.join(EXE))
 }
 
 #[cfg(not(windows))]
@@ -77,14 +117,16 @@ fn folder(app: &AppHandle) -> Result<PathBuf, AppError> {
     Ok(app.path().app_data_dir()?.join("s7forge"))
 }
 
-async fn run<T: DeserializeOwned>(app: &AppHandle, args: Vec<String>) -> Result<T, AppError> {
+async fn run<T: DeserializeOwned>(app: &AppHandle, args: S7forgeArgs) -> Result<T, AppError> {
     let folder = folder(app)?;
     let cache = app.path().app_cache_dir()?.join("s7forge");
     let output = tauri::async_runtime::spawn_blocking(move || {
-        command(&folder).args(args).env(CACHE_ENV, cache).output()
+        command(&folder)
+            .args(args.into_args())
+            .env(CACHE_ENV, cache)
+            .output()
     })
-    .await
-    .map_err(|error| AppError::Custom(error.to_string()))??;
+    .await??;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
         return Err(AppError::Custom(
@@ -106,15 +148,5 @@ fn version_in(folder: &Path) -> Option<String> {
 }
 
 async fn installed_version(folder: PathBuf) -> Result<Option<String>, AppError> {
-    tauri::async_runtime::spawn_blocking(move || version_in(&folder))
-        .await
-        .map_err(|error| AppError::Custom(error.to_string()))
-}
-
-fn with_app_id(command: &str, app_id: u32) -> Vec<String> {
-    vec![
-        command.to_owned(),
-        "--app-id".to_owned(),
-        app_id.to_string(),
-    ]
+    Ok(tauri::async_runtime::spawn_blocking(move || version_in(&folder)).await?)
 }

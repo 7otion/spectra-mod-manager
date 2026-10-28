@@ -1,10 +1,13 @@
 use std::path::PathBuf;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
-use super::{run, with_app_id};
+use super::{S7forgeArgs, run};
 use crate::error::AppError;
+
+const ITEMS_PER_RUN: usize = 1000;
 
 #[derive(Deserialize)]
 pub struct WorkshopItem {
@@ -57,7 +60,7 @@ pub struct CollectionDetails {
 }
 
 #[derive(Deserialize)]
-pub struct DownloadProgress {
+pub struct ItemDownloadProgress {
     pub item_id: u64,
     pub state: ItemState,
     pub downloaded_bytes: Option<u64>,
@@ -73,7 +76,7 @@ pub struct DownloadRequest {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadOutcome {
     Pending,
@@ -88,7 +91,7 @@ pub struct WorkshopState {
     pub items: Vec<WorkshopStateItem>,
 }
 
-#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StateRoute {
     Files,
@@ -123,14 +126,14 @@ pub struct ItemResult {
 }
 
 pub async fn workshop_state(app: &AppHandle, app_id: u32) -> Result<WorkshopState, AppError> {
-    run(app, with_app_id("workshop-state", app_id)).await
+    run(app, S7forgeArgs::new("workshop-state").app_id(app_id)).await
 }
 
 pub async fn subscription_times(
     app: &AppHandle,
     app_id: u32,
 ) -> Result<Vec<SubscriptionTime>, AppError> {
-    run(app, with_app_id("subscription-times", app_id)).await
+    run(app, S7forgeArgs::new("subscription-times").app_id(app_id)).await
 }
 
 pub async fn workshop_items(
@@ -138,10 +141,7 @@ pub async fn workshop_items(
     app_id: u32,
     item_ids: &[u64],
 ) -> Result<Vec<WorkshopItem>, AppError> {
-    if item_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    run(app, with_item_ids("workshop-items", app_id, item_ids)).await
+    run_for_items(app, "workshop-items", app_id, item_ids).await
 }
 
 pub async fn collection_items(
@@ -149,9 +149,9 @@ pub async fn collection_items(
     app_id: u32,
     item_id: u64,
 ) -> Result<CollectionDetails, AppError> {
-    let mut args = with_app_id("collection-items", app_id);
-    args.push("--item-id".to_owned());
-    args.push(item_id.to_string());
+    let args = S7forgeArgs::new("collection-items")
+        .app_id(app_id)
+        .item_id(item_id);
     run(app, args).await
 }
 
@@ -160,21 +160,15 @@ pub async fn download_items(
     app_id: u32,
     item_ids: &[u64],
 ) -> Result<Vec<DownloadRequest>, AppError> {
-    if item_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    run(app, with_item_ids("download-items", app_id, item_ids)).await
+    run_for_items(app, "download-items", app_id, item_ids).await
 }
 
 pub async fn download_progress(
     app: &AppHandle,
     app_id: u32,
     item_ids: &[u64],
-) -> Result<Vec<DownloadProgress>, AppError> {
-    if item_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    run(app, with_item_ids("download-progress", app_id, item_ids)).await
+) -> Result<Vec<ItemDownloadProgress>, AppError> {
+    run_for_items(app, "download-progress", app_id, item_ids).await
 }
 
 pub async fn subscribe(
@@ -182,10 +176,7 @@ pub async fn subscribe(
     app_id: u32,
     item_ids: &[u64],
 ) -> Result<Vec<ItemResult>, AppError> {
-    if item_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    run(app, with_item_ids("subscribe", app_id, item_ids)).await
+    run_for_items(app, "subscribe", app_id, item_ids).await
 }
 
 pub async fn unsubscribe(
@@ -193,19 +184,19 @@ pub async fn unsubscribe(
     app_id: u32,
     item_ids: &[u64],
 ) -> Result<Vec<ItemResult>, AppError> {
-    if item_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    run(app, with_item_ids("unsubscribe", app_id, item_ids)).await
+    run_for_items(app, "unsubscribe", app_id, item_ids).await
 }
 
-fn with_item_ids(command: &str, app_id: u32, item_ids: &[u64]) -> Vec<String> {
-    let mut ids = Vec::with_capacity(item_ids.len());
-    for item_id in item_ids {
-        ids.push(item_id.to_string());
+async fn run_for_items<T: DeserializeOwned>(
+    app: &AppHandle,
+    command: &str,
+    app_id: u32,
+    item_ids: &[u64],
+) -> Result<Vec<T>, AppError> {
+    let mut results = Vec::with_capacity(item_ids.len());
+    for chunk in item_ids.chunks(ITEMS_PER_RUN) {
+        let args = S7forgeArgs::new(command).app_id(app_id).item_ids(chunk);
+        results.extend(run::<Vec<T>>(app, args).await?);
     }
-    let mut args = with_app_id(command, app_id);
-    args.push("--item-ids".to_owned());
-    args.push(ids.join(","));
-    args
+    Ok(results)
 }
