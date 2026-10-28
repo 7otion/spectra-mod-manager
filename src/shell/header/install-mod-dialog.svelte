@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { listen } from '@tauri-apps/api/event';
 	import { getCurrentWebview } from '@tauri-apps/api/webview';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -11,6 +10,7 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 
+	import StepIndicator from '@/components/step-indicator.svelte';
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
 	import { Checkbox } from '@/components/ui/checkbox';
@@ -24,6 +24,11 @@
 	import type { MessageKey } from '@/lib/i18n/message-key';
 	import Message from '@/lib/i18n/message.svelte';
 	import {
+		type InstallProgress,
+		listenToInstallProgress,
+	} from '@/lib/install-progress';
+	import { subscribeWhileAlive } from '@/lib/listen.svelte';
+	import {
 		AppStore,
 		GamesStore,
 		NexusDownloadsStore,
@@ -35,8 +40,9 @@
 		ModInstall,
 		type Candidate,
 		type Fact,
-		type InstallProgress,
 	} from './mod-install.svelte';
+
+	type ProgressState = 'done' | 'active' | 'pending';
 
 	const STEPS = ['pick', 'choose', 'install'] as const;
 	const PROGRESS_STEPS: InstallProgress['step'][] = [
@@ -56,8 +62,8 @@
 	};
 
 	const appStore = AppStore.get();
-	const downloadsStore = NexusDownloadsStore.get();
 	const gamesStore = GamesStore.get();
+	const nexusDownloadsStore = NexusDownloadsStore.get();
 	const profilesStore = ProfilesStore.get();
 	const install = new ModInstall();
 
@@ -65,10 +71,20 @@
 	let addToProfile = $state(false);
 
 	const isOpen = $derived(appStore.isInstallingMod);
-	const gameTitle = $derived(gamesStore.current?.title ?? '');
-	const stepIndex = $derived(
-		install.step === 'pick' ? 0 : install.step === 'choose' ? 1 : 2
+	const gameTitle = $derived(gamesStore.current!.title);
+	const stepLabels = $derived(
+		STEPS.map((step) => t(`library.installMod.steps.${step}`))
 	);
+	const stepIndex = $derived.by(() => {
+		switch (install.step) {
+			case 'pick':
+				return 0;
+			case 'choose':
+				return 1;
+			default:
+				return 2;
+		}
+	});
 	const progressSteps = $derived.by(() => {
 		const current = install.progress;
 		const isArchive = install.inspection?.source.kind === 'archive';
@@ -78,24 +94,16 @@
 		const currentIndex = current ? steps.indexOf(current.step) : -1;
 		return steps.map((step, index) => ({
 			step,
-			state:
-				index < currentIndex
-					? 'done'
-					: index === currentIndex
-						? 'active'
-						: 'pending',
+			state: progressState(index, currentIndex),
 		}));
 	});
 	const overallProgress = $derived.by(() => {
 		const current = install.progress;
 		if (!current) return 0;
-		const within = current.total_bytes
-			? current.done / current.total_bytes
-			: current.step === 'adding'
-				? 1
-				: 0.5;
-		return ((current.index + within) / current.total) * 100;
+		return ((current.index + withinStep(current)) / current.total) * 100;
 	});
+
+	listenToInstallProgress((progress) => (install.progress = progress));
 
 	$effect(() => {
 		if (!isOpen) return;
@@ -109,16 +117,8 @@
 		untrack(() => void inspect(path));
 	});
 
-	$effect(() => {
-		const unlisten = listen<InstallProgress>(
-			'install-progress',
-			(event) => (install.progress = event.payload)
-		);
-		return () => void unlisten.then((off) => off());
-	});
-
-	$effect(() => {
-		const unlisten = getCurrentWebview().onDragDropEvent((event) => {
+	subscribeWhileAlive(() =>
+		getCurrentWebview().onDragDropEvent((event) => {
 			if (
 				event.payload.type === 'enter' ||
 				event.payload.type === 'over'
@@ -144,9 +144,8 @@
 				return;
 			}
 			appStore.openInstallMod(path);
-		});
-		return () => void unlisten.then((off) => off());
-	});
+		})
+	);
 
 	async function inspect(path: string): Promise<void> {
 		if (!install.inputs) await install.loadInputs();
@@ -166,7 +165,7 @@
 
 	function finish(count: number): void {
 		if (!count) return;
-		void downloadsStore.linkInstalled(
+		void nexusDownloadsStore.linkInstalled(
 			install.inspection?.source.path ?? null,
 			install.installedFolders
 		);
@@ -190,9 +189,20 @@
 		return [candidate.identity, ...candidate.facts];
 	}
 
+	function progressState(index: number, currentIndex: number): ProgressState {
+		if (index < currentIndex) return 'done';
+		if (index === currentIndex) return 'active';
+		return 'pending';
+	}
+
+	function withinStep(progress: InstallProgress): number {
+		if (progress.total_bytes) return progress.done / progress.total_bytes;
+		return progress.step === 'adding' ? 1 : 0.5;
+	}
+
 	function progressText(
 		step: InstallProgress['step'],
-		state: string
+		state: ProgressState
 	): string {
 		const current = install.progress;
 		if (state === 'done')
@@ -220,36 +230,7 @@
 	<Dialog.Content class="gap-5 sm:max-w-[640px]">
 		<Dialog.Header>
 			{#if install.step !== 'installing'}
-				<p class="mb-3 flex gap-4 text-md">
-					{#each STEPS as step, index (step)}
-						<span
-							class={cn(
-								'flex items-center gap-1.5',
-								index === stepIndex
-									? 'font-semibold text-foreground'
-									: 'text-muted-foreground'
-							)}
-						>
-							<span
-								class={cn(
-									'grid size-5 place-items-center rounded-full text-xs',
-									index < stepIndex
-										? 'bg-status-ok/20 text-status-ok'
-										: index === stepIndex
-											? 'bg-pink text-pink-ink'
-											: 'bg-fill-2'
-								)}
-							>
-								{#if index < stepIndex}
-									<CheckIcon class="size-3.5" />
-								{:else}
-									{index + 1}
-								{/if}
-							</span>
-							{t(`library.installMod.steps.${step}`)}
-						</span>
-					{/each}
-				</p>
+				<StepIndicator labels={stepLabels} current={stepIndex} />
 			{/if}
 			<Dialog.Title>
 				{#if install.step === 'installing'}

@@ -3,7 +3,8 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { SvelteSet } from 'svelte/reactivity';
 
 import { problemText, t } from '@/lib/i18n';
-import type { Mod } from '@/lib/models';
+import type { InstallProgress } from '@/lib/install-progress';
+import type { Mod, ModProblem } from '@/lib/models';
 import { GamesStore, LibraryScanStore, LibraryStore } from '@/lib/store';
 
 export type AcceptedInputs = {
@@ -45,15 +46,6 @@ export type Inspection = {
 
 export type InstallStep = 'pick' | 'choose' | 'installing';
 
-export type InstallProgress = {
-	index: number;
-	total: number;
-	name: string;
-	step: 'unpacking' | 'copying' | 'checking' | 'adding';
-	done: number;
-	total_bytes: number;
-};
-
 export type Duplicate = {
 	candidate: Candidate;
 	owner: Mod;
@@ -61,15 +53,16 @@ export type Duplicate = {
 
 type InstallResult = {
 	installed: string[];
-	problem: { name: string; problem: string } | null;
+	problem: { name: string; problem: ModProblem } | null;
 	cancelled: boolean;
 };
 
 export class ModInstall {
 	readonly #gamesStore = GamesStore.get();
 	readonly #libraryStore = LibraryStore.get();
-	readonly #scanStore = LibraryScanStore.get();
+	readonly #libraryScanStore = LibraryScanStore.get();
 	readonly #selected = new SvelteSet<string>();
+	#inspectionToken = 0;
 
 	step = $state<InstallStep>('pick');
 	inputs = $state.raw<AcceptedInputs | null>(null);
@@ -134,6 +127,7 @@ export class ModInstall {
 	}
 
 	async inspect(path: string): Promise<number> {
+		const token = ++this.#inspectionToken;
 		this.isInspecting = true;
 		this.error = null;
 		try {
@@ -144,6 +138,7 @@ export class ModInstall {
 					path,
 				}
 			);
+			if (token !== this.#inspectionToken) return 0;
 			this.inspection = inspection;
 			this.#replacements = {};
 			this.#selected.clear();
@@ -167,10 +162,10 @@ export class ModInstall {
 			this.step = 'choose';
 			return 0;
 		} catch (error) {
-			this.error = String(error);
+			if (token === this.#inspectionToken) this.error = String(error);
 			return 0;
 		} finally {
-			this.isInspecting = false;
+			if (token === this.#inspectionToken) this.isInspecting = false;
 		}
 	}
 
@@ -246,6 +241,8 @@ export class ModInstall {
 	}
 
 	reset(): void {
+		this.#inspectionToken++;
+		this.isInspecting = false;
 		this.step = 'pick';
 		this.inspection = null;
 		this.#selected.clear();
@@ -297,7 +294,7 @@ export class ModInstall {
 				},
 			});
 			this.installedFolders = result.installed;
-			if (result.installed.length) await this.#scanStore.scan();
+			if (result.installed.length) await this.#libraryScanStore.scan();
 			if (result.problem)
 				this.error = t('library.installMod.problem', {
 					name: result.problem.name,
