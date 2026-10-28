@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "tw-mod-organizer",
+      "name": "spectra-mod-manager",
       "dependencies": {
         "@dnd-kit/abstract": "0.5.1",
         "@dnd-kit/dom": "0.5.1",

@@ -53,7 +53,7 @@ const INSTALL_INPUTS: InstallInputs = InstallInputs {
     folders: false,
 };
 const PATCH_SUFFIX: &str = "_patch";
-const LAUNCH_LIST: &str = "tw_mod_organizer_used_mods.txt";
+const LAUNCH_LIST: &str = "spectra_mod_manager_used_mods.txt";
 const SAVES_ROOT: &str = "The Creative Assembly";
 const SAVES_FOLDER: &str = "save_games";
 const SAVE_EXTENSION: &str = "save";

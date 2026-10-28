@@ -44,7 +44,7 @@
 		"updater": {
 			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1MTI4MEIxQkVBNkFENTcKUldSWHJhYStzWUFTbFF6SFRpVEVCSWloMVN2aWpYcDMrenlUU2hZb0RZWGk1ZFM1L0lmNnFwamYK",
 			"endpoints": [
-				"https://github.com/7otion/spectra-mod-organizer/releases/latest/download/latest.json"
+				"https://github.com/7otion/spectra-mod-manager/releases/latest/download/latest.json"
 			],
 			"windows": {
 				"installMode": "quiet"
