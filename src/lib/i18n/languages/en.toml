@@ -1015,16 +1015,16 @@ fileFilter = "Programs"
 import = "Import"
 
 [settings.import.tmoV1]
-title = "Import from Spectra Mod Manager"
+title = "Import from TW Mod Manager"
 description = "Profiles, separators, local mods, tags and custom titles"
 
 [settings.import.v1]
-title = "Import from Spectra Mod Manager"
+title = "Import from TW Mod Manager"
 forGame = "for {game}"
-found = "Found Spectra Mod Manager data"
-notFound = "No Spectra Mod Manager data in the usual place"
+found = "Found TW Mod Manager data"
+notFound = "No TW Mod Manager data in the usual place"
 otherFolder = "Other folder"
-loading = "Reading Spectra Mod Manager data"
+loading = "Reading TW Mod Manager data"
 whatToImport = "What to import"
 renamed = "“{name}” exists here, so it comes in as “{finalName}”"
 entries = { one = "{count} entry", other = "{count} entries" }
