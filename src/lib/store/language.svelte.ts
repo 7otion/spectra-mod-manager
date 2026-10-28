@@ -2,7 +2,7 @@ import { ConnectionStore } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { untrack } from 'svelte';
 
-import { DateFormatter, type RelativeDay } from '@/lib/i18n/dates';
+import { DateFormatter } from '@/lib/i18n/dates';
 import englishFile from '@/lib/i18n/languages/en.toml';
 import type { MessageKey } from '@/lib/i18n/message-key';
 import {
@@ -91,12 +91,19 @@ export class LanguageStore extends ConnectionStore {
 		return this.#dates.timeAgo(date);
 	}
 
-	formatTime(date: Date): string {
-		return this.#dates.time(date);
-	}
-
-	relativeDay(date: Date): RelativeDay {
-		return this.#dates.relativeDay(date);
+	formatWhen(date: Date): string {
+		const time = this.#dates.time(date);
+		switch (this.#dates.relativeDay(date)) {
+			case 'today':
+				return this.t('dates.todayAt', { time });
+			case 'yesterday':
+				return this.t('dates.yesterdayAt', { time });
+			default:
+				return this.t('dates.dayAt', {
+					date: this.formatDate(date),
+					time,
+				});
+		}
 	}
 
 	async options(): Promise<LanguageOption[]> {

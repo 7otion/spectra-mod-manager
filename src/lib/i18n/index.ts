@@ -1,3 +1,4 @@
+import type { ModProblem } from '@/lib/models';
 import { LanguageStore } from '@/lib/store';
 
 import type { MessageKey } from './message-key';
@@ -13,8 +14,8 @@ export function t(key: MessageKey, values?: MessageValues): string {
 	return language().t(key, values);
 }
 
-export function problemText(problem: string): string {
-	return t(`problems.${problem}` as MessageKey);
+export function problemText(problem: ModProblem): string {
+	return t(`problems.${problem}`);
 }
 
 export function messageParts(
@@ -37,13 +38,5 @@ export function timeAgo(date: Date): string {
 }
 
 export function formatWhen(date: Date): string {
-	const time = language().formatTime(date);
-	switch (language().relativeDay(date)) {
-		case 'today':
-			return t('dates.todayAt', { time });
-		case 'yesterday':
-			return t('dates.yesterdayAt', { time });
-		default:
-			return t('dates.dayAt', { date: formatDate(date), time });
-	}
+	return language().formatWhen(date);
 }
