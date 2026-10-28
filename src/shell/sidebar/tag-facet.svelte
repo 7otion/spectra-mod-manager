@@ -4,16 +4,13 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
-	import TagColorPicker from '@/components/tag-color-picker.svelte';
 	import * as ContextMenu from '@/components/ui/context-menu';
-	import * as Dialog from '@/components/ui/dialog';
 	import { Input } from '@/components/ui/input';
 
 	import { t } from '@/lib/i18n';
 	import {
-		isTagPreset,
+		Tag,
 		TAG_PRESETS,
-		type Tag,
 		type TagColor,
 		type TagPreset,
 	} from '@/lib/models';
@@ -27,15 +24,15 @@
 	type Props = {
 		tag: Tag;
 		ondelete: () => void;
+		onpickcolor: () => void;
 	};
 
-	let { tag, ondelete }: Props = $props();
+	let { tag, ondelete, onpickcolor }: Props = $props();
 
 	const libraryFilterStore = LibraryFilterStore.get();
 	const tagsStore = TagsStore.get();
 
 	let isRenaming = $state(false);
-	let isPickingColor = $state(false);
 	let name = $state('');
 	let input = $state<HTMLInputElement | null>(null);
 
@@ -97,7 +94,7 @@
 			{#snippet child({ props })}
 				<SidebarItem
 					{...props}
-					active={libraryFilterStore.tagIds.includes(tag.id)}
+					isActive={libraryFilterStore.tagIds.includes(tag.id)}
 					onclick={() => libraryFilterStore.toggleTag(tag.id)}
 				>
 					<span
@@ -123,7 +120,7 @@
 				</ContextMenu.SubTrigger>
 				<ContextMenu.SubContent>
 					<ContextMenu.RadioGroup
-						value={isTagPreset(color) ? color : ''}
+						value={Tag.isPreset(color) ? color : ''}
 						onValueChange={(option) => recolor(option as TagPreset)}
 					>
 						{#each TAG_PRESETS as option (option)}
@@ -134,7 +131,7 @@
 						{/each}
 					</ContextMenu.RadioGroup>
 					<ContextMenu.Separator />
-					<ContextMenu.Item onSelect={() => (isPickingColor = true)}>
+					<ContextMenu.Item onSelect={onpickcolor}>
 						<PlusIcon />
 						{t('colorPicker.custom')}
 					</ContextMenu.Item>
@@ -147,14 +144,4 @@
 			</ContextMenu.Item>
 		</ContextMenu.Content>
 	</ContextMenu.Root>
-	<Dialog.Root bind:open={isPickingColor}>
-		<Dialog.Content class="sm:max-w-[360px]">
-			<Dialog.Header>
-				<Dialog.Title>
-					{t('tags.colourTitle', { name: tag.name })}
-				</Dialog.Title>
-			</Dialog.Header>
-			<TagColorPicker {color} onpick={recolor} />
-		</Dialog.Content>
-	</Dialog.Root>
 {/if}

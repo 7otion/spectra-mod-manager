@@ -1,4 +1,4 @@
-import { isTagPreset, type TagPreset } from '@/lib/models';
+import { Tag, type TagPreset } from '@/lib/models';
 
 const PRESET_VALUES: Record<TagPreset, string> = {
 	ash: 'var(--text-3)',
@@ -14,7 +14,7 @@ const PRESET_VALUES: Record<TagPreset, string> = {
 
 export function tagColor(color: string | null): string {
 	if (color === null) return PRESET_VALUES.ash;
-	return isTagPreset(color) ? PRESET_VALUES[color] : color;
+	return Tag.isPreset(color) ? PRESET_VALUES[color] : color;
 }
 
 export function tagTextColor(color: string | null): string | undefined {

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { createCn } from 'cn/config';
 import { toast } from 'svelte-sonner';
 
@@ -42,17 +43,6 @@ export type WithElementRef<T, U extends HTMLElement = HTMLElement> = T & {
 	ref?: U | null;
 };
 
-export function oneOf<T extends string>(
-	values: readonly T[],
-	label: string
-): (value: T) => T {
-	return (value) => {
-		if (!values.includes(value))
-			throw new Error(`"${value}" is not a valid ${label}.`);
-		return value;
-	};
-}
-
 export type NameKind = 'tag' | 'profile' | 'group' | 'mod' | 'separator';
 
 export function nameError(
@@ -65,8 +55,34 @@ export function nameError(
 	return null;
 }
 
-export function unixNow(): number {
-	return Math.floor(Date.now() / 1000);
+export function isNameTaken<T>(
+	items: readonly T[],
+	nameOf: (item: T) => string,
+	name: string,
+	except?: T
+): boolean {
+	const wanted = name.trim().toLowerCase();
+	return items.some(
+		(item) => item !== except && nameOf(item).toLowerCase() === wanted
+	);
+}
+
+export function copyName(
+	name: string,
+	isTaken: (name: string) => boolean
+): string {
+	let copy = t('common.copyName', { name });
+	for (let number = 2; isTaken(copy); number++)
+		copy = t('common.copyNameNumbered', { name, number });
+	return copy;
+}
+
+export async function copyToClipboard(
+	text: string,
+	message: string
+): Promise<void> {
+	await writeText(text);
+	toast.success(message);
 }
 
 const REFUSED_ARGUMENT = /^invalid args `[^`]*` for command `[^`]*`: /;

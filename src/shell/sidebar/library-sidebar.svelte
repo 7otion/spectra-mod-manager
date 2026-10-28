@@ -2,10 +2,12 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
 	import { activeDot } from '@/components/dots.svelte';
+	import TagColorPicker from '@/components/tag-color-picker.svelte';
+	import * as Dialog from '@/components/ui/dialog';
 
 	import { t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
-	import type { Tag } from '@/lib/models';
+	import type { Tag, TagColor } from '@/lib/models';
 	import {
 		LIBRARY_SOURCES,
 		LibraryFilterStore,
@@ -14,7 +16,6 @@
 		type LibrarySource,
 		type ModState,
 	} from '@/lib/store';
-	import { cn } from '@/lib/utils';
 
 	import DeleteTagDialog from './delete-tag-dialog.svelte';
 	import ManageTagsDialog from './manage-tags-dialog.svelte';
@@ -38,26 +39,27 @@
 
 	const DOWNLOADING_COUNT = 1;
 
-	const STATE_CLASSES: Record<ModState, string | undefined> = {
-		'in-no-profile': undefined,
-		'has-notices': undefined,
-	};
-
 	const libraryFilterStore = LibraryFilterStore.get();
 	const tagsStore = TagsStore.get();
 
 	let isManagingTags = $state(false);
 	let deleting = $state<Tag | null>(null);
+	let recoloring = $state.raw<Tag | null>(null);
+
+	async function recolor(color: TagColor): Promise<void> {
+		const tag = recoloring!;
+		if (color !== (tag.color ?? 'ash')) await tagsStore.recolor(tag, color);
+	}
 </script>
 
 {#snippet stateItem(state: ModState)}
 	{@const isPressed = libraryFilterStore.states.includes(state)}
 	<SidebarItem
-		active={isPressed}
+		isActive={isPressed}
 		onclick={() => libraryFilterStore.toggleState(state)}
 	>
 		{@render activeDot(isPressed)}
-		<span class={cn('min-w-0 flex-1 truncate', STATE_CLASSES[state])}>
+		<span class="min-w-0 flex-1 truncate">
 			{t(STATE_NAMES[state])}
 		</span>
 		<SidebarCount value={libraryFilterStore.stateCounts[state]} />
@@ -78,7 +80,7 @@
 		{#each LIBRARY_SOURCES as source (source)}
 			{@const isPressed = libraryFilterStore.sources.includes(source)}
 			<SidebarItem
-				active={isPressed}
+				isActive={isPressed}
 				onclick={() => libraryFilterStore.toggleSource(source)}
 			>
 				{@render activeDot(isPressed)}
@@ -137,7 +139,11 @@
 	<div class="min-h-0 flex-1 overflow-y-auto">
 		<ul class="flex flex-col gap-px">
 			{#each tagsStore.list as tag (tag.id)}
-				<TagFacet {tag} ondelete={() => (deleting = tag)} />
+				<TagFacet
+					{tag}
+					ondelete={() => (deleting = tag)}
+					onpickcolor={() => (recoloring = tag)}
+				/>
 			{:else}
 				<li class="px-4 text-sm text-muted-foreground">
 					{t('common.noTags')}
@@ -148,3 +154,16 @@
 </div>
 <ManageTagsDialog bind:open={isManagingTags} />
 <DeleteTagDialog bind:tag={deleting} />
+<Dialog.Root
+	open={recoloring !== null}
+	onOpenChange={(isOpen) => !isOpen && (recoloring = null)}
+>
+	<Dialog.Content class="sm:max-w-[360px]">
+		<Dialog.Header>
+			<Dialog.Title>
+				{t('tags.colourTitle', { name: recoloring?.name ?? '' })}
+			</Dialog.Title>
+		</Dialog.Header>
+		<TagColorPicker color={recoloring?.color ?? 'ash'} onpick={recolor} />
+	</Dialog.Content>
+</Dialog.Root>

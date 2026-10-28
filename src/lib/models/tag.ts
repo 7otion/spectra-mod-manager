@@ -1,6 +1,7 @@
 import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
 
 import { type Hex, isHex } from '@/lib/color';
+import { isOneOf } from '@/lib/values';
 
 import { ModTag } from './mod-tag';
 
@@ -18,10 +19,6 @@ export const TAG_PRESETS = [
 export type TagPreset = (typeof TAG_PRESETS)[number];
 export type TagColor = TagPreset | Hex;
 
-export function isTagPreset(value: string): value is TagPreset {
-	return TAG_PRESETS.some((preset) => preset === value);
-}
-
 export class Tag extends Model<typeof Tag.schema> {
 	static readonly schema = this.define({
 		table: 'tags',
@@ -34,11 +31,7 @@ export class Tag extends Model<typeof Tag.schema> {
 	});
 
 	static readonly mutators = this.mutate({
-		color: (value) => {
-			if (value === null || isTagPreset(value) || isHex(value))
-				return value;
-			throw new Error(`"${value}" is not a valid tag colour.`);
-		},
+		color: (value) => Tag.checkColor(value),
 	});
 
 	static readonly events: ModelEvents<Tag> = {
@@ -47,4 +40,13 @@ export class Tag extends Model<typeof Tag.schema> {
 			await ModTag.query().whereIn('tag_id', ids).delete(tx);
 		},
 	};
+
+	static isPreset(value: string): value is TagPreset {
+		return isOneOf(TAG_PRESETS, value);
+	}
+
+	static checkColor(value: TagColor | null): TagColor | null {
+		if (value === null || Tag.isPreset(value) || isHex(value)) return value;
+		throw new Error(`"${value}" is not a valid colour.`);
+	}
 }

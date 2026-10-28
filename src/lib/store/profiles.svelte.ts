@@ -8,17 +8,19 @@ import {
 	Separator,
 } from '@/lib/models';
 import { GamesStore } from '@/lib/store';
-import { unixNow } from '@/lib/utils';
+import { copyName, isNameTaken } from '@/lib/utils';
+import { unixNow } from '@/lib/values';
 
 export class ProfilesStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #profiles = this.query(() =>
 		Profile.query()
-			.where('game_id', this.#gamesStore.current?.app_id ?? 0)
+			.where('game_id', this.#gamesStore.currentId)
 			.orderBy('position')
 	);
 
 	readonly list = $derived(this.#profiles.rows);
+	readonly #byId = $derived(this.#profiles.collection.keyBy('id'));
 	readonly active = $derived(
 		this.list.find(
 			(profile) =>
@@ -26,12 +28,12 @@ export class ProfilesStore extends ConnectionStore {
 		) ?? null
 	);
 
+	byId(id: number): Profile | null {
+		return this.#byId.get(id) ?? null;
+	}
+
 	isNameTaken(name: string, except?: Profile): boolean {
-		const wanted = name.trim().toLowerCase();
-		return this.list.some(
-			(profile) =>
-				profile !== except && profile.name.toLowerCase() === wanted
-		);
+		return isNameTaken(this.list, (profile) => profile.name, name, except);
 	}
 
 	async create(
@@ -50,6 +52,7 @@ export class ProfilesStore extends ConnectionStore {
 					game_id: game.app_id,
 					name: name.trim(),
 					position: (last?.position ?? 0) + 1,
+					last_used_at: null,
 				},
 				tx
 			);
@@ -72,7 +75,7 @@ export class ProfilesStore extends ConnectionStore {
 
 	async reorder(ids: readonly number[]): Promise<void> {
 		const moved = ids.flatMap((id, index) => {
-			const profile = this.list.find((profile) => profile.id === id)!;
+			const profile = this.#byId.get(id)!;
 			if (profile.position === index + 1) return [];
 			profile.draft().position = index + 1;
 			return [profile];
@@ -81,9 +84,9 @@ export class ProfilesStore extends ConnectionStore {
 	}
 
 	async clone(profile: Profile): Promise<void> {
-		let name = `${profile.name} copy`;
-		for (let number = 2; this.isNameTaken(name); number++)
-			name = `${profile.name} copy ${number}`;
+		const name = copyName(profile.name, (candidate) =>
+			this.isNameTaken(candidate)
+		);
 		await this.create(name, profile, false);
 	}
 
@@ -121,11 +124,7 @@ export class ProfilesStore extends ConnectionStore {
 			? await Separator.query().whereIn('id', separatorIds).toArray(tx)
 			: [];
 		const copies = await Separator.createMany(
-			separators.map((separator) => ({
-				title: separator.title,
-				background_color: separator.background_color,
-				text_color: separator.text_color,
-			})),
+			separators.map((separator) => Separator.copyOf(separator)),
 			tx
 		);
 		const originalIds = separators.map((separator) => separator.id);

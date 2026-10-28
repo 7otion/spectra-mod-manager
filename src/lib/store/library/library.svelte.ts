@@ -4,7 +4,6 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 
 import { cyclicEdges } from '@/lib/graph';
 import { t } from '@/lib/i18n';
-import { workshopClientUrl } from '@/lib/steam-links';
 import {
 	Group,
 	GroupEntry,
@@ -13,16 +12,20 @@ import {
 	ModTag,
 	ProfileEntry,
 	Tag,
+	type ModSource,
 	type Profile,
 } from '@/lib/models';
+import { PositionOrder } from '@/lib/position-order.svelte';
+import { workshopClientUrl } from '@/lib/steam-links';
 import {
 	GamesStore,
 	LibraryScanStore,
 	ProfilesStore,
+	SettingsStore,
 	TagsStore,
 } from '@/lib/store';
 
-type RemovedMods = {
+export type RemovedMods = {
 	unsubscribed: number[];
 	trashed: string[];
 	failures: string[];
@@ -44,6 +47,13 @@ export type ModDependencies = {
 	requiredBy: Mod[];
 };
 
+export type ProfileContents = {
+	mods: number;
+	enabledMods: number;
+	groups: number;
+	separators: number;
+};
+
 export type PlacedMod = {
 	mod: Mod;
 	number: number;
@@ -55,17 +65,18 @@ export type GameRule = {
 };
 
 const NO_PLACEMENT: ModPlacement = { profiles: [], groups: [], profileIds: [] };
+const NO_ENTRIES: readonly ProfileEntry[] = [];
+const NO_REQUIREMENTS: readonly Requirement[] = [];
 
 export class LibraryStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
-	readonly #gameId = $derived(this.#gamesStore.current?.app_id ?? 0);
-	readonly #mods = this.query(() =>
-		Mod.query().where('game_id', this.#gameId)
-	);
-
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #tagsStore = TagsStore.get();
 	readonly #scanStore = LibraryScanStore.get();
+	readonly #settingsStore = SettingsStore.get();
+	readonly #mods = this.query(() =>
+		Mod.query().where('game_id', this.#gamesStore.currentId)
+	);
 	readonly #entries = this.query(() =>
 		ProfileEntry.query().whereIn(
 			'profile_id',
@@ -73,7 +84,7 @@ export class LibraryStore extends ConnectionStore {
 		)
 	);
 	readonly #groups = this.query(() =>
-		Group.query().where('game_id', this.#gameId)
+		Group.query().where('game_id', this.#gamesStore.currentId)
 	);
 	readonly #members = this.query(() =>
 		GroupEntry.query()
@@ -110,36 +121,34 @@ export class LibraryStore extends ConnectionStore {
 		)
 	);
 	readonly #entriesByProfileId = $derived(
-		Object.fromEntries(
-			[
-				...Map.groupBy(this.#entries.rows, (entry) => entry.profile_id),
-			].map(([profileId, entries]) => [
-				profileId,
-				entries.toSorted((a, b) =>
-					a.position < b.position
-						? -1
-						: a.position > b.position
-							? 1
-							: 0
-				),
-			])
-		) as Record<number, ProfileEntry[]>
+		this.#entries.collection.groupBy('profile_id')
 	);
-	readonly #memberCountsByGroupId = $derived(
+	readonly #ordersByProfileId = $derived(
 		Object.fromEntries(
-			[
-				...Map.groupBy(this.#members.rows, (member) => member.group_id),
-			].map(([groupId, members]) => [groupId, members.length])
-		) as Record<number, number>
+			this.#profilesStore.list.map(
+				(profile): [number, PositionOrder<ProfileEntry>] => [
+					profile.id,
+					new PositionOrder(
+						() =>
+							this.#entriesByProfileId.get(profile.id) ??
+							NO_ENTRIES
+					),
+				]
+			)
+		)
+	);
+	readonly #membersByGroupId = $derived(
+		this.#members.collection.groupBy('group_id')
 	);
 	readonly #entryNumbers = $derived.by(() => {
 		const numbers: Record<number, number> = {};
-		for (const entries of Object.values(this.#entriesByProfileId)) {
+		for (const order of Object.values(this.#ordersByProfileId)) {
 			let number = 0;
-			for (const entry of entries) {
+			for (const entry of order.sorted) {
 				if (entry.mod_id !== null) numbers[entry.id] = ++number;
 				else if (entry.group_id !== null)
-					number += this.#memberCountsByGroupId[entry.group_id] ?? 0;
+					number +=
+						this.#membersByGroupId.get(entry.group_id)?.length ?? 0;
 			}
 		}
 		return numbers;
@@ -150,75 +159,77 @@ export class LibraryStore extends ConnectionStore {
 	readonly #modTagsByModId = $derived(
 		this.#modTags.collection.groupBy('mod_id')
 	);
-	readonly #profilesById = $derived(
-		LibraryStore.byId(this.#profilesStore.list)
-	);
-	readonly #groupsById = $derived(LibraryStore.byId(this.#groups.rows));
-	readonly #tagsById = $derived(LibraryStore.byId(this.#tagsStore.list));
+	readonly #groupsById = $derived(this.#groups.collection.keyBy('id'));
 	readonly #placements = $derived(
 		Object.fromEntries(
-			this.list.map((mod) => [mod.id, this.findPlacement(mod)])
-		) as Record<number, ModPlacement>
+			this.list.map((mod): [number, ModPlacement] => [
+				mod.id,
+				this.findPlacement(mod),
+			])
+		)
 	);
 	readonly #tagsByModId = $derived(
 		Object.fromEntries(
-			[...this.#modTagsByModId].map(([modId, modTags]) => [
-				modId,
-				modTags.flatMap(
-					(modTag) => this.#tagsById[modTag.tag_id] ?? []
-				),
-			])
-		) as Record<number, Tag[]>
+			[...this.#modTagsByModId].map(
+				([modId, modTags]): [number, Tag[]] => [
+					modId,
+					modTags.flatMap(
+						(modTag) => this.#tagsStore.byId(modTag.tag_id) ?? []
+					),
+				]
+			)
+		)
 	);
 	readonly #dependenciesByModId = $derived(
 		this.#dependencies.collection.groupBy('mod_id')
 	);
-	readonly #dependentsByKey = $derived.by(() => {
-		const groups: Record<string, ModDependency[]> = {};
-		for (const dependency of this.#dependencies.rows)
-			(groups[LibraryStore.requirementKey(dependency)] ??= []).push(
-				dependency
-			);
-		return groups;
-	});
+	readonly #dependentsByKey = $derived(
+		Map.groupBy(
+			this.#dependencies.rows,
+			(dependency) => dependency.requirementKey
+		)
+	);
 	readonly #cyclicDependencyIds = $derived.by(() => {
 		const edges = this.#dependencies.rows.flatMap((dependency) => {
 			const target = this.requiredMod(dependency);
 			return target ? [{ dependency, target: target.id }] : [];
 		});
-		return Object.fromEntries(
+		return Map.groupBy(
 			cyclicEdges(
 				edges,
 				(edge) => edge.dependency.mod_id,
 				(edge) => edge.target
-			).map((edge) => [edge.dependency.id, true])
-		) as Record<number, true>;
+			),
+			(edge) => edge.dependency.id
+		);
 	});
-	readonly #steamModsByRef = $derived(
+	readonly #modsByRequirementKey = $derived(
 		Object.fromEntries(
-			this.list
-				.filter((mod) => mod.source === 'steam')
-				.map((mod) => [mod.source_ref, mod])
-		) as Record<string, Mod>
+			this.list.flatMap((mod) =>
+				mod.requirementKeys.map((key): [string, Mod] => [key, mod])
+			)
+		)
 	);
-	readonly #gameModsByRef = $derived(
-		Object.fromEntries(
-			this.list
-				.filter((mod) => mod.game_ref !== null)
-				.map((mod) => [mod.game_ref!.toLowerCase(), mod])
-		) as Record<string, Mod>
+	readonly #requiresByModId = $derived.by(() => {
+		const cyclic = this.#cyclicDependencyIds;
+		return Map.groupBy(
+			this.#dependencies.rows.flatMap((dependency): Requirement[] =>
+				cyclic.has(dependency.id)
+					? []
+					: [{ dependency, mod: this.requiredMod(dependency) }]
+			),
+			(requirement) => requirement.dependency.mod_id
+		);
+	});
+	readonly #modsBySource = $derived(
+		Map.groupBy(this.list, (mod) =>
+			LibraryStore.sourceKey(mod.source, mod.source_ref)
+		)
 	);
-	readonly #nexusModsById = $derived(
-		Object.fromEntries(
-			this.list
-				.filter((mod) => mod.nexus_mod_id !== null)
-				.map((mod) => [String(mod.nexus_mod_id), mod])
-		) as Record<string, Mod>
-	);
-	readonly #modsById = $derived(LibraryStore.byId(this.list));
+	readonly #modsById = $derived(this.#mods.collection.keyBy('id'));
 	readonly #searchTexts = $derived(
 		Object.fromEntries(
-			this.list.map((mod) => [
+			this.list.map((mod): [number, string] => [
 				mod.id,
 				[
 					mod.displayTitle,
@@ -228,18 +239,32 @@ export class LibraryStore extends ConnectionStore {
 					.join(' ')
 					.toLowerCase(),
 			])
-		) as Record<number, string>
+		)
 	);
 	readonly unusedCount = $derived(
 		this.list.filter((mod) => this.isUnused(mod)).length
 	);
+	readonly hasUsedMods = $derived(this.unusedCount < this.list.length);
+	readonly hasTaggedMods = $derived(this.#modTags.rows.length > 0);
 
 	placementOf(mod: Mod): ModPlacement {
 		return this.#placements[mod.id] ?? NO_PLACEMENT;
 	}
 
 	entriesOf(profile: Profile): readonly ProfileEntry[] {
-		return this.#entriesByProfileId[profile.id] ?? [];
+		return this.#ordersByProfileId[profile.id]?.sorted ?? NO_ENTRIES;
+	}
+
+	contentsOf(profile: Profile): ProfileContents {
+		const entries = this.#entriesByProfileId.get(profile.id) ?? NO_ENTRIES;
+		const mods = entries.filter((entry) => entry.mod_id !== null);
+		return {
+			mods: mods.length,
+			enabledMods: mods.filter((entry) => entry.enabled).length,
+			groups: entries.filter((entry) => entry.group_id !== null).length,
+			separators: entries.filter((entry) => entry.separator_id !== null)
+				.length,
+		};
 	}
 
 	isUnused(mod: Mod): boolean {
@@ -293,11 +318,10 @@ export class LibraryStore extends ConnectionStore {
 			);
 			return;
 		}
-		const modIds = mods.map((mod) => mod.id);
+		const byId = Map.groupBy(mods, (mod) => mod.id);
 		await ModTag.deleteMany(
 			this.#modTags.rows.filter(
-				(modTag) =>
-					modTag.tag_id === tag.id && modIds.includes(modTag.mod_id)
+				(modTag) => modTag.tag_id === tag.id && byId.has(modTag.mod_id)
 			)
 		);
 	}
@@ -319,30 +343,30 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	modById(id: number): Mod | null {
-		return this.#modsById[id] ?? null;
+		return this.#modsById.get(id) ?? null;
+	}
+
+	modBySource(source: ModSource, sourceRef: string): Mod | null {
+		return (
+			this.#modsBySource.get(
+				LibraryStore.sourceKey(source, sourceRef)
+			)?.[0] ?? null
+		);
+	}
+
+	requirementsOf(mod: Mod): readonly Requirement[] {
+		return this.#requiresByModId.get(mod.id) ?? NO_REQUIREMENTS;
 	}
 
 	dependenciesOf(mod: Mod): ModDependencies {
 		const cyclic = this.#cyclicDependencyIds;
-		const requires = (this.#dependenciesByModId.get(mod.id) ?? []).flatMap(
-			(dependency) =>
-				dependency.id in cyclic
-					? []
-					: [{ dependency, mod: this.requiredMod(dependency) }]
-		);
-		const keys = [
-			...(mod.source === 'steam' ? [`steam:${mod.source_ref}`] : []),
-			...(mod.game_ref === null
-				? []
-				: [`game:${mod.game_ref.toLowerCase()}`]),
-			...(mod.nexus_mod_id === null ? [] : [`nexus:${mod.nexus_mod_id}`]),
-		];
-		const requiredBy = keys
+		const requires = [...this.requirementsOf(mod)];
+		const requiredBy = mod.requirementKeys
 			.flatMap((key) =>
-				(this.#dependentsByKey[key] ?? []).flatMap((dependency) =>
-					dependency.id in cyclic
+				(this.#dependentsByKey.get(key) ?? []).flatMap((dependency) =>
+					cyclic.has(dependency.id)
 						? []
-						: (this.#modsById[dependency.mod_id] ?? [])
+						: (this.#modsById.get(dependency.mod_id) ?? [])
 				)
 			)
 			.filter((other, index, all) => all.indexOf(other) === index);
@@ -357,7 +381,7 @@ export class LibraryStore extends ConnectionStore {
 		for (const [child, parent] of pairs)
 			if (
 				parent.number > child.number &&
-				this.dependenciesOf(child.mod).requires.some(
+				this.requirementsOf(child.mod).some(
 					(requirement) =>
 						requirement.dependency.origin === 'game' &&
 						requirement.mod === parent.mod
@@ -368,44 +392,14 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	requiredMod(dependency: ModDependency): Mod | null {
-		switch (dependency.origin) {
-			case 'steam':
-				return this.#steamModsByRef[dependency.required_ref] ?? null;
-			case 'game':
-				return (
-					this.#gameModsByRef[
-						dependency.required_ref.toLowerCase()
-					] ?? null
-				);
-			case 'nexus':
-				return this.#nexusModsById[dependency.required_ref] ?? null;
-		}
+		return this.#modsByRequirementKey[dependency.requirementKey] ?? null;
 	}
 
 	missingRequirementsOf(mod: Mod): ModDependency[] {
 		return (this.#dependenciesByModId.get(mod.id) ?? []).filter(
 			(dependency) =>
-				!LibraryStore.isExternal(dependency) &&
-				this.requiredMod(dependency) === null
+				!dependency.isExternal && this.requiredMod(dependency) === null
 		);
-	}
-
-	static isExternal(dependency: ModDependency): boolean {
-		return (
-			dependency.origin === 'nexus' &&
-			!/^\d+$/.test(dependency.required_ref)
-		);
-	}
-
-	private static requirementKey(dependency: ModDependency): string {
-		switch (dependency.origin) {
-			case 'steam':
-				return `steam:${dependency.required_ref}`;
-			case 'game':
-				return `game:${dependency.required_ref.toLowerCase()}`;
-			case 'nexus':
-				return `nexus:${dependency.required_ref}`;
-		}
 	}
 
 	async setCustomTitle(mod: Mod, title: string | null): Promise<void> {
@@ -435,15 +429,31 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	hasSteamMod(itemRef: string): boolean {
-		return itemRef in this.#steamModsByRef;
+		return (
+			ModDependency.requirementKeyOf('steam', itemRef) in
+			this.#modsByRequirementKey
+		);
 	}
 
 	async openInSteam(mod: Mod): Promise<void> {
-		await openUrl(workshopClientUrl(mod.source_ref));
+		await this.openWorkshopItem(mod.source_ref);
+	}
+
+	async openWorkshopItem(itemRef: string): Promise<void> {
+		await openUrl(workshopClientUrl(itemRef));
 	}
 
 	async openFolder(mod: Mod): Promise<void> {
 		await invoke('open_mod_folder', { folder: mod.folder });
+	}
+
+	canOpenInRpfm(mod: Mod): boolean {
+		return (
+			this.#settingsStore.hasRpfm &&
+			mod.folder !== null &&
+			mod.game_ref !== null &&
+			!mod.isMissing
+		);
 	}
 
 	async openInRpfm(mod: Mod): Promise<void> {
@@ -456,7 +466,7 @@ export class LibraryStore extends ConnectionStore {
 		const active = this.#profilesStore.active;
 		const profiles = (this.#entriesByModId.get(mod.id) ?? [])
 			.flatMap((entry) => {
-				const profile = this.#profilesById[entry.profile_id];
+				const profile = this.#profilesStore.byId(entry.profile_id);
 				return profile
 					? [
 							{
@@ -475,13 +485,14 @@ export class LibraryStore extends ConnectionStore {
 			(member) => {
 				const links =
 					this.#groupLinksByGroupId.get(member.group_id) ?? [];
-				const group = this.#groupsById[member.group_id];
+				const group = this.#groupsById.get(member.group_id);
 				if (!group || !links.length) return [];
 				return [
 					{
 						group,
 						profiles: links.flatMap(
-							(link) => this.#profilesById[link.profile_id] ?? []
+							(link) =>
+								this.#profilesStore.byId(link.profile_id) ?? []
 						),
 					},
 				];
@@ -496,9 +507,7 @@ export class LibraryStore extends ConnectionStore {
 		return { profiles, groups, profileIds };
 	}
 
-	private static byId<T extends { id: number }>(
-		rows: readonly T[]
-	): Record<number, T> {
-		return Object.fromEntries(rows.map((row) => [row.id, row]));
+	private static sourceKey(source: ModSource, sourceRef: string): string {
+		return `${source}:${sourceRef}`;
 	}
 }

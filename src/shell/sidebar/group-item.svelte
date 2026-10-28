@@ -12,7 +12,7 @@
 	import { t } from '@/lib/i18n';
 	import {
 		TAG_PRESETS,
-		isTagPreset,
+		Tag,
 		type Group,
 		type TagColor,
 		type TagPreset,
@@ -21,14 +21,18 @@
 	import { tagColor } from '@/lib/tag-swatches';
 	import { cn, nameError } from '@/lib/utils';
 
-	const NO_COLOUR = 'none';
+	const NO_COLOR = 'none';
 
 	let { group, ondelete }: { group: Group; ondelete: () => void } = $props();
 
 	const groupsStore = GroupsStore.get();
 
 	const isSelected = $derived(group === groupsStore.selected);
-	const color = $derived((group.color as TagColor | null) ?? null);
+	const color = $derived(group.color);
+	const colorOption = $derived.by(() => {
+		if (color === null) return NO_COLOR;
+		return Tag.isPreset(color) ? color : '';
+	});
 	const memberCount = $derived(groupsStore.memberCount(group));
 	const linkedCount = $derived(groupsStore.linkedProfiles(group).length);
 
@@ -53,6 +57,7 @@
 
 	async function onkeydown(event: KeyboardEvent): Promise<void> {
 		if (event.key === 'Escape') {
+			event.stopPropagation();
 			isRenaming = false;
 		} else if (event.key === 'Enter' && !error) {
 			isRenaming = false;
@@ -62,7 +67,7 @@
 	}
 
 	async function recolor(option: string): Promise<void> {
-		const next = option === NO_COLOUR ? null : (option as TagPreset);
+		const next = option === NO_COLOR ? null : (option as TagPreset);
 		if (next !== color) await groupsStore.recolor(group, next);
 	}
 
@@ -159,14 +164,10 @@
 					</ContextMenu.SubTrigger>
 					<ContextMenu.SubContent>
 						<ContextMenu.RadioGroup
-							value={color === null
-								? NO_COLOUR
-								: isTagPreset(color)
-									? color
-									: ''}
+							value={colorOption}
 							onValueChange={recolor}
 						>
-							<ContextMenu.RadioItem value={NO_COLOUR}>
+							<ContextMenu.RadioItem value={NO_COLOR}>
 								<span
 									class="size-2 shrink-0 rounded-full border border-muted-foreground"
 								></span>

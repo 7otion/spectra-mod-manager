@@ -5,21 +5,21 @@
 	import { cn } from '@/lib/utils';
 
 	type Props = Omit<HTMLButtonAttributes, 'children'> & {
-		active?: boolean;
+		isActive?: boolean;
 		children: Snippet;
 	};
 
-	let { active = false, children, ...rest }: Props = $props();
+	let { isActive = false, children, ...rest }: Props = $props();
 </script>
 
 <li>
 	<button
 		{...rest}
 		type="button"
-		aria-pressed={rest.onclick ? active : undefined}
+		aria-pressed={rest.onclick ? isActive : undefined}
 		class={cn(
 			'flex h-row-compact w-full cursor-pointer items-center gap-2 px-4 text-left text-md text-foreground-2 hover:bg-hover',
-			active &&
+			isActive &&
 				'bg-linear-to-r from-pink-soft to-transparent text-foreground'
 		)}
 	>

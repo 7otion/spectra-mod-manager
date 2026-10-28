@@ -1,4 +1,4 @@
-import { ConnectionStore, Model } from '@7otion-tauri/orm';
+import { ConnectionStore, Model, type Patch } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { untrack } from 'svelte';
 
@@ -9,17 +9,20 @@ import {
 	ProfileGroupDisabled,
 	Save,
 	Separator,
+	type LaunchMod,
 	type Mod,
 } from '@/lib/models';
 import { spreadKeys } from '@/lib/position';
-import { unixNow } from '@/lib/utils';
-
-import { GamesStore } from './games.svelte';
-import { GroupsStore } from './groups.svelte';
-import { LaunchStore, type LaunchMod } from './launch.svelte';
-import { LibraryStore } from './library';
-import { LoadOrderStore, type ModRow } from './load-order.svelte';
-import { ProfilesStore } from './profiles.svelte';
+import {
+	GamesStore,
+	GroupsStore,
+	LaunchStore,
+	LibraryStore,
+	LoadOrderStore,
+	ProfilesStore,
+	type ModRow,
+} from '@/lib/store';
+import { toUnix, unixNow } from '@/lib/values';
 
 export const SAVE_FILTERS = [
 	'all',
@@ -52,6 +55,7 @@ export type Compatibility = {
 	missing: MissingItem[];
 	extra: ModRow[];
 	moved: MovedItem[];
+	changeCount: number;
 	verdict: 'ok' | 'order' | 'bad';
 };
 
@@ -59,6 +63,12 @@ type SaveFile = {
 	file_name: string;
 	size_bytes: number;
 	modified_at: number;
+};
+
+type PlannedEntry = {
+	entry: Patch<ProfileEntry>;
+	disabled: number[];
+	separator: LaunchEntry | null;
 };
 
 const KEEP_LAUNCHES_FOR_SECONDS = 30 * 24 * 60 * 60;
@@ -70,14 +80,15 @@ export class SavesStore extends ConnectionStore {
 	readonly #libraryStore = LibraryStore.get();
 	readonly #loadOrderStore = LoadOrderStore.get();
 	readonly #profilesStore = ProfilesStore.get();
-	readonly #gameId = $derived(this.#gamesStore.current?.app_id ?? 0);
 	readonly #rows = this.query(() =>
 		Save.query()
-			.where('game_id', this.#gameId)
+			.where('game_id', this.#gamesStore.currentId)
 			.orderBy('modified_at', 'desc')
 	);
 	readonly #launches = this.query(() =>
-		Launch.query().where('game_id', this.#gameId).orderBy('started_at')
+		Launch.query()
+			.where('game_id', this.#gamesStore.currentId)
+			.orderBy('started_at')
 	);
 	readonly #entries = this.query(() =>
 		LaunchEntry.query().whereIn(
@@ -121,11 +132,27 @@ export class SavesStore extends ConnectionStore {
 	readonly shown = $derived(
 		this.sorted.filter((save) => this.matches(save, this.filter))
 	);
+	readonly #launchesById = $derived(this.#launches.collection.keyBy('id'));
+	readonly #entriesByLaunchId = $derived(
+		Map.groupBy(
+			this.#entries.collection.sortBy('order_index'),
+			(entry) => entry.launch_id
+		)
+	);
+	readonly #compatibilityByLaunchId = $derived.by(() => {
+		const compatibilities: Record<number, Compatibility> = {};
+		for (const save of this.list) {
+			const launch = this.launchOf(save);
+			if (launch && !(launch.id in compatibilities))
+				compatibilities[launch.id] = this.compatibilityWith(launch);
+		}
+		return compatibilities;
+	});
 
 	constructor() {
 		super();
 		$effect(() => {
-			if (!this.#gameId || !this.#launches.loaded) return;
+			if (!this.#gamesStore.currentId || !this.#launches.loaded) return;
 			untrack(() => void this.refresh());
 		});
 		$effect(() => {
@@ -141,100 +168,33 @@ export class SavesStore extends ConnectionStore {
 	}
 
 	launchOf(save: Save): Launch | null {
-		return (
-			this.#launches.rows.find(
-				(launch) => launch.id === save.launch_id
-			) ?? null
-		);
+		if (save.launch_id === null) return null;
+		return this.#launchesById.get(save.launch_id) ?? null;
 	}
 
 	entriesOf(save: Save): LaunchEntry[] {
-		return this.#entries.rows
-			.filter((entry) => entry.launch_id === save.launch_id)
-			.sort((a, b) => a.order_index - b.order_index);
+		if (save.launch_id === null) return [];
+		return this.#entriesByLaunchId.get(save.launch_id) ?? [];
 	}
 
 	compatibilityOf(save: Save): Compatibility | null {
-		const launch = this.launchOf(save);
-		if (!launch) return null;
-		const entries = this.entriesOf(save);
-		const wanted = entries.filter(
-			(entry) => entry.kind === 'mod' && entry.enabled
-		);
-		const slots = this.#loadOrderStore.slotsByModId;
-		const current = this.#loadOrderStore.modRows.filter(
-			(row) => row.isEnabled
-		);
-		const missing: MissingItem[] = [];
-		const matched: { entry: LaunchEntry; row: ModRow }[] = [];
-		for (const entry of wanted) {
-			const mod = this.resolve(entry);
-			if (!mod || mod.isMissing) {
-				missing.push({ entry, mod, reason: 'gone' });
-				continue;
-			}
-			const row = slots[mod.id];
-			if (!row) {
-				missing.push({ entry, mod, reason: 'notInProfile' });
-				continue;
-			}
-			if (!row.isEnabled) {
-				missing.push({ entry, mod, reason: 'off' });
-				continue;
-			}
-			matched.push({ entry, row });
-		}
-		const matchedModIds: Record<number, true> = {};
-		for (const { row } of matched) matchedModIds[row.mod.id] = true;
-		const extra = current.filter((row) => !(row.mod.id in matchedModIds));
-		const currentOrder = current
-			.filter((row) => row.mod.id in matchedModIds)
-			.map((row) => row.mod.id);
-		const moved: MovedItem[] = [];
-		matched.forEach(({ row }, snapshotIndex) => {
-			const currentIndex = currentOrder.indexOf(row.mod.id);
-			if (currentIndex !== snapshotIndex)
-				moved.push({
-					row,
-					from: snapshotIndex + 1,
-					to: currentIndex + 1,
-				});
-		});
-		return {
-			launch,
-			entryCount: entries.length,
-			missing,
-			extra,
-			moved,
-			verdict:
-				missing.length || extra.length
-					? 'bad'
-					: moved.length
-						? 'order'
-						: 'ok',
-		};
+		if (save.launch_id === null) return null;
+		return this.#compatibilityByLaunchId[save.launch_id] ?? null;
 	}
 
 	exactMods(save: Save): LaunchMod[] | null {
 		const mods: LaunchMod[] = [];
 		for (const entry of this.entriesOf(save)) {
 			if (entry.kind !== 'mod' || !entry.enabled) continue;
-			const mod = this.resolve(entry);
-			if (
-				!mod ||
-				mod.isMissing ||
-				mod.problem !== null ||
-				mod.folder === null ||
-				mod.game_ref === null
-			)
-				return null;
-			mods.push({ folder: mod.folder, game_ref: mod.game_ref });
+			const launchMod = this.resolve(entry)?.launchMod;
+			if (!launchMod) return null;
+			mods.push(launchMod);
 		}
 		return mods;
 	}
 
 	async refresh(): Promise<void> {
-		const gameId = this.#gameId;
+		const gameId = this.#gamesStore.currentId;
 		if (!gameId || this.#isRefreshing) return;
 		this.#isRefreshing = true;
 		try {
@@ -243,16 +203,16 @@ export class SavesStore extends ConnectionStore {
 			});
 			const launches = this.#launches.rows;
 			const known = this.list;
-			const seen: Record<string, true> = {};
+			const seen = Map.groupBy(files, (file) => file.file_name);
+			const knownByName = Map.groupBy(known, (save) => save.file_name);
+			const created: Patch<Save>[] = [];
+			const changed: Save[] = [];
 			for (const file of files) {
-				seen[file.file_name] = true;
 				const launchId =
 					SavesStore.launchAt(launches, file.modified_at)?.id ?? null;
-				const existing = known.find(
-					(save) => save.file_name === file.file_name
-				);
+				const existing = knownByName.get(file.file_name)?.[0];
 				if (!existing) {
-					await Save.create({
+					created.push({
 						game_id: gameId,
 						file_name: file.file_name,
 						metadata: null,
@@ -264,19 +224,25 @@ export class SavesStore extends ConnectionStore {
 				}
 				const isChanged =
 					existing.size_bytes !== file.size_bytes ||
-					Math.floor(existing.modified_at.getTime() / 1000) !==
-						file.modified_at;
-				if (isChanged)
-					await existing.update({
+					toUnix(existing.modified_at) !== file.modified_at;
+				if (isChanged) {
+					existing.fill({
 						size_bytes: file.size_bytes,
 						modified_at: file.modified_at,
 						launch_id: launchId ?? existing.launch_id,
 					});
-				else if (existing.launch_id === null && launchId !== null)
-					await existing.update({ launch_id: launchId });
+					changed.push(existing);
+				} else if (existing.launch_id === null && launchId !== null) {
+					existing.fill({ launch_id: launchId });
+					changed.push(existing);
+				}
 			}
-			const gone = known.filter((save) => !(save.file_name in seen));
-			if (gone.length) await Save.deleteMany(gone);
+			const gone = known.filter((save) => !seen.has(save.file_name));
+			await Model.database.transaction(async (tx) => {
+				await Save.createMany(created, tx);
+				await Save.updateMany(changed, tx);
+				await Save.deleteMany(gone, tx);
+			});
 			await this.housekeep();
 		} finally {
 			this.#isRefreshing = false;
@@ -293,25 +259,10 @@ export class SavesStore extends ConnectionStore {
 	}
 
 	async replaceProfile(save: Save): Promise<void> {
-		const profile = this.#profilesStore.active;
-		if (!profile) return;
+		const profile = this.#profilesStore.active!;
 		const entries = this.entriesOf(save);
-		const groups = Object.fromEntries(
-			this.#groupsStore.list.map((group) => [group.id, group])
-		);
-		type Planned = {
-			entry: {
-				enabled: boolean;
-				collapsed: boolean;
-				mod_id: number | null;
-				separator_id: number | null;
-				group_id: number | null;
-			};
-			disabled: number[];
-			separator: LaunchEntry | null;
-		};
-		const planned: Planned[] = [];
-		const groupSlots: Record<number, Planned> = {};
+		const planned: PlannedEntry[] = [];
+		const groupSlots: Record<number, PlannedEntry> = {};
 		for (const entry of entries) {
 			if (entry.kind === 'separator') {
 				planned.push({
@@ -326,9 +277,12 @@ export class SavesStore extends ConnectionStore {
 					separator: entry,
 				});
 			} else if (entry.kind === 'group') {
-				if (entry.group_id === null || !(entry.group_id in groups))
+				if (
+					entry.group_id === null ||
+					!this.#groupsStore.byId(entry.group_id)
+				)
 					continue;
-				const slot: Planned = {
+				const slot: PlannedEntry = {
 					entry: {
 						enabled: entry.enabled,
 						collapsed: false,
@@ -373,40 +327,91 @@ export class SavesStore extends ConnectionStore {
 				.where('profile_id', profile.id)
 				.delete(tx);
 			await ProfileEntry.deleteMany(old, tx);
+			const separated = planned.filter((item) => item.separator !== null);
+			const separators = await Separator.createMany(
+				separated.map((item) => Separator.copyOf(item.separator!)),
+				tx
+			);
+			for (const [index, item] of separated.entries())
+				item.entry.separator_id = separators[index].id;
 			const positions = spreadKeys(planned.length);
-			for (const [index, item] of planned.entries()) {
-				let separatorId: number | null = null;
-				if (item.separator) {
-					const separator = await Separator.create(
-						{
-							title: item.separator.title,
-							background_color: item.separator.background_color,
-							text_color: item.separator.text_color,
-						},
-						tx
-					);
-					separatorId = separator.id;
-				}
-				await ProfileEntry.create(
-					{
-						...item.entry,
-						separator_id: separatorId,
-						profile_id: profile.id,
-						position: positions[index],
-					},
-					tx
-				);
-				if (item.disabled.length && item.entry.group_id !== null)
-					await ProfileGroupDisabled.createMany(
-						item.disabled.map((modId) => ({
-							profile_id: profile.id,
-							group_id: item.entry.group_id!,
-							mod_id: modId,
-						})),
-						tx
-					);
-			}
+			await ProfileEntry.createMany(
+				planned.map((item, index) => ({
+					...item.entry,
+					profile_id: profile.id,
+					position: positions[index],
+				})),
+				tx
+			);
+			await ProfileGroupDisabled.createMany(
+				planned.flatMap((item) =>
+					item.entry.group_id === null
+						? []
+						: item.disabled.map((modId) => ({
+								profile_id: profile.id,
+								group_id: item.entry.group_id!,
+								mod_id: modId,
+							}))
+				),
+				tx
+			);
 		});
+	}
+
+	private compatibilityWith(launch: Launch): Compatibility {
+		const entries = this.#entriesByLaunchId.get(launch.id) ?? [];
+		const wanted = entries.filter(
+			(entry) => entry.kind === 'mod' && entry.enabled
+		);
+		const slots = this.#loadOrderStore.slotsByModId;
+		const current = this.#loadOrderStore.modRows.filter(
+			(row) => row.isEnabled
+		);
+		const missing: MissingItem[] = [];
+		const matched: { entry: LaunchEntry; row: ModRow }[] = [];
+		for (const entry of wanted) {
+			const mod = this.resolve(entry);
+			if (!mod || mod.isMissing) {
+				missing.push({ entry, mod, reason: 'gone' });
+				continue;
+			}
+			const row = slots[mod.id];
+			if (!row) {
+				missing.push({ entry, mod, reason: 'notInProfile' });
+				continue;
+			}
+			if (!row.isEnabled) {
+				missing.push({ entry, mod, reason: 'off' });
+				continue;
+			}
+			matched.push({ entry, row });
+		}
+		const matchedModIds = Map.groupBy(matched, ({ row }) => row.mod.id);
+		const extra = current.filter((row) => !matchedModIds.has(row.mod.id));
+		const currentIndexes: Record<number, number> = {};
+		for (const [index, row] of current
+			.filter((row) => matchedModIds.has(row.mod.id))
+			.entries())
+			currentIndexes[row.mod.id] ??= index;
+		const moved: MovedItem[] = [];
+		matched.forEach(({ row }, snapshotIndex) => {
+			const currentIndex = currentIndexes[row.mod.id];
+			if (currentIndex !== snapshotIndex)
+				moved.push({
+					row,
+					from: snapshotIndex + 1,
+					to: currentIndex + 1,
+				});
+		});
+		return {
+			launch,
+			entryCount: entries.length,
+			missing,
+			extra,
+			moved,
+			changeCount: missing.length + extra.length + moved.length,
+			verdict: SavesStore.verdictOf(missing, extra, moved),
+		};
 	}
 
 	private matches(save: Save, filter: SaveFilter): boolean {
@@ -429,27 +434,32 @@ export class SavesStore extends ConnectionStore {
 				: this.#libraryStore.modById(entry.mod_id);
 		if (byId) return byId;
 		if (entry.mod_source === null || entry.mod_ref === null) return null;
-		return (
-			this.#libraryStore.list.find(
-				(mod) =>
-					mod.source === entry.mod_source &&
-					mod.source_ref === entry.mod_ref
-			) ?? null
-		);
+		return this.#libraryStore.modBySource(entry.mod_source, entry.mod_ref);
 	}
 
 	private async housekeep(): Promise<void> {
-		const referenced: Record<number, true> = {};
-		for (const save of this.list)
-			if (save.launch_id !== null) referenced[save.launch_id] = true;
+		const referenced = Map.groupBy(
+			this.list.filter((save) => save.launch_id !== null),
+			(save) => save.launch_id
+		);
 		const cutoff = unixNow() - KEEP_LAUNCHES_FOR_SECONDS;
 		const stale = this.#launches.rows.filter(
 			(launch) =>
-				!(launch.id in referenced) &&
+				!referenced.has(launch.id) &&
 				launch.ended_at !== null &&
-				Math.floor(launch.started_at.getTime() / 1000) < cutoff
+				toUnix(launch.started_at) < cutoff
 		);
 		if (stale.length) await Launch.deleteMany(stale);
+	}
+
+	private static verdictOf(
+		missing: readonly MissingItem[],
+		extra: readonly ModRow[],
+		moved: readonly MovedItem[]
+	): Compatibility['verdict'] {
+		if (missing.length || extra.length) return 'bad';
+		if (moved.length) return 'order';
+		return 'ok';
 	}
 
 	private static launchAt(
@@ -458,10 +468,8 @@ export class SavesStore extends ConnectionStore {
 	): Launch | null {
 		for (let index = launches.length - 1; index >= 0; index--) {
 			const launch = launches[index];
-			const started = Math.floor(launch.started_at.getTime() / 1000);
-			const ended = launch.ended_at
-				? Math.floor(launch.ended_at.getTime() / 1000)
-				: Number.POSITIVE_INFINITY;
+			const started = toUnix(launch.started_at);
+			const ended = toUnix(launch.ended_at) ?? Number.POSITIVE_INFINITY;
 			if (modifiedAt >= started && modifiedAt <= ended) return launch;
 		}
 		return null;

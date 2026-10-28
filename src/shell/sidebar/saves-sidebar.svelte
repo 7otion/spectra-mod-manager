@@ -14,7 +14,7 @@
 	<ul class="flex flex-col gap-px">
 		{#each SAVE_FILTERS as filter (filter)}
 			<SidebarItem
-				active={savesStore.filter === filter}
+				isActive={savesStore.filter === filter}
 				onclick={() => (savesStore.filter = filter)}
 			>
 				<span

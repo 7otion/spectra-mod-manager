@@ -1,39 +1,27 @@
-import { ConnectionStore, Model } from '@7otion-tauri/orm';
+import { ConnectionStore, Model, type Patch } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { untrack } from 'svelte';
 
-import { Launch, LaunchEntry, type ModSource, type Save } from '@/lib/models';
-import { unixNow } from '@/lib/utils';
-
-import { GamesStore } from './games.svelte';
-import { LoadOrderStore, type ModRow } from './load-order.svelte';
-import { ProfilesStore } from './profiles.svelte';
-
-export type LaunchMod = {
-	folder: string;
-	game_ref: string;
-};
+import { listenWhileAlive } from '@/lib/listen.svelte';
+import {
+	Launch,
+	LaunchEntry,
+	Separator,
+	type LaunchMod,
+	type Save,
+} from '@/lib/models';
+import {
+	GamesStore,
+	LoadOrderStore,
+	ProfilesStore,
+	type ModRow,
+} from '@/lib/store';
+import { toUnix, unixNow } from '@/lib/values';
 
 export type PlayOptions = {
 	save?: Save | null;
 	mods?: readonly LaunchMod[] | null;
 	snapshotLaunchId?: number | null;
-};
-
-type SnapshotRow = {
-	launch_id: number;
-	order_index: number;
-	kind: 'mod' | 'separator' | 'group';
-	enabled: boolean;
-	mod_id: number | null;
-	mod_source: ModSource | null;
-	mod_ref: string | null;
-	group_id: number | null;
-	group_index: number | null;
-	title: string;
-	background_color: string | null;
-	text_color: string | null;
 };
 
 const TICK_MS = 1000;
@@ -42,10 +30,9 @@ export class LaunchStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #loadOrderStore = LoadOrderStore.get();
-	readonly #gameId = $derived(this.#gamesStore.current?.app_id ?? 0);
 	readonly #open = this.query(() =>
 		Launch.query()
-			.where('game_id', this.#gameId)
+			.where('game_id', this.#gamesStore.currentId)
 			.whereNull('ended_at')
 			.orderBy('started_at', 'desc')
 	);
@@ -59,21 +46,14 @@ export class LaunchStore extends ConnectionStore {
 	readonly elapsedSeconds = $derived.by(() => {
 		const launch = this.current;
 		if (!launch) return 0;
-		return Math.max(
-			0,
-			this.#now - Math.floor(launch.started_at.getTime() / 1000)
-		);
+		return Math.max(0, this.#now - toUnix(launch.started_at));
 	});
 
 	constructor() {
 		super();
-		$effect(() => {
-			const unlisten = listen<number>('game-exited', (event) => {
-				const launch = this.current;
-				if (launch && launch.game_id === event.payload)
-					void this.close(launch);
-			});
-			return () => void unlisten.then((off) => off());
+		listenWhileAlive<number>('game-exited', (appId) => {
+			const launch = this.current;
+			if (launch && launch.game_id === appId) void this.close(launch);
 		});
 		$effect(() => {
 			if (!this.isRunning) return;
@@ -89,10 +69,9 @@ export class LaunchStore extends ConnectionStore {
 	}
 
 	async play(options: PlayOptions = {}): Promise<void> {
-		const game = this.#gamesStore.current;
-		const profile = this.#profilesStore.active;
-		if (!game?.installPath || !profile || this.current || this.isLaunching)
-			return;
+		const game = this.#gamesStore.current!;
+		const profile = this.#profilesStore.active!;
+		if (!game.installPath || this.current || this.isLaunching) return;
 		this.isLaunching = true;
 		try {
 			const launch = await Model.database.transaction(async (tx) => {
@@ -107,6 +86,7 @@ export class LaunchStore extends ConnectionStore {
 					},
 					tx
 				);
+				this.#checkedLaunchId = created.id;
 				await LaunchEntry.createMany(
 					options.snapshotLaunchId == null
 						? this.snapshot(created.id)
@@ -136,9 +116,9 @@ export class LaunchStore extends ConnectionStore {
 	}
 
 	async forceQuit(): Promise<void> {
-		const game = this.#gamesStore.current;
-		if (!game) return;
-		await invoke('force_quit_game', { app_id: game.app_id });
+		await invoke('force_quit_game', {
+			app_id: this.#gamesStore.current!.app_id,
+		});
 	}
 
 	static formatElapsed(seconds: number): string {
@@ -168,7 +148,7 @@ export class LaunchStore extends ConnectionStore {
 	private async copySnapshot(
 		launchId: number,
 		newLaunchId: number
-	): Promise<SnapshotRow[]> {
+	): Promise<Patch<LaunchEntry>[]> {
 		const rows = await LaunchEntry.query()
 			.where('launch_id', launchId)
 			.orderBy('order_index')
@@ -190,22 +170,16 @@ export class LaunchStore extends ConnectionStore {
 	}
 
 	private launchMods(): LaunchMod[] {
-		return this.#loadOrderStore.modRows.flatMap((row): LaunchMod[] => {
-			const mod = row.mod;
-			if (
-				!row.isEnabled ||
-				mod.folder === null ||
-				mod.game_ref === null ||
-				mod.isMissing ||
-				mod.problem !== null
-			)
-				return [];
-			return [{ folder: mod.folder, game_ref: mod.game_ref }];
-		});
+		const slots = this.#loadOrderStore.slotsByModId;
+		return this.#loadOrderStore.modRows.flatMap((row) =>
+			row.isEnabled && slots[row.mod.id] === row
+				? (row.mod.launchMod ?? [])
+				: []
+		);
 	}
 
-	private snapshot(launchId: number): SnapshotRow[] {
-		const rows: SnapshotRow[] = [];
+	private snapshot(launchId: number): Patch<LaunchEntry>[] {
+		const rows: Patch<LaunchEntry>[] = [];
 		const base = {
 			launch_id: launchId,
 			mod_id: null,
@@ -219,7 +193,7 @@ export class LaunchStore extends ConnectionStore {
 		const modRow = (
 			row: ModRow,
 			groupIndex: number | null
-		): SnapshotRow => ({
+		): Patch<LaunchEntry> => ({
 			...base,
 			order_index: rows.length,
 			kind: 'mod',
@@ -242,9 +216,7 @@ export class LaunchStore extends ConnectionStore {
 					order_index: rows.length,
 					kind: 'separator',
 					enabled: true,
-					title: row.separator.title,
-					background_color: row.separator.background_color,
-					text_color: row.separator.text_color,
+					...Separator.copyOf(row.separator),
 				});
 			} else if (row.kind === 'group') {
 				const groupIndex = rows.length;

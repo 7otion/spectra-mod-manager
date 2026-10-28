@@ -8,7 +8,7 @@
 	import * as Popover from '@/components/ui/popover';
 
 	import { t } from '@/lib/i18n';
-	import { isTagPreset, ModTag, type Tag, type TagColor } from '@/lib/models';
+	import { ModTag, Tag, type TagColor } from '@/lib/models';
 	import { TagsStore } from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 	import { nameError } from '@/lib/utils';
@@ -60,7 +60,7 @@
 	<Popover.Root bind:open={isPicking}>
 		<Popover.Trigger
 			aria-label={t('tags.colourLabel', {
-				colour: isTagPreset(color) ? t(`tags.colors.${color}`) : color,
+				colour: Tag.isPreset(color) ? t(`tags.colors.${color}`) : color,
 			})}
 			class="grid size-6 place-items-center rounded-full hover:bg-fill-2"
 		>

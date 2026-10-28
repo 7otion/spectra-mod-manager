@@ -3,7 +3,7 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 
 	import NexusConnectDialog from '@/components/nexus-connect-dialog.svelte';
-	import * as AlertDialog from '@/components/ui/alert-dialog';
+	import NexusDisconnectDialog from '@/components/nexus-disconnect-dialog.svelte';
 	import { Button } from '@/components/ui/button';
 
 	import { t } from '@/lib/i18n';
@@ -18,7 +18,7 @@
 	import SidebarHeading from './sidebar-heading.svelte';
 	import SidebarItem from './sidebar-item.svelte';
 
-	const downloadsStore = NexusDownloadsStore.get();
+	const nexusDownloadsStore = NexusDownloadsStore.get();
 	const nexusStore = NexusStore.get();
 
 	let isConnecting = $state(false);
@@ -30,13 +30,13 @@
 	<ul class="flex flex-col gap-px">
 		{#each DOWNLOAD_FILTERS as filter (filter)}
 			<SidebarItem
-				active={downloadsStore.filter === filter}
-				onclick={() => (downloadsStore.filter = filter)}
+				isActive={nexusDownloadsStore.filter === filter}
+				onclick={() => (nexusDownloadsStore.filter = filter)}
 			>
 				<span
 					class={[
 						'size-[7px] shrink-0 rotate-45',
-						downloadsStore.filter === filter
+						nexusDownloadsStore.filter === filter
 							? 'bg-pink'
 							: 'border border-muted-foreground',
 					]}
@@ -49,7 +49,7 @@
 				>
 					{t(`downloads.filters.${filter}`)}
 				</span>
-				<SidebarCount value={downloadsStore.countOf(filter)} />
+				<SidebarCount value={nexusDownloadsStore.countOf(filter)} />
 			</SidebarItem>
 		{/each}
 	</ul>
@@ -110,25 +110,4 @@
 </p>
 
 <NexusConnectDialog bind:open={isConnecting} />
-
-<AlertDialog.Root bind:open={isDisconnecting}>
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>
-				{t('settings.accounts.nexus.disconnectConfirm.title')}
-			</AlertDialog.Title>
-			<AlertDialog.Description>
-				{t('settings.accounts.nexus.disconnectConfirm.description')}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-			<AlertDialog.Action
-				variant="destructive"
-				onclick={() => nexusStore.disconnect()}
-			>
-				{t('settings.accounts.nexus.disconnectConfirm.confirm')}
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<NexusDisconnectDialog bind:open={isDisconnecting} />

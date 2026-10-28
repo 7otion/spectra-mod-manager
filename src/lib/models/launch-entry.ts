@@ -1,9 +1,10 @@
 import { Column, Model } from '@7otion-tauri/orm';
 
-import { oneOf } from '@/lib/utils';
+import { oneOf } from '@/lib/values';
 
 import type { ModSource } from './mod';
 import { ENTRY_KINDS, type EntryKind } from './profile-entry';
+import type { TagColor } from './tag';
 
 export class LaunchEntry extends Model<typeof LaunchEntry.schema> {
 	static readonly schema = this.define({
@@ -20,8 +21,8 @@ export class LaunchEntry extends Model<typeof LaunchEntry.schema> {
 			group_id: Column.integer().nullable(),
 			group_index: Column.integer().nullable(),
 			title: Column.text(),
-			background_color: Column.text().nullable(),
-			text_color: Column.text().nullable(),
+			background_color: Column.text<TagColor>().nullable(),
+			text_color: Column.text<TagColor>().nullable(),
 		},
 	});
 

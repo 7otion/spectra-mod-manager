@@ -1,5 +1,10 @@
 import { goto } from '$app/navigation';
-import { ConnectionStore, Model, type Transaction } from '@7otion-tauri/orm';
+import {
+	ConnectionStore,
+	Model,
+	type Patch,
+	type Transaction,
+} from '@7otion-tauri/orm';
 
 import {
 	Group,
@@ -10,8 +15,9 @@ import {
 	type Profile,
 	type TagColor,
 } from '@/lib/models';
-import { keyBetween, keysBetween, rekeyOrder } from '@/lib/position';
+import { keyAfter, keysBetween, rekeyed } from '@/lib/position';
 import { GamesStore, LibraryStore, ProfilesStore } from '@/lib/store';
+import { copyName, isNameTaken } from '@/lib/utils';
 
 export type GroupMod = {
 	member: GroupEntry;
@@ -41,9 +47,10 @@ export class GroupsStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #libraryStore = LibraryStore.get();
 	readonly #profilesStore = ProfilesStore.get();
-	readonly #gameId = $derived(this.#gamesStore.current?.app_id ?? 0);
 	readonly #groups = this.query(() =>
-		Group.query().where('game_id', this.#gameId).orderBy('position')
+		Group.query()
+			.where('game_id', this.#gamesStore.currentId)
+			.orderBy('position')
 	);
 	readonly #entries = this.query(() =>
 		GroupEntry.query()
@@ -78,13 +85,18 @@ export class GroupsStore extends ConnectionStore {
 			this.list[0] ??
 			null
 	);
+	readonly #byId = $derived(this.#groups.collection.keyBy('id'));
 	readonly #entriesByGroup = $derived(
 		Map.groupBy(this.#entries.rows, (entry) => entry.group_id)
 	);
+	readonly #membersByKey = $derived(
+		Map.groupBy(
+			this.#entries.rows.filter((entry) => entry.mod_id !== null),
+			(entry) => GroupsStore.memberKey(entry.group_id, entry.mod_id!)
+		)
+	);
 	readonly #separatorsById = $derived(
-		Object.fromEntries(
-			this.#separators.rows.map((separator) => [separator.id, separator])
-		) as Record<number, Separator>
+		this.#separators.collection.keyBy('id')
 	);
 	readonly #linksByGroup = $derived(
 		Map.groupBy(
@@ -97,6 +109,10 @@ export class GroupsStore extends ConnectionStore {
 		for (const group of this.list) rows[group.id] = this.buildRows(group);
 		return rows;
 	});
+
+	byId(id: number): Group | null {
+		return this.#byId.get(id) ?? null;
+	}
 
 	select(group: Group | null): void {
 		this.#selectedId = group?.id ?? null;
@@ -132,12 +148,6 @@ export class GroupsStore extends ConnectionStore {
 		);
 	}
 
-	separatorRowsOf(group: Group): GroupListSeparatorRow[] {
-		return this.rowsOf(group).filter(
-			(row): row is GroupListSeparatorRow => row.kind === 'separator'
-		);
-	}
-
 	rowByKey(group: Group, key: number): GroupListRow | null {
 		return this.rowsOf(group).find((row) => row.key === key) ?? null;
 	}
@@ -166,19 +176,12 @@ export class GroupsStore extends ConnectionStore {
 		);
 	}
 
-	groupsOf(mod: Mod): Group[] {
-		return this.list.filter((group) => this.isMember(group, mod));
-	}
-
 	isMember(group: Group, mod: Mod): boolean {
-		return this.membersOf(group).some((member) => member.mod_id === mod.id);
+		return this.#membersByKey.has(GroupsStore.memberKey(group.id, mod.id));
 	}
 
 	isNameTaken(name: string, except?: Group): boolean {
-		const wanted = name.trim().toLowerCase();
-		return this.list.some(
-			(group) => group !== except && group.name.toLowerCase() === wanted
-		);
+		return isNameTaken(this.list, (group) => group.name, name, except);
 	}
 
 	isSeparatorTitleTaken(
@@ -186,11 +189,14 @@ export class GroupsStore extends ConnectionStore {
 		title: string,
 		except?: Separator
 	): boolean {
-		const wanted = title.trim().toLowerCase();
-		return this.separatorRowsOf(group).some(
-			(row) =>
-				row.separator !== except &&
-				row.separator.title.toLowerCase() === wanted
+		const separators = this.rowsOf(group).flatMap((row) =>
+			row.kind === 'separator' ? [row.separator] : []
+		);
+		return isNameTaken(
+			separators,
+			(separator) => separator.title,
+			title,
+			except
 		);
 	}
 
@@ -198,11 +204,11 @@ export class GroupsStore extends ConnectionStore {
 		name: string,
 		mods: readonly Mod[] = [],
 		options: {
-			color?: string | null;
+			color?: TagColor | null;
 			steamCollectionId?: string | null;
 		} = {}
 	): Promise<Group> {
-		const gameId = this.#gameId;
+		const gameId = this.#gamesStore.current!.app_id;
 		const group = await Model.database.transaction(async (tx) => {
 			const last = await Group.query()
 				.where('game_id', gameId)
@@ -213,7 +219,7 @@ export class GroupsStore extends ConnectionStore {
 					game_id: gameId,
 					name: name.trim(),
 					color: options.color ?? null,
-					position: keyBetween(last?.position ?? null, null),
+					position: keyAfter(last?.position ?? null),
 					steam_collection_id: options.steamCollectionId ?? null,
 				},
 				tx
@@ -234,9 +240,9 @@ export class GroupsStore extends ConnectionStore {
 	}
 
 	async duplicate(group: Group): Promise<void> {
-		let name = `${group.name} copy`;
-		for (let number = 2; this.isNameTaken(name); number++)
-			name = `${group.name} copy ${number}`;
+		const name = copyName(group.name, (candidate) =>
+			this.isNameTaken(candidate)
+		);
 		const mods = this.modsOf(group).map(({ mod }) => mod);
 		await this.create(name, mods, {
 			color: group.color,
@@ -254,17 +260,8 @@ export class GroupsStore extends ConnectionStore {
 	}
 
 	async reorderGroups(ids: readonly number[]): Promise<void> {
-		const byId = Object.fromEntries(
-			this.list.map((group) => [group.id, group])
-		) as Record<number, Group | undefined>;
-		const ordered = ids.flatMap((id) => byId[id] ?? []);
-		const changes = rekeyOrder(
-			ordered.map((group) => ({ id: group.id, key: group.position }))
-		);
-		const moved = ordered.filter((group) => changes.has(group.id));
-		for (const group of moved)
-			group.draft().position = changes.get(group.id)!;
-		await Group.updateMany(moved);
+		const ordered = ids.flatMap((id) => this.byId(id) ?? []);
+		await Group.updateMany(rekeyed(ordered));
 	}
 
 	async addMods(group: Group, mods: readonly Mod[]): Promise<void> {
@@ -284,8 +281,7 @@ export class GroupsStore extends ConnectionStore {
 		mods: readonly Mod[],
 		index: number
 	): Promise<void> {
-		const present = this.membersOf(group).map((member) => member.mod_id);
-		const added = mods.filter((mod) => !present.includes(mod.id));
+		const added = mods.filter((mod) => !this.isMember(group, mod));
 		if (!added.length) return;
 		const [before, after] = this.neighboursAt(group, index);
 		const keys = keysBetween(before, after, added.length);
@@ -297,11 +293,9 @@ export class GroupsStore extends ConnectionStore {
 	}
 
 	async removeMods(group: Group, mods: readonly Mod[]): Promise<void> {
-		const ids = mods.map((mod) => mod.id);
+		const byId = Map.groupBy(mods, (mod) => mod.id);
 		await GroupEntry.deleteMany(
-			this.membersOf(group).filter((member) =>
-				ids.includes(member.mod_id!)
-			)
+			this.membersOf(group).filter((member) => byId.has(member.mod_id!))
 		);
 	}
 
@@ -315,23 +309,21 @@ export class GroupsStore extends ConnectionStore {
 	}
 
 	async reorder(group: Group, keys: readonly number[]): Promise<void> {
-		const byKey = Object.fromEntries(
-			this.rowsOf(group).map((row) => [row.key, row])
-		) as Record<number, GroupListRow | undefined>;
+		const byKey = Map.groupBy(this.rowsOf(group), (row) => row.key);
+		const listed = Map.groupBy(keys, (key) => key);
 		const ordered = keys.flatMap((key) => {
-			const row = byKey[key];
+			const row = byKey.get(key)?.[0];
 			if (!row) return [];
 			if (row.kind === 'separator' && row.entry.collapsed)
-				return [row.entry, ...row.mods.map((mod) => mod.entry)];
+				return [
+					row.entry,
+					...row.mods
+						.filter((mod) => !listed.has(mod.key))
+						.map((mod) => mod.entry),
+				];
 			return [row.entry];
 		});
-		const changes = rekeyOrder(
-			ordered.map((entry) => ({ id: entry.id, key: entry.position }))
-		);
-		const moved = ordered.filter((entry) => changes.has(entry.id));
-		for (const entry of moved)
-			entry.draft().position = changes.get(entry.id)!;
-		await GroupEntry.updateMany(moved);
+		await GroupEntry.updateMany(rekeyed(ordered));
 	}
 
 	async createSeparator(
@@ -339,19 +331,11 @@ export class GroupsStore extends ConnectionStore {
 		title: string,
 		color: TagColor
 	): Promise<void> {
-		const position = keyBetween(
-			this.entriesOf(group).at(-1)?.position ?? null,
-			null
+		const position = keyAfter(
+			this.entriesOf(group).at(-1)?.position ?? null
 		);
 		await Model.database.transaction(async (tx) => {
-			const separator = await Separator.create(
-				{
-					title: title.trim(),
-					background_color: color,
-					text_color: null,
-				},
-				tx
-			);
+			const separator = await Separator.createStyled(title, color, tx);
 			await GroupEntry.create(
 				GroupsStore.entryOf(group, position, {
 					separator_id: separator.id,
@@ -366,10 +350,7 @@ export class GroupsStore extends ConnectionStore {
 		title: string,
 		color: TagColor
 	): Promise<void> {
-		await separator.update({
-			title: title.trim(),
-			background_color: color,
-		});
+		await separator.restyle(title, color);
 	}
 
 	async deleteSeparator(row: GroupListSeparatorRow): Promise<void> {
@@ -389,7 +370,7 @@ export class GroupsStore extends ConnectionStore {
 		let number = 0;
 		for (const entry of this.entriesOf(group)) {
 			if (entry.separator_id !== null) {
-				const separator = this.#separatorsById[entry.separator_id];
+				const separator = this.#separatorsById.get(entry.separator_id);
 				if (!separator) continue;
 				section = {
 					kind: 'separator',
@@ -431,11 +412,15 @@ export class GroupsStore extends ConnectionStore {
 		return [lower, after?.entry.position ?? null];
 	}
 
+	private static memberKey(groupId: number, modId: number): string {
+		return `${groupId}:${modId}`;
+	}
+
 	private static entryOf(
 		group: Group,
 		position: string,
 		target: { mod_id?: number; separator_id?: number }
-	) {
+	): Patch<GroupEntry> {
 		return {
 			group_id: group.id,
 			position,
@@ -452,8 +437,8 @@ export class GroupsStore extends ConnectionStore {
 		lastPosition: string | null,
 		tx: Transaction
 	): Promise<void> {
-		const present = existing.map((member) => member.mod_id);
-		const added = mods.filter((mod) => !present.includes(mod.id));
+		const present = Map.groupBy(existing, (member) => member.mod_id);
+		const added = mods.filter((mod) => !present.has(mod.id));
 		if (!added.length) return;
 		const keys = keysBetween(lastPosition, null, added.length);
 		await GroupEntry.createMany(
