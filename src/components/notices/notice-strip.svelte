@@ -41,7 +41,7 @@
 					category
 				]}"
 				style:--c={NOTICE_CATEGORY_SPECS[category].color}
-				class="inline-flex h-6.5 cursor-pointer items-center gap-1.5 rounded-full pr-2 pl-1.5 font-mono text-[11.5px] text-(--c) hover:bg-(--c)/14"
+				class="inline-flex h-6.5 cursor-pointer items-center gap-1.5 rounded-full pr-2 pl-1.5 font-mono text-2xs text-(--c) hover:bg-(--c)/14"
 				onclick={() => noticesStore.open({ category })}
 			>
 				{@render categoryIcon(category, 'size-[13px]')}
