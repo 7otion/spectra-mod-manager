@@ -103,6 +103,7 @@ export type NoticesOpening = {
 
 export type LocateTarget = {
 	locate(modId: number, color: string): Promise<boolean>;
+	closeDetails(): void;
 };
 
 type PendingLocate = {
@@ -334,6 +335,7 @@ export class NoticesStore extends ConnectionStore {
 	}
 
 	open(opening: NoticesOpening = {}): void {
+		this.#pageTable?.closeDetails();
 		this.isOpen = true;
 		this.#detailsModId = null;
 		this.#filterModId = opening.mod?.id ?? null;

@@ -377,6 +377,7 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	}
 
 	openDetails(mod: Mod): void {
+		this.#noticesStore.close();
 		if (this.#options.openDetails) this.#options.openDetails(mod);
 		else this.#detailsModId = mod.id;
 	}
