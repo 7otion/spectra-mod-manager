@@ -123,10 +123,15 @@ export class DragSession {
 			payload.source.settle(false);
 			return;
 		}
+		const pending = [...this.#hosts];
 		let landed = false;
-		for (const host of this.#hosts)
-			if (await host.drop(payload)) landed = true;
-		payload.source.settle(landed);
+		try {
+			while (pending.length)
+				if (await pending.shift()!.drop(payload)) landed = true;
+		} finally {
+			for (const host of pending) host.cancel();
+			payload.source.settle(landed);
+		}
 	}
 
 	private static suppressNextClick(): void {
