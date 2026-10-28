@@ -1,14 +1,14 @@
-use std::io::Write;
-
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::error::AppError;
+use crate::files;
+use crate::progress::ProgressReporter;
 
 const PROGRESS_EVENT: &str = "s7forge-download-progress";
 
 #[derive(Clone, Serialize)]
-struct DownloadProgress {
+struct AssetDownloadProgress {
     received: u64,
     total: u64,
 }
@@ -39,21 +39,25 @@ pub async fn install_s7forge(app: AppHandle) -> Result<String, AppError> {
     std::fs::create_dir_all(&staging)?;
 
     let total = assets.iter().map(|asset| asset.size).sum();
+    let progress = ProgressReporter::new(app.clone(), PROGRESS_EVENT);
     let mut received = 0;
     for asset in &assets {
-        let mut response = client
+        let response = client
             .get(&asset.browser_download_url)
             .send()
             .await?
             .error_for_status()?;
-        let mut file = std::fs::File::create(staging.join(&asset.name))?;
-        let mut written = 0;
-        while let Some(chunk) = response.chunk().await? {
-            file.write_all(&chunk)?;
-            written += chunk.len() as u64;
-            received += chunk.len() as u64;
-            let _ = app.emit(PROGRESS_EVENT, DownloadProgress { received, total });
-        }
+        let file = std::fs::File::create(staging.join(&asset.name))?;
+        let base = received;
+        let written = files::download_to(response, file, std::future::pending(), |bytes| {
+            progress.report(AssetDownloadProgress {
+                received: base + bytes,
+                total,
+            })
+        })
+        .await?
+        .bytes;
+        received = base + written;
         if written != asset.size {
             return Err(AppError::Custom(format!(
                 "{} arrived incomplete: {written} of {} bytes.",
@@ -61,6 +65,7 @@ pub async fn install_s7forge(app: AppHandle) -> Result<String, AppError> {
             )));
         }
     }
+    progress.emit(AssetDownloadProgress { received, total });
 
     let reported = super::installed_version(staging.clone()).await?;
     if reported.as_deref() != Some(version.as_str()) {
