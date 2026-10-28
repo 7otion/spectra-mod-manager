@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+use super::NexusApiKey;
+use super::client::Nexus;
 use super::link::NxmLink;
-use super::{API, client};
 use crate::error::AppError;
 
 #[derive(Serialize)]
@@ -18,7 +19,7 @@ pub struct ResolvedLink {
 }
 
 #[derive(Deserialize)]
-struct ModDetails {
+struct LinkedModDetails {
     name: String,
     author: Option<String>,
     picture_url: Option<String>,
@@ -33,16 +34,13 @@ struct FileDetails {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn resolve_nxm_link(api_key: String, link: String) -> Result<ResolvedLink, AppError> {
-    let link = NxmLink::parse(&link)?;
-    let client = client(&api_key)?;
-    let mod_url = format!("{API}/games/{}/mods/{}.json", link.domain, link.mod_id);
-    let file_url = format!(
-        "{API}/games/{}/mods/{}/files/{}.json",
-        link.domain, link.mod_id, link.file_id
-    );
-    let details: ModDetails = super::fetch_json(&client, &mod_url).await?;
-    let file: FileDetails = super::fetch_json(&client, &file_url).await?;
+pub async fn resolve_nxm_link(
+    api_key: NexusApiKey,
+    link: NxmLink,
+) -> Result<ResolvedLink, AppError> {
+    let nexus = Nexus::new(api_key)?;
+    let details: LinkedModDetails = nexus.mod_details(&link.domain, link.mod_id).await?;
+    let file: FileDetails = nexus.file_details(&link).await?;
     Ok(ResolvedLink {
         page_url: format!(
             "https://www.nexusmods.com/{}/mods/{}",

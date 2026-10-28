@@ -2,8 +2,9 @@ use std::time::Duration;
 
 use tauri::AppHandle;
 
+use super::client::Nexus;
 use super::sso::SsoSession;
-use super::{NexusAccount, validate};
+use super::{NexusAccount, NexusApiKey};
 use crate::error::AppError;
 
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(300);
@@ -16,5 +17,7 @@ pub async fn connect_nexus(app: AppHandle) -> Result<NexusAccount, AppError> {
         .map_err(|_| {
             AppError::Custom("Nexus Mods didn't approve within five minutes.".to_owned())
         })??;
-    validate(&api_key).await
+    Nexus::new(NexusApiKey::try_from(api_key)?)?
+        .validate()
+        .await
 }

@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-use super::{API, client, fetch_json};
+use super::NexusApiKey;
+use super::client::Nexus;
 use crate::error::AppError;
 
-const GRAPHQL: &str = "https://api.nexusmods.com/v2/graphql";
 const GRAPH_QUERY: &str = "query Details($ids: [CompositeIdInput!]!) { legacyMods(ids: $ids) { nodes { tags { name } modRequirements { nexusRequirements(count: 50) { nodes { modId gameId modName externalRequirement url notes } } } } } }";
 
 #[derive(Deserialize, Serialize)]
-pub struct ModDetails {
+pub struct NexusModDetails {
     name: String,
     game_id: u32,
     summary: Option<String>,
@@ -117,14 +117,13 @@ impl RequirementNode {
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn nexus_mod_details(
-    api_key: String,
+    api_key: NexusApiKey,
     domain: String,
     mod_id: u32,
-) -> Result<ModDetails, AppError> {
-    let client = client(&api_key)?;
-    let mut details: ModDetails =
-        fetch_json(&client, &format!("{API}/games/{domain}/mods/{mod_id}.json")).await?;
-    match graph_of(&client, details.game_id, mod_id).await {
+) -> Result<NexusModDetails, AppError> {
+    let nexus = Nexus::new(api_key)?;
+    let mut details: NexusModDetails = nexus.mod_details(&domain, mod_id).await?;
+    match graph_of(&nexus, details.game_id, mod_id).await {
         Ok(Some(node)) => {
             details.tags = node.tags.into_iter().map(|tag| tag.name).collect();
             details.requirements = node
@@ -143,23 +142,14 @@ pub async fn nexus_mod_details(
     Ok(details)
 }
 
-async fn graph_of(
-    client: &reqwest::Client,
-    game_id: u32,
-    mod_id: u32,
-) -> Result<Option<GraphMod>, AppError> {
+async fn graph_of(nexus: &Nexus, game_id: u32, mod_id: u32) -> Result<Option<GraphMod>, AppError> {
     let request = GraphRequest {
         query: GRAPH_QUERY,
         variables: GraphVariables {
             ids: [CompositeId { game_id, mod_id }],
         },
     };
-    let response = client.post(GRAPHQL).json(&request).send().await?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(AppError::Custom(format!("GraphQL answered {status}")));
-    }
-    let reply: GraphReply = response.json().await?;
+    let reply: GraphReply = nexus.graph(&request).await?;
     Ok(reply
         .data
         .and_then(|data| data.legacy_mods.nodes.into_iter().next()))

@@ -1,10 +1,12 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use super::NXM_SCHEME;
 use crate::error::AppError;
 
-const SCHEME: &str = "nxm://";
+const SCHEME_SEPARATOR: &str = "://";
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
+#[serde(try_from = "String")]
 pub struct NxmLink {
     pub domain: String,
     pub mod_id: u32,
@@ -14,8 +16,11 @@ pub struct NxmLink {
 }
 
 impl NxmLink {
-    pub fn parse(link: &str) -> Result<Self, AppError> {
-        let rest = link.strip_prefix(SCHEME).ok_or_else(|| Self::bad(link))?;
+    fn parse(link: &str) -> Result<Self, AppError> {
+        let rest = link
+            .strip_prefix(NXM_SCHEME)
+            .and_then(|rest| rest.strip_prefix(SCHEME_SEPARATOR))
+            .ok_or_else(|| Self::bad(link))?;
         let (path, query) = match rest.split_once('?') {
             Some((path, query)) => (path, Some(query)),
             None => (rest, None),
@@ -47,5 +52,13 @@ impl NxmLink {
 
     fn bad(link: &str) -> AppError {
         AppError::Custom(format!("Not a Nexus download link: {link}"))
+    }
+}
+
+impl TryFrom<String> for NxmLink {
+    type Error = AppError;
+
+    fn try_from(link: String) -> Result<Self, AppError> {
+        Self::parse(&link)
     }
 }

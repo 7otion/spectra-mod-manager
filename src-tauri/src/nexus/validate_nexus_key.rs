@@ -1,8 +1,8 @@
+use super::client::Nexus;
+use super::{NexusAccount, NexusApiKey};
 use crate::error::AppError;
 
-use super::{NexusAccount, validate};
-
 #[tauri::command(rename_all = "snake_case")]
-pub async fn validate_nexus_key(api_key: String) -> Result<NexusAccount, AppError> {
-    validate(&api_key).await
+pub async fn validate_nexus_key(api_key: NexusApiKey) -> Result<NexusAccount, AppError> {
+    Nexus::new(api_key)?.validate().await
 }
