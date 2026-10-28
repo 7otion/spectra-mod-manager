@@ -11,6 +11,7 @@ import type {
 	Group,
 	Mod,
 	ModDependency,
+	ModProblem,
 	Profile,
 } from '@/lib/models';
 import {
@@ -40,7 +41,7 @@ export type MissingNotice = NoticeBase & {
 
 export type BrokenNotice = NoticeBase & {
 	category: 'broken';
-	problem: string;
+	problem: ModProblem;
 };
 
 export type OrderNotice = NoticeBase & {
@@ -84,6 +85,7 @@ export type LocateTarget = {
 type PendingLocate = {
 	modId: number;
 	color: string;
+	path: string;
 };
 
 const NO_NOTICES: readonly Notice[] = [];
@@ -109,7 +111,7 @@ export class NoticesStore extends ConnectionStore {
 
 	readonly #missing = $derived.by((): MissingNotice[] =>
 		this.#libraryStore.list.flatMap((mod) => {
-			if (NoticesStore.isBroken(mod)) return [];
+			if (mod.isBroken) return [];
 			const requirements = this.#libraryStore.missingRequirementsOf(mod);
 			if (!requirements.length) return [];
 			return [
@@ -124,7 +126,7 @@ export class NoticesStore extends ConnectionStore {
 	);
 	readonly #broken = $derived.by((): BrokenNotice[] =>
 		this.#libraryStore.list.flatMap((mod) =>
-			NoticesStore.isBroken(mod)
+			mod.isBroken
 				? [
 						{
 							key: `broken:${mod.id}`,
@@ -141,9 +143,9 @@ export class NoticesStore extends ConnectionStore {
 		return this.#loadOrderStore.modRows.flatMap((slot) => {
 			if (!slot.isEnabled || slots[slot.mod.id] !== slot) return [];
 			const byRequirement: Record<number, OrderNotice> = {};
-			for (const { dependency, mod } of this.#libraryStore.dependenciesOf(
+			for (const { dependency, mod } of this.#libraryStore.requirementsOf(
 				slot.mod
-			).requires) {
+			)) {
 				const required = mod ? slots[mod.id] : undefined;
 				if (
 					!required?.isEnabled ||
@@ -171,9 +173,7 @@ export class NoticesStore extends ConnectionStore {
 	});
 	readonly #nexus = $derived.by((): NexusNotice[] =>
 		this.#libraryStore.list.flatMap((mod) =>
-			mod.source === 'nexus' &&
-			mod.hasUnseenUpdate &&
-			!NoticesStore.isBroken(mod)
+			mod.source === 'nexus' && mod.hasUnseenUpdate && !mod.isBroken
 				? [
 						{
 							key: `nexus:${mod.id}`,
@@ -188,9 +188,7 @@ export class NoticesStore extends ConnectionStore {
 	);
 	readonly #steam = $derived.by((): SteamNotice[] =>
 		this.#libraryStore.list.flatMap((mod) =>
-			mod.source === 'steam' &&
-			mod.hasUnseenUpdate &&
-			!NoticesStore.isBroken(mod)
+			mod.source === 'steam' && mod.hasUnseenUpdate && !mod.isBroken
 				? [
 						{
 							key: `steam:${mod.id}`,
@@ -247,12 +245,11 @@ export class NoticesStore extends ConnectionStore {
 				return inScope;
 			case 'group': {
 				if (!scope.group) return [];
-				const members = Object.fromEntries(
-					this.#groupsStore
-						.modsOf(scope.group)
-						.map(({ mod }) => [mod.id, true])
-				) as Record<number, true>;
-				return inScope.filter((notice) => notice.mod.id in members);
+				const members = Map.groupBy(
+					this.#groupsStore.modsOf(scope.group),
+					({ mod }) => mod.id
+				);
+				return inScope.filter((notice) => members.has(notice.mod.id));
 			}
 			case 'profile': {
 				if (!scope.profile) return [];
@@ -362,6 +359,7 @@ export class NoticesStore extends ConnectionStore {
 		const pending = this.#pendingLocate;
 		if (!pending) return;
 		this.#pendingLocate = null;
+		if (page.url.pathname !== pending.path) return;
 		void tick().then(() => table.locate(pending.modId, pending.color));
 	}
 
@@ -375,7 +373,8 @@ export class NoticesStore extends ConnectionStore {
 
 	async locateMod(modId: number, color: string, path: string): Promise<void> {
 		if (await this.#pageTable?.locate(modId, color)) return;
-		this.#pendingLocate = { modId, color };
+		if (page.url.pathname === path) return;
+		this.#pendingLocate = { modId, color, path };
 		void goto(path);
 	}
 
@@ -393,11 +392,7 @@ export class NoticesStore extends ConnectionStore {
 				(notice): notice is OrderNotice => notice.category === 'order'
 			);
 			if (!pending.length) return;
-			for (const notice of pending)
-				await this.#loadOrderStore.moveAfter(
-					notice.mod,
-					notice.requirement
-				);
+			await this.#loadOrderStore.moveAllAfter(pending);
 			await tick();
 		}
 	}
@@ -443,10 +438,6 @@ export class NoticesStore extends ConnectionStore {
 					: []
 			)
 		);
-	}
-
-	private static isBroken(mod: Mod): boolean {
-		return mod.isMissing || mod.problem !== null;
 	}
 
 	private static countBy(
