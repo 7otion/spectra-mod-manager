@@ -18,8 +18,7 @@ pub async fn launch_game(
     tauri::async_runtime::spawn_blocking(move || {
         game.launch(&install_path, &mods, save.as_deref())
     })
-    .await
-    .map_err(|error| AppError::Custom(error.to_string()))??;
+    .await??;
     Watcher::start(app, app_id, game.process_name(), true);
     Ok(())
 }

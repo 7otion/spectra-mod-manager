@@ -47,9 +47,8 @@ pub async fn install_schema(app: AppHandle, app_id: u32) -> Result<InstalledSche
     }
 
     let parsed_path = staging.clone();
-    let parsed = tauri::async_runtime::spawn_blocking(move || game.validate_schema(&parsed_path))
-        .await
-        .map_err(|error| AppError::Custom(error.to_string()))?;
+    let parsed =
+        tauri::async_runtime::spawn_blocking(move || game.validate_schema(&parsed_path)).await?;
     let tables = match parsed {
         Ok(tables) => tables,
         Err(error) => {
