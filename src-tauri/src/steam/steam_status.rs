@@ -2,6 +2,7 @@ use futures_util::join;
 use serde::Serialize;
 use tauri::AppHandle;
 
+use crate::blocking;
 use crate::error::AppError;
 use crate::process::is_running;
 use crate::s7forge;
@@ -16,14 +17,14 @@ pub struct SteamStatus {
 pub async fn steam_status(app: AppHandle) -> Result<SteamStatus, AppError> {
     let (libraries, is_running) = join!(
         s7forge::steam::steam_library_paths(&app),
-        tauri::async_runtime::spawn_blocking(|| is_running(steam_process())),
+        blocking::run(|| is_running(steam_process())),
     );
     let libraries = libraries
         .inspect_err(|error| tracing::debug!("no Steam libraries: {error}"))
         .unwrap_or_default();
     Ok(SteamStatus {
         is_installed: !libraries.is_empty(),
-        is_running: is_running??,
+        is_running: is_running?,
     })
 }
 

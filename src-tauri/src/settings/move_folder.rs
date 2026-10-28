@@ -7,6 +7,7 @@ use sqlx::SqliteConnection;
 use tauri::AppHandle;
 
 use super::{FolderColumn, read_folder};
+use crate::blocking;
 use crate::error::AppError;
 use crate::file_changes::FileChanges;
 use crate::progress::ProgressReporter;
@@ -37,7 +38,7 @@ pub async fn move_folder(
 
     let changes = {
         let (app, from, to) = (app.clone(), from.clone(), to.clone());
-        blocking(move || {
+        blocking::run(move || {
             check_target(&from, &to, &other_folder)?;
             stage(&app, &from, &to)
         })
@@ -45,7 +46,7 @@ pub async fn move_folder(
     };
 
     if let Err(error) = write_folder(&app, column, &to).await {
-        let undone = blocking(move || Ok(changes.rollback().is_ok())).await?;
+        let undone = blocking::run(move || Ok(changes.rollback().is_ok())).await?;
         return Err(if undone {
             error
         } else {
@@ -53,13 +54,7 @@ pub async fn move_folder(
         });
     }
 
-    blocking(move || Ok(finish(changes, &from))).await
-}
-
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, AppError> + Send + 'static,
-) -> Result<T, AppError> {
-    tauri::async_runtime::spawn_blocking(work).await?
+    blocking::run(move || Ok(finish(changes, &from))).await
 }
 
 async fn write_folder(app: &AppHandle, column: FolderColumn, to: &Path) -> Result<(), AppError> {

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use tauri::State;
 
 use super::{Downloads, Transfer};
+use crate::blocking;
 use crate::error::AppError;
 
 #[tauri::command(rename_all = "snake_case")]
@@ -11,7 +12,7 @@ pub async fn discard_download_file(
     target: PathBuf,
 ) -> Result<(), AppError> {
     downloads.stop_writing(&target).await;
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         for path in [Transfer::part_path(&target), target] {
             if path.exists() {
                 trash::delete(&path)?;
@@ -19,5 +20,5 @@ pub async fn discard_download_file(
         }
         Ok(())
     })
-    .await?
+    .await
 }

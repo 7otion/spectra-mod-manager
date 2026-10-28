@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use tauri::AppHandle;
 
 use super::Watcher;
+use crate::blocking;
 use crate::error::AppError;
 use crate::games::{self, LaunchMod};
 
@@ -15,10 +16,7 @@ pub async fn launch_game(
     save: Option<String>,
 ) -> Result<(), AppError> {
     let game = games::find(app_id)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        game.launch(&install_path, &mods, save.as_deref())
-    })
-    .await??;
+    blocking::run(move || game.launch(&install_path, &mods, save.as_deref())).await?;
     Watcher::start(app, app_id, game.process_name(), true);
     Ok(())
 }

@@ -1,4 +1,5 @@
 mod archive;
+mod blocking;
 mod cancel_slot;
 mod conflicts;
 mod downloads;

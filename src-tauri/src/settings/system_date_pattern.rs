@@ -1,3 +1,4 @@
+use crate::blocking;
 use crate::error::AppError;
 #[cfg(windows)]
 use crate::process::windowless_command;
@@ -7,7 +8,7 @@ const INTERNATIONAL_KEY: &str = r"HKCU\Control Panel\International";
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn system_date_pattern() -> Result<Option<String>, AppError> {
-    tauri::async_runtime::spawn_blocking(read_short_date_pattern).await?
+    blocking::run(read_short_date_pattern).await
 }
 
 #[cfg(windows)]

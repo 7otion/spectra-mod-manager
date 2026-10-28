@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::SavesFolder;
+use crate::blocking;
 use crate::error::AppError;
 use crate::paths::file_name_string;
 use crate::time::unix_seconds;
@@ -18,7 +19,7 @@ pub struct SaveFile {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn list_saves(app: AppHandle, app_id: u32) -> Result<Vec<SaveFile>, AppError> {
     let folder = SavesFolder::of(&app, app_id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         if !folder.path.is_dir() {
             return Ok(Vec::new());
         }
@@ -47,5 +48,5 @@ pub async fn list_saves(app: AppHandle, app_id: u32) -> Result<Vec<SaveFile>, Ap
         }
         Ok(saves)
     })
-    .await?
+    .await
 }

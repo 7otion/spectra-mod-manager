@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::blocking;
 use crate::error::AppError;
 
 use super::library::{LibraryIndex, Profile};
@@ -39,7 +40,7 @@ pub async fn profile_conflicts(
     app_id: u32,
     mods: Vec<ProfileMod>,
 ) -> Result<ProfileConflicts, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         indexes.read(&app, app_id, |library| {
             let profile = Profile::new(library, &mods);
@@ -50,7 +51,6 @@ pub async fn profile_conflicts(
         })
     })
     .await
-    .map_err(|error| AppError::Custom(error.to_string()))?
 }
 
 impl Ranked for Rival {

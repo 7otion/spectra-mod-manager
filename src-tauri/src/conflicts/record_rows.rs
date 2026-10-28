@@ -5,6 +5,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::blocking;
 use crate::error::AppError;
 use crate::games::{self, DecodedFragment};
 use crate::schemas::SchemaFiles;
@@ -66,7 +67,7 @@ pub async fn record_rows(
     let key_hash: u64 = key_hash
         .parse()
         .map_err(|_| AppError::Custom(format!("{key_hash} is not a record key hash")))?;
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         let sources: Vec<RowSource> = indexes.read(&app, app_id, |library| {
             let profile = Profile::new(library, &mods);
@@ -104,7 +105,6 @@ pub async fn record_rows(
         Ok(RecordRows::new(&sources, decoded))
     })
     .await
-    .map_err(|error| AppError::Custom(error.to_string()))?
 }
 
 impl RecordRows {

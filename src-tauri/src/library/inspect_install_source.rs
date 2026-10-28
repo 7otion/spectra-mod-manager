@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::archive;
+use crate::blocking;
 use crate::error::AppError;
 use crate::games::{self, InstallInputs, Installable, SourceEntry};
 use crate::paths::{extension_of, file_name_string};
@@ -40,11 +41,11 @@ pub async fn inspect_install_source(app_id: u32, path: PathBuf) -> Result<Inspec
     let folder = path.parent().map(file_name_string);
     let is_archive = archive::is_archive(&path);
     let entries = if is_archive {
-        tauri::async_runtime::spawn_blocking({
+        blocking::run({
             let path = path.clone();
             move || archive::open(&path)?.entries()
         })
-        .await??
+        .await?
     } else if accepts(&game.install_inputs(), &path) {
         vec![SourceEntry {
             path: path.to_string_lossy().into_owned(),

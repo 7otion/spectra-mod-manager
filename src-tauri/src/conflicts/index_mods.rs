@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::blocking;
 use crate::error::AppError;
 use crate::games::{self, GameSupport, ModIndex, RequiredMod};
 use crate::schemas::SchemaFiles;
@@ -60,9 +61,7 @@ pub async fn index_mods(
 ) -> Result<IndexReport, AppError> {
     let game = games::find(app_id)?;
     let indexing = Indexing { app, app_id, game };
-    tauri::async_runtime::spawn_blocking(move || indexing.run(folders))
-        .await
-        .map_err(|error| AppError::Custom(error.to_string()))?
+    blocking::run(move || indexing.run(folders)).await
 }
 
 impl Indexing {

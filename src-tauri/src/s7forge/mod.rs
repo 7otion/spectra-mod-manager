@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tauri::{AppHandle, Manager};
 
+use crate::blocking;
 use crate::error::AppError;
 #[cfg(windows)]
 use crate::process::windowless_command;
@@ -120,13 +121,13 @@ fn folder(app: &AppHandle) -> Result<PathBuf, AppError> {
 async fn run<T: DeserializeOwned>(app: &AppHandle, args: S7forgeArgs) -> Result<T, AppError> {
     let folder = folder(app)?;
     let cache = app.path().app_cache_dir()?.join("s7forge");
-    let output = tauri::async_runtime::spawn_blocking(move || {
-        command(&folder)
+    let output = blocking::run(move || {
+        Ok(command(&folder)
             .args(args.into_args())
             .env(CACHE_ENV, cache)
-            .output()
+            .output()?)
     })
-    .await??;
+    .await?;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
         return Err(AppError::Custom(
@@ -148,5 +149,5 @@ fn version_in(folder: &Path) -> Option<String> {
 }
 
 async fn installed_version(folder: PathBuf) -> Result<Option<String>, AppError> {
-    Ok(tauri::async_runtime::spawn_blocking(move || version_in(&folder)).await?)
+    blocking::run(move || Ok(version_in(&folder))).await
 }

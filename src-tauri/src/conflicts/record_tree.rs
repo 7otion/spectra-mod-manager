@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::blocking;
 use crate::error::AppError;
 use crate::games;
 use crate::schemas::SchemaFiles;
@@ -52,7 +53,7 @@ pub async fn record_tree(
     mods: Vec<ProfileMod>,
     folder: PathBuf,
 ) -> Result<RecordTree, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         let listed = indexes.read(&app, app_id, |library| keys_of(&mods, &folder, library))?;
         if listed.is_empty() {
@@ -86,7 +87,6 @@ pub async fn record_tree(
         Ok(RecordTree { tables })
     })
     .await
-    .map_err(|error| AppError::Custom(error.to_string()))?
 }
 
 fn keys_of(mods: &[ProfileMod], folder: &Path, library: &LibraryIndex) -> Vec<ListedKey> {

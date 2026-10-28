@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::AppHandle;
 
+use crate::blocking;
 use crate::error::AppError;
 use crate::file_changes::FileChanges;
 use crate::games::{self, GameSupport};
@@ -33,7 +34,7 @@ pub async fn move_v1_mod(
         name,
         entries,
     };
-    tauri::async_runtime::spawn_blocking(move || job.run()).await?
+    blocking::run(move || job.run()).await
 }
 
 impl V1Move {

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::blocking;
 use crate::error::AppError;
 
 use super::library::Profile;
@@ -31,7 +32,7 @@ pub async fn rival_tables(
     folder: PathBuf,
     rival: PathBuf,
 ) -> Result<RivalTables, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         indexes.read(&app, app_id, |library| {
             let profile = Profile::new(library, &mods);
@@ -68,7 +69,6 @@ pub async fn rival_tables(
         })
     })
     .await
-    .map_err(|error| AppError::Custom(error.to_string()))?
 }
 
 fn table_pairs(counts: HashMap<(&str, &str, &str), u32>) -> Vec<TablePair> {

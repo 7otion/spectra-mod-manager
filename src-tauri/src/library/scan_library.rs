@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use super::mods_folder::ModsFolder;
+use crate::blocking;
 use crate::cancel_slot::CancelSlot;
 use crate::error::AppError;
 use crate::games::{self, GameSupport, ModProblem};
@@ -126,7 +127,7 @@ pub async fn scan_library(
         "steam source ready"
     );
 
-    let scan = tauri::async_runtime::spawn_blocking({
+    let scan = blocking::run({
         let cancel = cancel.clone();
         move || {
             fs::create_dir_all(mods_folder.path())?;
@@ -183,7 +184,7 @@ pub async fn scan_library(
             }))
         }
     })
-    .await?;
+    .await;
     scans.finish(&cancel);
     tracing::info!(
         app_id,

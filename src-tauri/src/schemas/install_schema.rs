@@ -3,6 +3,7 @@ use std::io::Write;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+use crate::blocking;
 use crate::error::AppError;
 use crate::file_changes::FileChanges;
 use crate::games;
@@ -48,8 +49,7 @@ pub async fn install_schema(app: AppHandle, app_id: u32) -> Result<InstalledSche
     }
 
     let parsed_path = staging.clone();
-    let parsed =
-        tauri::async_runtime::spawn_blocking(move || game.validate_schema(&parsed_path)).await?;
+    let parsed = blocking::run(move || game.validate_schema(&parsed_path)).await;
     let tables = match parsed {
         Ok(tables) => tables,
         Err(error) => {

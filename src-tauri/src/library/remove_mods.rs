@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::mods_folder::ModsFolder;
+use crate::blocking;
 use crate::error::AppError;
 use crate::games;
 use crate::s7forge::workshop;
@@ -46,7 +47,7 @@ pub async fn remove_mods(
             }
         }
     }
-    Ok(tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         let mut trashable = Vec::with_capacity(folders.len());
         for folder in folders {
             match mod_folder(&mods_folder, &folder) {
@@ -55,9 +56,9 @@ pub async fn remove_mods(
             }
         }
         removed.trash(trashable);
-        removed
+        Ok(removed)
     })
-    .await?)
+    .await
 }
 
 impl RemovedMods {

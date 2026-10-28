@@ -6,6 +6,7 @@ use tauri::{AppHandle, State};
 
 use super::mods_folder::ModsFolder;
 use crate::archive;
+use crate::blocking;
 use crate::cancel_slot::{CancelFlag, CancelSlot};
 use crate::error::AppError;
 use crate::file_changes::FileChanges;
@@ -97,7 +98,7 @@ pub async fn install_mod(
         cancel: cancel.clone(),
         total: request.mods.len(),
     };
-    let result = tauri::async_runtime::spawn_blocking(move || install.run(request.mods)).await?;
+    let result = blocking::run(move || install.run(request.mods)).await;
     installs.finish(&cancel);
     result
 }

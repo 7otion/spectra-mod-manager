@@ -5,6 +5,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::blocking;
 use crate::error::AppError;
 use crate::games;
 use crate::schemas::SchemaFiles;
@@ -34,7 +35,7 @@ pub async fn conflict_files(
     folder: PathBuf,
     rival: PathBuf,
 ) -> Result<Vec<ConflictFile>, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         let (shared, superseded): (Vec<String>, HashMap<String, Supersession>) =
             indexes.read(&app, app_id, |library| {
@@ -98,5 +99,4 @@ pub async fn conflict_files(
             .collect())
     })
     .await
-    .map_err(|error| AppError::Custom(error.to_string()))?
 }
