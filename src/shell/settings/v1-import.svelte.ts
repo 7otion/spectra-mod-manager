@@ -2,7 +2,8 @@ import { Model, type Transaction } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 
-import { isHex } from '@/lib/color';
+import { type Hex, isHex } from '@/lib/color';
+import type { InstallProgress } from '@/lib/install-progress';
 import { Mod, Profile, ProfileEntry, Separator } from '@/lib/models';
 import { spreadKeys } from '@/lib/position';
 import {
@@ -11,9 +12,9 @@ import {
 	LibraryStore,
 	NexusStore,
 	ProfilesStore,
+	SettingsStore,
 } from '@/lib/store';
-
-import type { InstallProgress } from '../header/mod-install.svelte';
+import { unixNow } from '@/lib/values';
 
 export type V1Step = 'source' | 'preview' | 'importing' | 'summary';
 export type V1Transfer = 'copy' | 'move';
@@ -121,7 +122,8 @@ export class V1Import {
 	readonly #libraryStore = LibraryStore.get();
 	readonly #nexusStore = NexusStore.get();
 	readonly #profilesStore = ProfilesStore.get();
-	readonly #scanStore = LibraryScanStore.get();
+	readonly #libraryScanStore = LibraryScanStore.get();
+	readonly #settingsStore = SettingsStore.get();
 
 	step = $state<V1Step>('source');
 	folder = $state<string | null>(null);
@@ -180,10 +182,19 @@ export class V1Import {
 	async locate(): Promise<void> {
 		this.isLocating = true;
 		try {
-			this.folder = await invoke<string | null>('find_v1_data');
+			this.folder = await V1Import.find();
 		} finally {
 			this.isLocating = false;
 		}
+	}
+
+	async offer(): Promise<string | null> {
+		const folder = await V1Import.find().catch(() => null);
+		if (!folder) return null;
+		await this.#settingsStore.current!.update({
+			v1_import_offered_at: unixNow(),
+		});
+		return folder;
 	}
 
 	async pickFolder(): Promise<void> {
@@ -219,7 +230,7 @@ export class V1Import {
 			const { folders, failed } = await this.installLocalMods(data);
 			if (Object.keys(folders).length) {
 				this.phase = 'scan';
-				await this.#scanStore.scan();
+				await this.#libraryScanStore.scan();
 			}
 			this.phase = 'database';
 			this.summary = await this.write(data, folders, failed);
@@ -430,6 +441,10 @@ export class V1Import {
 		return rows.length;
 	}
 
+	private static find(): Promise<string | null> {
+		return invoke<string | null>('find_v1_data');
+	}
+
 	private static async writeTitles(
 		metas: readonly V1Meta[],
 		modOf: (id: string) => Mod | null,
@@ -481,7 +496,7 @@ export class V1Import {
 		});
 	}
 
-	private static colorOf(separator: V1Separator): string | null {
+	private static colorOf(separator: V1Separator): Hex | null {
 		const accent = separator.text_color?.trim().toLowerCase() ?? '';
 		if (!isHex(accent) || PLAIN_COLORS.includes(accent)) return null;
 		return accent;

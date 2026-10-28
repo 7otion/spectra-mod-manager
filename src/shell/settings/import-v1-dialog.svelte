@@ -1,11 +1,9 @@
 <script lang="ts">
-	import { invoke } from '@tauri-apps/api/core';
-	import { listen } from '@tauri-apps/api/event';
 	import { untrack } from 'svelte';
-	import CheckIcon from '@lucide/svelte/icons/check';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 
+	import StepIndicator from '@/components/step-indicator.svelte';
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
 	import { Checkbox } from '@/components/ui/checkbox';
@@ -15,10 +13,12 @@
 
 	import { formatSize, t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
+	import {
+		type InstallProgress,
+		listenToInstallProgress,
+	} from '@/lib/install-progress';
 	import { AppStore, GamesStore, SettingsStore } from '@/lib/store';
-	import { cn, unixNow } from '@/lib/utils';
 
-	import type { InstallProgress } from '../header/mod-install.svelte';
 	import { V1Import, type V1Step, type V1Transfer } from './v1-import.svelte';
 
 	const STEPS: V1Step[] = ['source', 'preview', 'importing', 'summary'];
@@ -47,6 +47,7 @@
 
 	const isOpen = $derived(appStore.isImportingV1);
 	const stepIndex = $derived(STEPS.indexOf(importer.step));
+	const stepLabels = $derived(STEPS.map((step) => t(STEP_KEYS[step])));
 	const preview = $derived(importer.preview);
 	const summary = $derived(importer.summary);
 	const phaseText = $derived.by(() => {
@@ -75,13 +76,7 @@
 		untrack(() => void offer());
 	});
 
-	$effect(() => {
-		const unlisten = listen<InstallProgress>(
-			'install-progress',
-			(event) => (importer.progress = event.payload)
-		);
-		return () => void unlisten.then((off) => off());
-	});
+	listenToInstallProgress((progress) => (importer.progress = progress));
 
 	async function onOpen(folder: string | null): Promise<void> {
 		appStore.v1Folder = null;
@@ -95,14 +90,8 @@
 	}
 
 	async function offer(): Promise<void> {
-		const folder = await invoke<string | null>('find_v1_data').catch(
-			() => null
-		);
-		if (!folder) return;
-		await settingsStore.current!.update({
-			v1_import_offered_at: unixNow(),
-		});
-		appStore.openImportV1(folder);
+		const folder = await importer.offer();
+		if (folder) appStore.openImportV1(folder);
 	}
 
 	function close(): void {
@@ -139,36 +128,7 @@
 >
 	<Dialog.Content class="gap-5 sm:max-w-[640px]">
 		<Dialog.Header>
-			<p class="mb-3 flex gap-4 text-md">
-				{#each STEPS as step, index (step)}
-					<span
-						class={cn(
-							'flex items-center gap-1.5',
-							index === stepIndex
-								? 'font-semibold text-foreground'
-								: 'text-muted-foreground'
-						)}
-					>
-						<span
-							class={cn(
-								'grid size-5 place-items-center rounded-full text-xs',
-								index < stepIndex
-									? 'bg-status-ok/20 text-status-ok'
-									: index === stepIndex
-										? 'bg-pink text-pink-ink'
-										: 'bg-fill-2'
-							)}
-						>
-							{#if index < stepIndex}
-								<CheckIcon class="size-3.5" />
-							{:else}
-								{index + 1}
-							{/if}
-						</span>
-						{t(STEP_KEYS[step])}
-					</span>
-				{/each}
-			</p>
+			<StepIndicator labels={stepLabels} current={stepIndex} />
 			<Dialog.Title>
 				{importer.step === 'summary'
 					? t('settings.import.v1.done')
@@ -176,7 +136,7 @@
 			</Dialog.Title>
 			<Dialog.Description>
 				{t('settings.import.v1.forGame', {
-					game: gamesStore.current?.title ?? '',
+					game: gamesStore.current!.title,
 				})}
 			</Dialog.Description>
 		</Dialog.Header>
