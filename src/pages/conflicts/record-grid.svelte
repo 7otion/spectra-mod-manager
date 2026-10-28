@@ -149,7 +149,8 @@
 									<span
 										class={cn(
 											'min-w-0 truncate font-semibold text-foreground',
-											row.mod_id === activeModId && 'text-pink'
+											row.mod_id === activeModId &&
+												'text-pink'
 										)}
 									>
 										{titleOf(row.mod_id)}
