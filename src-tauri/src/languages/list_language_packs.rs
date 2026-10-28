@@ -2,19 +2,20 @@ use std::fs;
 
 use tauri::AppHandle;
 
-use super::{languages_folder, parse_language_file};
+use super::{LANGUAGE_EXTENSION, LanguagePack, languages_folder};
 use crate::error::AppError;
+use crate::paths::has_extension;
 
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn list_language_packs(app: AppHandle) -> Result<Vec<serde_json::Value>, AppError> {
     let mut packs = Vec::new();
     for entry in fs::read_dir(languages_folder(&app)?)? {
         let file = entry?.path();
-        if file.extension().is_none_or(|extension| extension != "toml") {
+        if !has_extension(&file, LANGUAGE_EXTENSION) {
             continue;
         }
-        match parse_language_file(&file) {
-            Ok((_, pack)) => packs.push(pack),
+        match LanguagePack::read(&file) {
+            Ok(pack) => packs.push(pack.table),
             Err(error) => {
                 tracing::warn!(file = %file.display(), "skipped a language file: {error}")
             }
