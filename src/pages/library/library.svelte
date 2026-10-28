@@ -5,7 +5,7 @@
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
-	import { activeDot } from '@/components/dots.svelte';
+	import { diamond } from '@/components/markers.svelte';
 	import ModDetailsPanel from '@/components/mod-details/mod-details-panel.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
 	import { Button } from '@/components/ui/button';
@@ -162,7 +162,7 @@
 				class="min-w-48 font-semibold"
 			>
 				{#if libraryFilterStore.scopeProfile}
-					{@render activeDot(
+					{@render diamond(
 						libraryFilterStore.scopeProfile === profilesStore.active
 					)}
 				{/if}
@@ -176,7 +176,7 @@
 						value={String(profile.id)}
 						label={profile.name}
 					>
-						{@render activeDot(profile === profilesStore.active)}
+						{@render diamond(profile === profilesStore.active)}
 						<span class="flex-1">{profile.name}</span>
 						<span class="font-mono text-xs text-muted-foreground">
 							{libraryFilterStore.profileCounts[profile.id] ?? 0}

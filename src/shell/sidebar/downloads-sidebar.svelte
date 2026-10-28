@@ -2,6 +2,7 @@
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import UserIcon from '@lucide/svelte/icons/user';
 
+	import { diamond } from '@/components/markers.svelte';
 	import NexusConnectDialog from '@/components/nexus-connect-dialog.svelte';
 	import NexusDisconnectDialog from '@/components/nexus-disconnect-dialog.svelte';
 	import { Button } from '@/components/ui/button';
@@ -33,14 +34,7 @@
 				isActive={nexusDownloadsStore.filter === filter}
 				onclick={() => (nexusDownloadsStore.filter = filter)}
 			>
-				<span
-					class={[
-						'size-[7px] shrink-0 rotate-45',
-						nexusDownloadsStore.filter === filter
-							? 'bg-pink'
-							: 'border border-muted-foreground',
-					]}
-				></span>
+				{@render diamond(nexusDownloadsStore.filter === filter)}
 				<span
 					class={[
 						'min-w-0 flex-1 truncate',

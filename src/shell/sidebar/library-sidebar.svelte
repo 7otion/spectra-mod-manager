@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
-	import { activeDot } from '@/components/dots.svelte';
+	import { diamond } from '@/components/markers.svelte';
 	import TagColorPicker from '@/components/tag-color-picker.svelte';
 	import * as Dialog from '@/components/ui/dialog';
 
@@ -58,7 +58,7 @@
 		isActive={isPressed}
 		onclick={() => libraryFilterStore.toggleState(state)}
 	>
-		{@render activeDot(isPressed)}
+		{@render diamond(isPressed)}
 		<span class="min-w-0 flex-1 truncate">
 			{t(STATE_NAMES[state])}
 		</span>
@@ -83,7 +83,7 @@
 				isActive={isPressed}
 				onclick={() => libraryFilterStore.toggleSource(source)}
 			>
-				{@render activeDot(isPressed)}
+				{@render diamond(isPressed)}
 				<span class="min-w-0 flex-1 truncate"
 					>{t(SOURCE_NAMES[source])}</span
 				>
@@ -108,7 +108,7 @@
 			{@render stateItem(state)}
 			{#if state === 'has-notices'}
 				<SidebarItem>
-					{@render activeDot(false)}
+					{@render diamond(false)}
 					<span class="min-w-0 flex-1 truncate">
 						{t('sidebar.library.states.downloading')}
 					</span>

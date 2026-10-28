@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 
-	import { activeDot } from '@/components/dots.svelte';
+	import { diamond } from '@/components/markers.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as Dialog from '@/components/ui/dialog';
 
@@ -110,7 +110,7 @@
 						isActive && 'bg-fill-2 text-foreground'
 					)}
 				>
-					{@render activeDot(isActive)}
+					{@render diamond(isActive)}
 					{t(section.labelKey)}
 				</Button>
 			{/each}

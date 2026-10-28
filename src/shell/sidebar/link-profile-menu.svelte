@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Link2Icon from '@lucide/svelte/icons/link-2';
 
+	import { diamond } from '@/components/markers.svelte';
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
 
 	import { t } from '@/lib/i18n';
@@ -28,14 +29,7 @@
 			<DropdownMenu.Item
 				onSelect={() => loadOrderStore.linkGroup(group, profile)}
 			>
-				<span
-					class={[
-						'size-[7px] shrink-0 rotate-45',
-						profile === profilesStore.active
-							? 'bg-pink'
-							: 'border border-muted-foreground',
-					]}
-				></span>
+				{@render diamond(profile === profilesStore.active)}
 				{profile.name}
 			</DropdownMenu.Item>
 		{:else}

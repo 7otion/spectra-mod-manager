@@ -2,7 +2,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
-	import { activeDot } from '@/components/dots.svelte';
+	import { diamond } from '@/components/markers.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
 
@@ -42,7 +42,7 @@
 				onCheckedChange={(isChecked) =>
 					loadOrderStore.setMembership(profile, mods, isChecked)}
 			>
-				{@render activeDot(profile === profilesStore.active)}
+				{@render diamond(profile === profilesStore.active)}
 				{profile.name}
 			</DropdownMenu.CheckboxItem>
 		{/each}

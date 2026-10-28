@@ -2,6 +2,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
 	import DeleteGroupDialog from '@/components/delete-group-dialog.svelte';
+	import { diamond } from '@/components/markers.svelte';
 	import NewGroupDialog from '@/components/new-group-dialog.svelte';
 
 	import { t } from '@/lib/i18n';
@@ -56,9 +57,7 @@
 			<ul class="flex flex-col gap-px">
 				{#each linked as profile (profile.id)}
 					<SidebarItem>
-						<span
-							class="size-[7px] shrink-0 rotate-45 border border-muted-foreground"
-						></span>
+						{@render diamond(false)}
 						<span class="min-w-0 flex-1 truncate"
 							>{profile.name}</span
 						>

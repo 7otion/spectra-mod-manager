@@ -3,7 +3,7 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 
 	import AddToGroupMenu from '@/components/add-to-group-menu.svelte';
-	import { activeDot } from '@/components/dots.svelte';
+	import { diamond } from '@/components/markers.svelte';
 
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
@@ -131,7 +131,7 @@
 			<li
 				class="flex h-9 items-center gap-2.5 rounded-lg bg-fill-1 pr-1.5 pl-3 text-md"
 			>
-				{@render activeDot(profile === profilesStore.active)}
+				{@render diamond(profile === profilesStore.active)}
 				<span
 					class="min-w-0 flex-1 truncate font-semibold text-foreground"
 				>

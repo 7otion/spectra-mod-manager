@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { diamond } from '@/components/markers.svelte';
 	import * as ContextMenu from '@/components/ui/context-menu';
 	import { Input } from '@/components/ui/input';
 
@@ -80,15 +81,7 @@
 						)}
 						onclick={activate}
 					>
-						{#if isActive}
-							<span
-								class="size-[7px] shrink-0 rotate-45 bg-pink-deep shadow-[0_0_6px_rgba(255,77,148,0.6)]"
-							></span>
-						{:else}
-							<span
-								class="size-[7px] shrink-0 rotate-45 border border-muted-foreground"
-							></span>
-						{/if}
+						{@render diamond(isActive, true)}
 						<span class="min-w-0 flex-1 truncate"
 							>{profile.name}</span
 						>

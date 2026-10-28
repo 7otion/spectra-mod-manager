@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { diamond } from '@/components/markers.svelte';
+
 	import { t } from '@/lib/i18n';
 	import { SAVE_FILTERS, SavesStore } from '@/lib/store';
 
@@ -17,14 +19,7 @@
 				isActive={savesStore.filter === filter}
 				onclick={() => (savesStore.filter = filter)}
 			>
-				<span
-					class={[
-						'size-[7px] shrink-0 rotate-45',
-						savesStore.filter === filter
-							? 'bg-pink'
-							: 'border border-muted-foreground',
-					]}
-				></span>
+				{@render diamond(savesStore.filter === filter)}
 				<span class="min-w-0 flex-1 truncate">
 					{t(`saves.filters.${filter}`)}
 				</span>
