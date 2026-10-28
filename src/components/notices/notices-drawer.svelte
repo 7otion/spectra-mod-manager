@@ -18,17 +18,14 @@
 	import type { MessageValues } from '@/lib/i18n/messages';
 	import type { Mod, ModDependency } from '@/lib/models';
 	import {
-		NOTICE_GROUPS,
-		categoriesIn,
-		type NoticeCategory,
-		type NoticeGroup,
-	} from '@/lib/notices/categories';
-	import {
 		GamesStore,
 		LibraryScanStore,
 		NexusStore,
+		NOTICE_GROUPS,
 		NoticesStore,
 		type Notice,
+		type NoticeCategory,
+		type NoticeGroup,
 		type NoticesTab,
 	} from '@/lib/store';
 
@@ -155,14 +152,14 @@
 	});
 
 	function categoriesShown(group: NoticeGroup): NoticeCategory[] {
-		return categoriesIn(group).filter(
+		return NoticesStore.categoriesIn(group).filter(
 			(category) =>
 				byCategory.has(category) || resolvedByCategory.has(category)
 		);
 	}
 
 	function groupCount(group: NoticeGroup): number {
-		return categoriesIn(group).reduce(
+		return NoticesStore.categoriesIn(group).reduce(
 			(sum, category) => sum + (byCategory.get(category)?.length ?? 0),
 			0
 		);

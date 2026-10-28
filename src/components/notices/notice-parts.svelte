@@ -5,18 +5,15 @@
 	import { formatWhen, problemText, t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
 	import { icon } from '@/lib/mod-table/row-icons.svelte';
-	import {
-		NOTICE_CATEGORY_SPECS,
-		type NoticeCategory,
-		type NoticeScope,
-	} from '@/lib/notices/categories';
-	import type { Notice } from '@/lib/store';
+	import type { Notice, NoticeCategory, NoticeScope } from '@/lib/store';
+
+	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
 
 	export { categoryIcon, reason, scopeChip };
 </script>
 
 {#snippet categoryIcon(category: NoticeCategory, className: string)}
-	{@render icon(NOTICE_CATEGORY_SPECS[category].icon, className)}
+	{@render icon(NOTICE_CATEGORY_LOOKS[category].icon, className)}
 {/snippet}
 
 {#snippet scopeChip(scope: NoticeScope)}

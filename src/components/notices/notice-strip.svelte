@@ -3,12 +3,9 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 
 	import { t } from '@/lib/i18n';
-	import {
-		NOTICE_CATEGORIES,
-		NOTICE_CATEGORY_SPECS,
-	} from '@/lib/notices/categories';
-	import { NoticesStore } from '@/lib/store';
+	import { NOTICE_CATEGORIES, NoticesStore } from '@/lib/store';
 
+	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
 	import { categoryIcon } from './notice-parts.svelte';
 
 	const noticesStore = NoticesStore.get();
@@ -40,7 +37,7 @@
 				aria-label="{t(`notices.categories.${category}.name`)}, {counts[
 					category
 				]}"
-				style:--c={NOTICE_CATEGORY_SPECS[category].color}
+				style:--c={NOTICE_CATEGORY_LOOKS[category].color}
 				class="inline-flex h-6.5 cursor-pointer items-center gap-1.5 rounded-full pr-2 pl-1.5 font-mono text-2xs text-(--c) hover:bg-(--c)/14"
 				onclick={() => noticesStore.open({ category })}
 			>

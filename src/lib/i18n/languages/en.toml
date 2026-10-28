@@ -358,7 +358,6 @@ group = "The {group} group is in good shape. New notices appear here and on the 
 profile = "The {profile} profile is in good shape. New notices appear here and on the bell."
 noProfile = "No profile is active. New notices appear here and on the bell."
 watches = "What Notices watches"
-planned = "Planned"
 
 [notices.categories.missing]
 name = "Missing requirements"

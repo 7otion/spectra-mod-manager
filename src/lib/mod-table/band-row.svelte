@@ -8,7 +8,7 @@
 	import { Button } from '@/components/ui/button';
 
 	import { t } from '@/lib/i18n';
-	import type { NoticeCategory } from '@/lib/notices/categories';
+	import type { NoticeCategory } from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 
 	import { enableBox, type EnableBoxState } from './enable-box.svelte';

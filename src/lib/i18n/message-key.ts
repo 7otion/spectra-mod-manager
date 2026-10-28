@@ -661,7 +661,6 @@ export type MessageKey =
 	| 'notices.empty.group'
 	| 'notices.empty.library'
 	| 'notices.empty.noProfile'
-	| 'notices.empty.planned'
 	| 'notices.empty.profile'
 	| 'notices.empty.title'
 	| 'notices.empty.watches'

@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import { buttonVariants } from '@/components/ui/button';
 
-	import type { NoticeCategory } from '@/lib/notices/categories';
+	import type { NoticeCategory } from '@/lib/store';
 
 	const DETAILS_BUTTON = [
 		buttonVariants({ variant: 'ghost', size: 'icon-sm' }),

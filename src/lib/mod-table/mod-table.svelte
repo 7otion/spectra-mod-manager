@@ -4,8 +4,8 @@
 	import * as ContextMenu from '@/components/ui/context-menu';
 
 	import { t } from '@/lib/i18n';
-	import type { NoticeCategory } from '@/lib/notices/categories';
 	import type { Selection } from '@/lib/selection.svelte';
+	import type { NoticeCategory } from '@/lib/store';
 	import { cn } from '@/lib/utils';
 
 	import BulkBar from './bulk-bar.svelte';

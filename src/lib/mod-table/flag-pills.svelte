@@ -1,9 +1,8 @@
 <script lang="ts" module>
+	import { NOTICE_CATEGORY_LOOKS } from '@/components/notices/category-looks';
+
 	import { t } from '@/lib/i18n';
-	import {
-		NOTICE_CATEGORY_SPECS,
-		type NoticeCategory,
-	} from '@/lib/notices/categories';
+	import type { NoticeCategory } from '@/lib/store';
 
 	import { icon } from './row-icons.svelte';
 
@@ -48,7 +47,7 @@
 				type="button"
 				data-flag={category}
 				aria-label={t(`notices.categories.${category}.name`)}
-				style:--c={NOTICE_CATEGORY_SPECS[category].color}
+				style:--c={NOTICE_CATEGORY_LOOKS[category].color}
 				class={[
 					PILL_BASE,
 					PILL[size],
@@ -58,7 +57,7 @@
 				onclick={(event) => onclick(event, category)}
 				ondblclick={(event) => event.stopPropagation()}
 			>
-				{@render icon(NOTICE_CATEGORY_SPECS[category].icon, ICON[size])}
+				{@render icon(NOTICE_CATEGORY_LOOKS[category].icon, ICON[size])}
 			</button>
 		{/each}
 		{#if flags.length > SHOWN_FLAGS}

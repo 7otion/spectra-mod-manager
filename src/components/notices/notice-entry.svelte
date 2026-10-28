@@ -24,6 +24,7 @@
 		type OrderNotice,
 	} from '@/lib/store';
 
+	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
 	import { reason } from './notice-parts.svelte';
 
 	type Props = {
@@ -250,7 +251,11 @@
 					variant="ghost"
 					size="xs-tall"
 					class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
-					onclick={() => noticesStore.locate(notice)}
+					onclick={() =>
+						noticesStore.locate(
+							notice,
+							NOTICE_CATEGORY_LOOKS[notice.category].color
+						)}
 				>
 					<LocateIcon />
 					{t('notices.actions.showInTable')}

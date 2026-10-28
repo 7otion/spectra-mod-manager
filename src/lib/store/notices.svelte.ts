@@ -15,12 +15,6 @@ import type {
 	Profile,
 } from '@/lib/models';
 import {
-	NOTICE_CATEGORIES,
-	NOTICE_CATEGORY_SPECS,
-	type NoticeCategory,
-	type NoticeGroup,
-} from '@/lib/notices/categories';
-import {
 	GamesStore,
 	GroupsStore,
 	LibraryStore,
@@ -28,6 +22,35 @@ import {
 	ProfilesStore,
 	WorkshopDownloadsStore,
 } from '@/lib/store';
+
+export const NOTICE_CATEGORIES = [
+	'missing',
+	'broken',
+	'order',
+	'nexus',
+	'steam',
+] as const;
+export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number];
+
+export const NOTICE_GROUPS = ['action', 'know'] as const;
+export type NoticeGroup = (typeof NOTICE_GROUPS)[number];
+
+export type NoticeScope = 'library' | 'profile';
+
+export type NoticeCategoryRule = {
+	group: NoticeGroup;
+	scope: NoticeScope;
+	isCounted: boolean;
+};
+
+export const NOTICE_CATEGORY_RULES: Record<NoticeCategory, NoticeCategoryRule> =
+	{
+		missing: { group: 'action', scope: 'library', isCounted: true },
+		broken: { group: 'action', scope: 'library', isCounted: true },
+		order: { group: 'action', scope: 'profile', isCounted: true },
+		nexus: { group: 'action', scope: 'library', isCounted: true },
+		steam: { group: 'know', scope: 'library', isCounted: false },
+	};
 
 type NoticeBase = {
 	key: string;
@@ -231,7 +254,7 @@ export class NoticesStore extends ConnectionStore {
 			? NOTICE_CATEGORIES
 			: NOTICE_CATEGORIES.filter(
 					(category) =>
-						NOTICE_CATEGORY_SPECS[category].scope === 'library'
+						NOTICE_CATEGORY_RULES[category].scope === 'library'
 				)
 	);
 	readonly list = $derived.by((): readonly Notice[] => {
@@ -264,7 +287,7 @@ export class NoticesStore extends ConnectionStore {
 	readonly counts = $derived(NoticesStore.countBy(this.list));
 	readonly badgeCount = $derived(
 		NOTICE_CATEGORIES.filter(
-			(category) => NOTICE_CATEGORY_SPECS[category].isCounted
+			(category) => NOTICE_CATEGORY_RULES[category].isCounted
 		).reduce((sum, category) => sum + this.counts[category], 0)
 	);
 	readonly hasDot = $derived(this.badgeCount === 0 && this.list.length > 0);
@@ -363,12 +386,8 @@ export class NoticesStore extends ConnectionStore {
 		void tick().then(() => table.locate(pending.modId, pending.color));
 	}
 
-	async locate(notice: Notice): Promise<void> {
-		await this.locateMod(
-			notice.mod.id,
-			NOTICE_CATEGORY_SPECS[notice.category].color,
-			'/library'
-		);
+	async locate(notice: Notice, color: string): Promise<void> {
+		await this.locateMod(notice.mod.id, color, '/library');
 	}
 
 	async locateMod(modId: number, color: string, path: string): Promise<void> {
@@ -437,6 +456,12 @@ export class NoticesStore extends ConnectionStore {
 					? [notice.mod]
 					: []
 			)
+		);
+	}
+
+	static categoriesIn(group: NoticeGroup): NoticeCategory[] {
+		return NOTICE_CATEGORIES.filter(
+			(category) => NOTICE_CATEGORY_RULES[category].group === group
 		);
 	}
 

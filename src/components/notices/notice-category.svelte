@@ -6,23 +6,21 @@
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
 	import * as AlertDialog from '@/components/ui/alert-dialog';
-	import { Badge } from '@/components/ui/badge';
 	import { Button } from '@/components/ui/button';
 
 	import { t } from '@/lib/i18n';
 	import type { Mod, ModDependency } from '@/lib/models';
 	import {
-		NOTICE_CATEGORY_SPECS,
-		type NoticeCategory,
-	} from '@/lib/notices/categories';
-	import {
 		GroupsStore,
 		LoadOrderStore,
+		NOTICE_CATEGORY_RULES,
 		NoticesStore,
 		type Notice,
+		type NoticeCategory,
 		type OrderNotice,
 	} from '@/lib/store';
 
+	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
 	import NoticeEntry from './notice-entry.svelte';
 	import { categoryIcon, scopeChip } from './notice-parts.svelte';
 
@@ -43,7 +41,8 @@
 	const loadOrderStore = LoadOrderStore.get();
 	const noticesStore = NoticesStore.get();
 
-	const spec = $derived(NOTICE_CATEGORY_SPECS[category]);
+	const rule = $derived(NOTICE_CATEGORY_RULES[category]);
+	const look = $derived(NOTICE_CATEGORY_LOOKS[category]);
 
 	let isExpanded = $state(false);
 	let isConfirmingSeen = $state(false);
@@ -66,7 +65,7 @@
 	);
 	const isEmpty = $derived(!all.length);
 	const shown = $derived(
-		spec.group === 'know' && !isExpanded
+		rule.group === 'know' && !isExpanded
 			? all.slice(0, FOLDED_ENTRIES)
 			: all
 	);
@@ -111,7 +110,7 @@
 
 <section
 	id="notice-{category}"
-	style:--c={spec.color}
+	style:--c={look.color}
 	class={[
 		'mb-1.5 rounded-[10px] bg-white/[0.022]',
 		!isCollapsed && !isEmpty && 'pb-1',
@@ -152,11 +151,6 @@
 				<span class="font-mono text-2xs text-muted-foreground">
 					{notices.length}
 				</span>
-				{#if spec.isPlanned}
-					<Badge variant="secondary"
-						>{t('notices.empty.planned')}</Badge
-					>
-				{/if}
 			</span>
 			{#if isEmpty}
 				<span class="text-xs leading-[1.45] text-muted-foreground">
@@ -165,7 +159,7 @@
 			{/if}
 		</span>
 		{#if isEmpty}
-			{@render scopeChip(spec.scope)}
+			{@render scopeChip(rule.scope)}
 		{/if}
 		{#if category === 'missing' && notices.length}
 			<Button

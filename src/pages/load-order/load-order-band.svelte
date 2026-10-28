@@ -3,15 +3,13 @@
 	import BandRow from '@/lib/mod-table/band-row.svelte';
 	import type { Separator } from '@/lib/models';
 	import {
-		NOTICE_CATEGORIES,
-		type NoticeCategory,
-	} from '@/lib/notices/categories';
-	import {
 		GroupsStore,
 		LoadOrderStore,
+		NOTICE_CATEGORIES,
 		NoticesStore,
 		type GroupSeparatorRow,
 		type GroupRow,
+		type NoticeCategory,
 		type SeparatorRow,
 	} from '@/lib/store';
 

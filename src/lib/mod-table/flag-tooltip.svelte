@@ -1,7 +1,6 @@
 <script lang="ts" module>
 	import type { Mod, ModDependency } from '@/lib/models';
-	import type { NoticeCategory } from '@/lib/notices/categories';
-	import type { Notice } from '@/lib/store';
+	import type { Notice, NoticeCategory } from '@/lib/store';
 
 	type PopupLine = {
 		key: string;
@@ -19,6 +18,7 @@
 <script lang="ts">
 	import BellIcon from '@lucide/svelte/icons/bell';
 
+	import { NOTICE_CATEGORY_LOOKS } from '@/components/notices/category-looks';
 	import {
 		categoryIcon,
 		reason,
@@ -27,7 +27,6 @@
 
 	import { t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
-	import { NOTICE_CATEGORY_SPECS } from '@/lib/notices/categories';
 	import { NoticesStore } from '@/lib/store';
 
 	import { SHOWN_FLAGS } from './flag-pills.svelte';
@@ -74,7 +73,7 @@
 				{@const category = notices[0].category}
 				<span
 					class="flex items-center gap-2 text-[12.5px] font-bold text-foreground"
-					style:--c={NOTICE_CATEGORY_SPECS[category].color}
+					style:--c={NOTICE_CATEGORY_LOOKS[category].color}
 				>
 					{@render categoryIcon(
 						category,
