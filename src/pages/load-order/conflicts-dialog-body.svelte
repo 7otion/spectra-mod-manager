@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { slide } from 'svelte/transition';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import SearchIcon from '@lucide/svelte/icons/search';
+	import ZapIcon from '@lucide/svelte/icons/zap';
 
 	import RivalRelation from '@/components/rival-relation.svelte';
+	import { Button } from '@/components/ui/button';
+	import * as Dialog from '@/components/ui/dialog';
 	import * as InputGroup from '@/components/ui/input-group';
 
 	import { groupByFolder, relativePath } from '@/lib/conflict-files';
@@ -108,6 +112,11 @@
 		if (selected || !rows.length) return;
 		selectedKey = rivalKey(rows[0]);
 	});
+
+	async function openPage(): Promise<void> {
+		await goto(`/load-order/conflicts?tab=files&mod=${mod.id}`);
+		conflictsStore.opened = null;
+	}
 
 	function toggleGroup(folder: string): void {
 		const next = { ...collapsed };
@@ -250,3 +259,10 @@
 		{/if}
 	</div>
 </div>
+
+<Dialog.Footer>
+	<Button onclick={openPage}>
+		<ZapIcon />
+		{t('loadOrder.conflicts.open')}
+	</Button>
+</Dialog.Footer>

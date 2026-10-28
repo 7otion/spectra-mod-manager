@@ -37,6 +37,7 @@ export type ModSort = (typeof MOD_SORTS)[number];
 export type ColumnSpec<Sort extends string = string> = {
 	labelKey: MessageKey;
 	shortLabelKey?: MessageKey;
+	hintKey?: MessageKey;
 	sort?: Sort;
 	align?: 'center' | 'end';
 	width?: 'fixed' | 'rest';
@@ -65,12 +66,14 @@ export const MOD_COLUMN_SPECS: Record<ModColumn, ColumnSpec<ModSort>> = {
 	conflicts: {
 		labelKey: 'modTable.columns.conflicts',
 		shortLabelKey: 'modTable.columns.conflictsShort',
+		hintKey: 'modTable.columns.conflictsHint',
 		align: 'center',
 		width: 'fixed',
 	},
 	records: {
 		labelKey: 'modTable.columns.records',
 		shortLabelKey: 'modTable.columns.recordsShort',
+		hintKey: 'modTable.columns.recordsHint',
 		align: 'center',
 		width: 'fixed',
 	},

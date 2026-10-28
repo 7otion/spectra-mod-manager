@@ -112,6 +112,21 @@
 					</Tooltip.Root>
 				{:else if sort}
 					{@render sortButton(t(spec.labelKey), sort)}
+				{:else if spec.hintKey}
+					{@const { labelKey, shortLabelKey, hintKey } = spec}
+					<Tooltip.Root>
+						<Tooltip.Trigger class="cursor-help truncate">
+							{t(shortLabelKey ?? labelKey)}
+						</Tooltip.Trigger>
+						<Tooltip.Content class="max-w-xs">
+							<div class="flex flex-col gap-1">
+								<p class="font-semibold">{t(labelKey)}</p>
+								<p class="text-muted-foreground">
+									{t(hintKey)}
+								</p>
+							</div>
+						</Tooltip.Content>
+					</Tooltip.Root>
 				{:else}
 					<span class="truncate"
 						>{t(spec.shortLabelKey ?? spec.labelKey)}</span

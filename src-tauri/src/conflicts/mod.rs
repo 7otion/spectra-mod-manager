@@ -20,7 +20,7 @@ pub mod profile_record_conflicts;
 pub mod record_rows;
 pub mod record_tree;
 
-const CACHE_FORMAT: u32 = 8;
+const CACHE_FORMAT: u32 = 9;
 const CACHE_NAME: &str = "mod-index";
 const CACHE_STAGING_EXTENSION: &str = "json.tmp";
 

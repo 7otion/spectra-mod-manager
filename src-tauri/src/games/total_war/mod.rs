@@ -36,7 +36,14 @@ pub use warhammer_3::WARHAMMER_3;
 const IMAGE_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
 const IGNORED_STEAM_TAGS: [&str; 1] = ["mod"];
 const PACK_EXTENSION: &str = "pack";
-const CONFLICT_IGNORED_FILES: [&str; 3] = ["version.txt", "update.txt", "changelog.txt"];
+const CONFLICT_IGNORED_FILES: [&str; 5] = [
+    "version.txt",
+    "update.txt",
+    "changelog.txt",
+    "whmm_update.txt",
+    ".gitignore",
+];
+const CONFLICT_IGNORED_FOLDER: &str = ".git/";
 const RECORD_FOLDER: &str = "db/";
 const LOC_EXTENSION: &str = ".loc";
 const LOC_TABLE: &str = "loc";
@@ -554,6 +561,8 @@ fn rpfm_game(app_id: u32) -> Result<Arc<RpfmGameInfo>, AppError> {
 fn is_ignored_for_conflicts(path: &str) -> bool {
     path.starts_with(RECORD_FOLDER)
         || path.ends_with(LOC_EXTENSION)
+        || path.starts_with(CONFLICT_IGNORED_FOLDER)
+        || path.contains(&format!("/{CONFLICT_IGNORED_FOLDER}"))
         || CONFLICT_IGNORED_FILES
             .iter()
             .any(|name| path == *name || path.ends_with(&format!("/{name}")))

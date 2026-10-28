@@ -118,9 +118,9 @@
 			: pair.winner_fragment;
 	}
 
-	function openPage(): void {
+	async function openPage(): Promise<void> {
+		await goto(`/load-order/conflicts?tab=records&mod=${mod.id}`);
 		conflictsStore.opened = null;
-		void goto(`/load-order/conflicts?tab=records&mod=${mod.id}`);
 	}
 </script>
 

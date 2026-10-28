@@ -14,7 +14,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -67,12 +67,18 @@
 
 	const expanded = new SvelteSet<string>();
 
+	let container = $state<HTMLDivElement | null>(null);
+
 	export function collapseAll(): void {
 		expanded.clear();
 	}
 
 	const query = $derived(filter.trim().toLowerCase());
 	const focusModId = $derived(focusMod?.id ?? null);
+	const activeModId = $derived(
+		(tab === 'records' ? selectedRecord?.modId : selectedFile?.modId) ??
+			focusModId
+	);
 	const rows = $derived(
 		loadOrderStore.modRows.filter((row) => {
 			if (row.mod.folder === null || row.mod.isMissing) return false;
@@ -88,7 +94,14 @@
 	$effect(() => {
 		const modId = focusModId;
 		if (modId === null) return;
-		untrack(() => expanded.add(modKey(modId)));
+		untrack(() => {
+			expanded.add(modKey(modId));
+			void tick().then(() =>
+				container
+					?.querySelector(`[data-mod="${modId}"]`)
+					?.scrollIntoView({ block: 'center' })
+			);
+		});
 	});
 
 	$effect(() => {
@@ -228,7 +241,23 @@
 	</p>
 {/snippet}
 
-<div class="h-full overflow-y-auto rounded-lg bg-card py-1 text-sm">
+<div
+	bind:this={container}
+	class="h-full overflow-y-auto rounded-lg bg-card pb-1 text-sm"
+>
+	<div
+		class="sticky top-0 z-10 flex h-8 items-center gap-2 border-b border-l-2 border-l-transparent bg-card px-2 font-semibold text-muted-foreground uppercase"
+	>
+		<span class="w-8 text-right">{t('modTable.columns.number')}</span>
+		<span class="min-w-0 flex-1">{t('modTable.columns.mod')}</span>
+		<span>
+			{t(
+				tab === 'files'
+					? 'modTable.columns.conflictsShort'
+					: 'modTable.columns.recordsShort'
+			)}
+		</span>
+	</div>
 	{#each rows as row (row.mod.id)}
 		{@const mod = row.mod}
 		{@const key = modKey(mod.id)}
@@ -237,27 +266,24 @@
 		{@const totals = conflictsStore.totalsOf(mod, tab)}
 		<button
 			type="button"
+			data-mod={mod.id}
 			class={cn(
 				'flex w-full cursor-pointer items-center gap-2 border-l-2 px-2 py-1 text-left hover:bg-fill-1',
-				(
-					tab === 'records'
-						? selectedRecord?.modId === mod.id
-						: selectedFile?.modId === mod.id
-				)
+				activeModId === mod.id
 					? 'border-pink bg-pink-tint'
 					: 'border-transparent'
 			)}
 			onclick={() => toggle(key)}
 		>
+			<span
+				class="w-8 shrink-0 text-right font-mono text-xs text-foreground-4 italic tabular-nums"
+			>
+				{number ?? ''}
+			</span>
 			<ModCover {mod} size="compact" />
 			<span class="min-w-0 flex-1 truncate font-medium text-foreground">
 				{mod.displayTitle}
 			</span>
-			{#if number !== null}
-				<span class="font-mono text-xs text-foreground-4">
-					{t('loadOrder.conflicts.number', { number })}
-				</span>
-			{/if}
 			<span class="flex gap-1 font-mono text-xs tabular-nums">
 				{#each COUNT_SIDES as side (side)}
 					{#if side !== 'superseded' && totals[side]}
