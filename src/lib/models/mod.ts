@@ -1,7 +1,8 @@
 import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
 
+import type { MessageKey } from '@/lib/i18n/message-key';
 import { workshopPageUrl } from '@/lib/steam-links';
-import { oneOf } from '@/lib/utils';
+import { oneOf } from '@/lib/values';
 
 import { Download } from './download';
 import { GroupEntry } from './group-entry';
@@ -13,6 +14,14 @@ import { ProfileGroupDisabled } from './profile-group-disabled';
 
 export const MOD_SOURCES = ['steam', 'nexus', 'manual', 'base'] as const;
 export type ModSource = (typeof MOD_SOURCES)[number];
+
+type ProblemCode<Key> = Key extends `problems.${infer Code}` ? Code : never;
+export type ModProblem = ProblemCode<MessageKey>;
+
+export type LaunchMod = {
+	folder: string;
+	game_ref: string;
+};
 
 export class Mod extends Model<typeof Mod.schema> {
 	static readonly schema = this.define({
@@ -35,7 +44,7 @@ export class Mod extends Model<typeof Mod.schema> {
 			preview_file: Column.text().nullable(),
 			custom_preview_file: Column.text().nullable(),
 			folder: Column.text().nullable(),
-			problem: Column.text().nullable(),
+			problem: Column.text<ModProblem>().nullable(),
 			size_bytes: Column.integer().nullable(),
 			published_at: Column.date('unix').nullable(),
 			remote_updated_at: Column.date('unix').nullable(),
@@ -69,6 +78,35 @@ export class Mod extends Model<typeof Mod.schema> {
 
 	get isMissing(): boolean {
 		return this.missing_since !== null;
+	}
+
+	get isBroken(): boolean {
+		return this.isMissing || this.problem !== null;
+	}
+
+	get launchMod(): LaunchMod | null {
+		if (this.isBroken || this.folder === null || this.game_ref === null)
+			return null;
+		return { folder: this.folder, game_ref: this.game_ref };
+	}
+
+	get requirementKeys(): string[] {
+		return [
+			...(this.source === 'steam'
+				? [ModDependency.requirementKeyOf('steam', this.source_ref)]
+				: []),
+			...(this.game_ref === null
+				? []
+				: [ModDependency.requirementKeyOf('game', this.game_ref)]),
+			...(this.nexus_mod_id === null
+				? []
+				: [
+						ModDependency.requirementKeyOf(
+							'nexus',
+							String(this.nexus_mod_id)
+						),
+					]),
+		];
 	}
 
 	get hasUnseenUpdate(): boolean {

@@ -1,14 +1,30 @@
-import { ConnectionStore, Model, type Transaction } from '@7otion-tauri/orm';
+import {
+	ConnectionStore,
+	Model,
+	type Patch,
+	type Transaction,
+} from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
-import { Mod, ModDependency, ModTag, Tag, type ModSource } from '@/lib/models';
-import { GamesStore, LoadOrderStore, type GameEntry } from '@/lib/store';
-import { unixNow } from '@/lib/utils';
-
-import { WorkshopDownloadsStore } from './workshop-downloads.svelte';
+import { listenWhileAlive } from '@/lib/listen.svelte';
+import {
+	Mod,
+	ModDependency,
+	ModTag,
+	Tag,
+	type DependencyRow,
+	type ModProblem,
+	type ModSource,
+} from '@/lib/models';
+import {
+	GamesStore,
+	LoadOrderStore,
+	WorkshopDownloadsStore,
+	type GameEntry,
+} from '@/lib/store';
+import { toUnix, unixNow } from '@/lib/values';
 
 type SteamDetails = {
 	title: string;
@@ -31,7 +47,7 @@ type LibraryMod = {
 	title: string | null;
 	preview_file: string | null;
 	size_bytes: number | null;
-	problem: string | null;
+	problem: ModProblem | null;
 	installed_updated_at: number | null;
 	added_at: number | null;
 	unchanged: boolean;
@@ -76,6 +92,11 @@ type ScanOptions = {
 	full?: boolean;
 };
 
+type Enriched = {
+	isDone: boolean;
+	isPreviewChanged: boolean;
+};
+
 export type ScanProgress = {
 	app_id: number;
 	done: number;
@@ -108,65 +129,62 @@ const DETAILS_CHUNK = 100;
 
 export class LibraryScanStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
-	readonly #gameId = $derived(this.#gamesStore.current?.app_id ?? 0);
 
 	#scans = $state.raw<Readonly<Record<number, symbol>>>({});
 	#scanProgress = $state.raw<ScanProgress | null>(null);
 	#enrichment = $state.raw<Enrichment | null>(null);
+	#requested: Readonly<Record<number, ScanOptions>> = {};
 
 	indexVersion = $state(0);
 
 	readonly thumbnails = new SvelteMap<number, Thumbnail>();
 	readonly failedThumbnails = new SvelteSet<string>();
 
-	readonly isScanning = $derived(this.#gameId in this.#scans);
+	readonly isScanning = $derived(this.#gamesStore.currentId in this.#scans);
 	readonly scanProgress = $derived(
-		this.#scanProgress?.app_id === this.#gameId ? this.#scanProgress : null
+		this.#scanProgress?.app_id === this.#gamesStore.currentId
+			? this.#scanProgress
+			: null
 	);
 	readonly enrichment = $derived(
-		this.#enrichment?.app_id === this.#gameId ? this.#enrichment : null
+		this.#enrichment?.app_id === this.#gamesStore.currentId
+			? this.#enrichment
+			: null
 	);
 
 	constructor() {
 		super();
 		$effect(() => {
-			const gameId = this.#gameId;
+			const gameId = this.#gamesStore.currentId;
 			if (!gameId) return;
 			untrack(() => this.scan());
 			return () => this.cancel(gameId);
 		});
-		$effect(() => {
-			const unlisten = listen<ScanProgress>(
-				'library-scan-progress',
-				(event) => (this.#scanProgress = event.payload)
-			);
-			return () => void unlisten.then((off) => off());
+		listenWhileAlive<ScanProgress>(
+			'library-scan-progress',
+			(progress) => (this.#scanProgress = progress)
+		);
+		listenWhileAlive<IndexProgress>('index-progress', (progress) => {
+			if (progress.app_id in this.#scans) this.#enrichment = progress;
 		});
-		$effect(() => {
-			const unlisten = listen<IndexProgress>(
-				'index-progress',
-				(event) => {
-					if (event.payload.app_id in this.#scans)
-						this.#enrichment = event.payload;
-				}
-			);
-			return () => void unlisten.then((off) => off());
-		});
-		$effect(() => {
-			const unlisten = listen<Thumbnail[]>(
-				'library-thumbnails',
-				(event) => {
-					for (const thumbnail of event.payload)
-						this.thumbnails.set(thumbnail.mod_id, thumbnail);
-				}
-			);
-			return () => void unlisten.then((off) => off());
+		listenWhileAlive<Thumbnail[]>('library-thumbnails', (thumbnails) => {
+			for (const thumbnail of thumbnails)
+				if (!this.isShown(thumbnail))
+					this.thumbnails.set(thumbnail.mod_id, thumbnail);
 		});
 	}
 
 	async scan(options: ScanOptions = {}): Promise<void> {
 		const game = this.#gamesStore.current!;
-		if (game.app_id in this.#scans) return;
+		if (game.app_id in this.#scans) {
+			this.#requested = {
+				...this.#requested,
+				[game.app_id]: {
+					full: options.full || this.#requested[game.app_id]?.full,
+				},
+			};
+			return;
+		}
 		const scanId = Symbol();
 		this.#scans = { ...this.#scans, [game.app_id]: scanId };
 		try {
@@ -187,16 +205,17 @@ export class LibraryScanStore extends ConnectionStore {
 			await this.requestThumbnails(game.app_id);
 			this.resumeDownloads(game.app_id, scan);
 			if (scan.pending_details.length) {
-				const isEnriched = await this.enrich(
+				const enriched = await this.enrich(
 					game,
 					scanId,
 					scan.pending_details,
 					createdRefs,
 					full
 				);
-				if (isEnriched && full)
+				if (enriched.isDone && full)
 					await game.row!.update({ steam_synced_at: unixNow() });
-				await this.requestThumbnails(game.app_id);
+				if (enriched.isPreviewChanged)
+					await this.requestThumbnails(game.app_id);
 			} else if (full && scan.steam_view === 'subscriptions') {
 				await game.row!.update({ steam_synced_at: unixNow() });
 			}
@@ -208,6 +227,7 @@ export class LibraryScanStore extends ConnectionStore {
 					game.app_id
 				);
 				this.#scanProgress = null;
+				this.scanAgainIfRequested(game.app_id);
 			}
 		}
 	}
@@ -239,7 +259,34 @@ export class LibraryScanStore extends ConnectionStore {
 
 	private cancel(gameId: number): void {
 		this.#scans = LibraryScanStore.without(this.#scans, gameId);
+		this.#requested = LibraryScanStore.without(this.#requested, gameId);
 		void invoke('cancel_library_scan', { app_id: gameId });
+	}
+
+	private scanAgainIfRequested(gameId: number): void {
+		const requested = this.#requested[gameId];
+		if (!requested) return;
+		this.#requested = LibraryScanStore.without(this.#requested, gameId);
+		void this.scan(requested);
+	}
+
+	private isShown(thumbnail: Thumbnail): boolean {
+		const shown = this.thumbnails.get(thumbnail.mod_id);
+		return (
+			shown?.file === thumbnail.file &&
+			shown.width === thumbnail.width &&
+			shown.height === thumbnail.height
+		);
+	}
+
+	private report(
+		gameId: number,
+		scanId: symbol,
+		enrichment: Enrichment | null
+	): void {
+		if (this.#scans[gameId] !== scanId) return;
+		if (enrichment === null && this.#enrichment?.app_id !== gameId) return;
+		this.#enrichment = enrichment;
 	}
 
 	private async applyScan(
@@ -294,12 +341,26 @@ export class LibraryScanStore extends ConnectionStore {
 			await Mod.updateMany(known, tx);
 			const added = [...scanned.values()].map(([mod]) => mod);
 			const created = await Mod.createMany(
-				added.map((mod) => ({
+				added.map((mod): Patch<Mod> => ({
 					game_id: game.app_id,
 					source: mod.source === 'steam' ? 'steam' : 'manual',
 					source_ref: mod.source_ref,
 					title: mod.title ?? mod.source_ref,
+					custom_title: null,
+					description: null,
+					author_name: null,
+					author_ref: null,
+					version: null,
+					remote_version: null,
+					page_url: null,
+					preview_url: null,
+					custom_preview_file: null,
+					published_at: null,
+					remote_updated_at: null,
 					seen_updated_at: null,
+					nexus_mod_id: null,
+					nexus_file_id: null,
+					added_at: null,
 					...LibraryScanStore.scannedColumns(mod),
 				})),
 				tx
@@ -327,12 +388,12 @@ export class LibraryScanStore extends ConnectionStore {
 			.whereNull('missing_since')
 			.select('id', 'folder')
 			.toArray();
-		this.#enrichment = {
+		this.report(game.app_id, scanId, {
 			app_id: game.app_id,
 			step: 'index',
 			done: 0,
 			total: mods.length,
-		};
+		});
 		try {
 			const report = await invoke<IndexReport>('index_mods', {
 				app_id: game.app_id,
@@ -345,7 +406,7 @@ export class LibraryScanStore extends ConnectionStore {
 		} catch (error) {
 			console.debug('Mod indexing failed', error);
 		} finally {
-			this.#enrichment = null;
+			this.report(game.app_id, scanId, null);
 		}
 	}
 
@@ -355,16 +416,19 @@ export class LibraryScanStore extends ConnectionStore {
 		refs: readonly string[],
 		createdRefs: ReadonlySet<string>,
 		full: boolean
-	): Promise<boolean> {
-		this.#enrichment = {
+	): Promise<Enriched> {
+		const enriched: Enriched = { isDone: false, isPreviewChanged: false };
+		if (this.#scans[game.app_id] !== scanId) return enriched;
+		let progress: Enrichment = {
 			app_id: game.app_id,
 			step: 'details',
 			done: 0,
 			total: refs.length,
 		};
+		this.report(game.app_id, scanId, progress);
 		try {
 			for (let start = 0; start < refs.length; start += DETAILS_CHUNK) {
-				if (this.#scans[game.app_id] !== scanId) return false;
+				if (this.#scans[game.app_id] !== scanId) return enriched;
 				const chunk = refs.slice(start, start + DETAILS_CHUNK);
 				const details = await invoke<ModDetails[]>(
 					'fetch_mod_details',
@@ -373,26 +437,33 @@ export class LibraryScanStore extends ConnectionStore {
 						item_ids: chunk.map(Number),
 					}
 				);
-				await this.applyDetails(game.app_id, details, createdRefs);
-				this.#enrichment = {
-					...this.#enrichment,
+				if (await this.applyDetails(game.app_id, details, createdRefs))
+					enriched.isPreviewChanged = true;
+				progress = {
+					...progress,
 					done: Math.min(start + chunk.length, refs.length),
 				};
+				this.report(game.app_id, scanId, progress);
 			}
-			if (!full) return true;
-			if (this.#scans[game.app_id] !== scanId) return false;
-			this.#enrichment = { ...this.#enrichment, step: 'times' };
+			if (!full) {
+				enriched.isDone = true;
+				return enriched;
+			}
+			if (this.#scans[game.app_id] !== scanId) return enriched;
+			progress = { ...progress, step: 'times' };
+			this.report(game.app_id, scanId, progress);
 			const times = await invoke<SubscriptionTime[]>(
 				'fetch_subscription_times',
 				{ app_id: game.app_id }
 			);
 			await this.applySubscriptionTimes(game.app_id, times);
-			return true;
+			enriched.isDone = true;
+			return enriched;
 		} catch (error) {
 			console.debug('Steam details unavailable', error);
-			return false;
+			return enriched;
 		} finally {
-			this.#enrichment = null;
+			this.report(game.app_id, scanId, null);
 		}
 	}
 
@@ -400,7 +471,8 @@ export class LibraryScanStore extends ConnectionStore {
 		gameId: number,
 		details: readonly ModDetails[],
 		createdRefs: ReadonlySet<string>
-	): Promise<void> {
+	): Promise<boolean> {
+		let isPreviewChanged = false;
 		await Model.database.transaction(async (tx) => {
 			const mods = await Mod.query()
 				.where('game_id', gameId)
@@ -410,13 +482,13 @@ export class LibraryScanStore extends ConnectionStore {
 					details.map((detail) => detail.source_ref)
 				)
 				.toArray(tx);
-			const byRef = Object.fromEntries(
-				mods.map((mod) => [mod.source_ref, mod])
-			) as Record<string, Mod>;
+			const byRef = Map.groupBy(mods, (mod) => mod.source_ref);
 			const detailed: { mod: Mod; steam: SteamDetails }[] = [];
 			for (const { source_ref, steam } of details) {
-				const mod = byRef[source_ref];
+				const mod = byRef.get(source_ref)?.[0];
 				if (!mod) continue;
+				if (mod.preview_url !== steam.preview_url)
+					isPreviewChanged = true;
 				mod.fill({
 					...LibraryScanStore.steamColumns(steam),
 					...(mod.seen_updated_at === null && {
@@ -438,6 +510,7 @@ export class LibraryScanStore extends ConnectionStore {
 			);
 			await LibraryScanStore.saveSteamDependencies(detailed, tx);
 		});
+		return isPreviewChanged;
 	}
 
 	private async applySubscriptionTimes(
@@ -450,20 +523,17 @@ export class LibraryScanStore extends ConnectionStore {
 				.where('source', 'steam')
 				.select('id', 'source_ref', 'added_at')
 				.toArray(tx);
-			const byRef = Object.fromEntries(
-				times.map((time) => [
-					String(time.item_id),
-					time.time_subscribed,
-				])
-			) as Record<string, number>;
-			const changed = mods.filter(
-				(mod) =>
-					mod.source_ref in byRef &&
-					LibraryScanStore.unix(mod.added_at) !==
-						byRef[mod.source_ref]
-			);
-			for (const mod of changed)
-				mod.fill({ added_at: byRef[mod.source_ref] });
+			const byRef = Map.groupBy(times, (time) => String(time.item_id));
+			const changed = mods.flatMap((mod) => {
+				const subscribedAt = byRef.get(mod.source_ref)?.[0];
+				if (
+					!subscribedAt ||
+					toUnix(mod.added_at) === subscribedAt.time_subscribed
+				)
+					return [];
+				mod.fill({ added_at: subscribedAt.time_subscribed });
+				return [mod];
+			});
 			await Mod.updateMany(changed, tx);
 		});
 	}
@@ -480,6 +550,7 @@ export class LibraryScanStore extends ConnectionStore {
 		const mods = await Mod.query()
 			.where('game_id', gameId)
 			.where('source', 'steam')
+			.whereNull('missing_since')
 			.select(
 				'id',
 				'source_ref',
@@ -490,16 +561,10 @@ export class LibraryScanStore extends ConnectionStore {
 			.toArray();
 		return mods.map((mod) => ({
 			source_ref: mod.source_ref,
-			installed_updated_at: LibraryScanStore.unix(
-				mod.installed_updated_at
-			),
-			remote_updated_at: LibraryScanStore.unix(mod.remote_updated_at),
+			installed_updated_at: toUnix(mod.installed_updated_at),
+			remote_updated_at: toUnix(mod.remote_updated_at),
 			size_bytes: mod.size_bytes,
 		}));
-	}
-
-	private static unix(date: Date | null): number | null {
-		return date === null ? null : Math.round(date.getTime() / 1000);
 	}
 
 	private static identityKey(
@@ -559,10 +624,10 @@ export class LibraryScanStore extends ConnectionStore {
 		const tags = [
 			...existing,
 			...(await Tag.createMany(
-				missing.map((name) => ({
+				missing.map((name): Patch<Tag> => ({
 					game_id: gameId,
 					name,
-					color: 'ash' as const,
+					color: 'ash',
 				})),
 				tx
 			)),
@@ -672,15 +737,15 @@ export class LibraryScanStore extends ConnectionStore {
 			)
 			.where('origin', 'steam')
 			.toArray(tx);
-		await ModDependency.deleteMany(previous, tx);
-		await ModDependency.createMany(
+		await ModDependency.reconcile(
+			previous,
 			mods.flatMap(({ mod, steam }) =>
-				steam.required.map((required) => ({
+				steam.required.map((required): DependencyRow => ({
 					mod_id: mod.id,
 					required_ref: required.item_ref,
 					required_title: required.title,
 					optional: false,
-					origin: 'steam' as const,
+					origin: 'steam',
 					notes: null,
 				}))
 			),
