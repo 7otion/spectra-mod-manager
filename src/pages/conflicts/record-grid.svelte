@@ -1,3 +1,13 @@
+<script lang="ts" module>
+	import type { UiStateField } from '@/lib/store';
+
+	const HIDE_IDENTICAL_FIELD: UiStateField<boolean> = {
+		key: 'conflicts.hide_identical_fields',
+		initial: true,
+		is: (value): value is boolean => typeof value === 'boolean',
+	};
+</script>
+
 <script lang="ts">
 	import { Toggle } from '@/components/ui/toggle';
 
@@ -6,6 +16,7 @@
 		ConflictsStore,
 		LibraryStore,
 		LoadOrderStore,
+		UiStateStore,
 		type RecordRow,
 	} from '@/lib/store';
 	import { cn } from '@/lib/utils';
@@ -29,9 +40,9 @@
 	const conflictsStore = ConflictsStore.get();
 	const libraryStore = LibraryStore.get();
 	const loadOrderStore = LoadOrderStore.get();
+	const uiStateStore = UiStateStore.get();
 
-	let hideIdentical = $state(false);
-
+	const hideIdentical = $derived(uiStateStore.get(HIDE_IDENTICAL_FIELD));
 	const rows = $derived(conflictsStore.recordRows(table, keyHash));
 	const lines = $derived.by((): Line[] => {
 		if (!rows) return [];
@@ -83,7 +94,14 @@
 				>{keyText}</span
 			>
 		</span>
-		<Toggle variant="filter" size="sm" bind:pressed={hideIdentical}>
+		<Toggle
+			variant="filter"
+			size="sm"
+			bind:pressed={
+				() => hideIdentical,
+				(value) => uiStateStore.set(HIDE_IDENTICAL_FIELD, value)
+			}
+		>
 			{t('conflictsPage.grid.hideIdentical')}
 		</Toggle>
 	</div>
