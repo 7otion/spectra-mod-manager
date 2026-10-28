@@ -1,6 +1,10 @@
-import { ConnectionStore } from '@7otion-tauri/orm';
+import {
+	ConnectionStore,
+	type Patch,
+	type Transaction,
+} from '@7otion-tauri/orm';
 
-import { Tag, type TagColor } from '@/lib/models';
+import { ModTag, Tag, type Mod, type TagColor } from '@/lib/models';
 import { GamesStore } from '@/lib/store';
 import { isNameTaken } from '@/lib/utils';
 
@@ -39,5 +43,47 @@ export class TagsStore extends ConnectionStore {
 
 	async delete(tag: Tag): Promise<void> {
 		await tag.delete();
+	}
+
+	async applyTags(
+		gameId: number,
+		tagged: readonly { mod: Mod; names: readonly string[] }[],
+		tx: Transaction
+	): Promise<void> {
+		const names = TagsStore.unique(tagged.flatMap(({ names }) => names));
+		if (!names.length) return;
+		const existing = await Tag.query().where('game_id', gameId).toArray(tx);
+		const missing = names.filter(
+			(name) =>
+				!existing.some(
+					(tag) => tag.name.toLowerCase() === name.toLowerCase()
+				)
+		);
+		const tags = [
+			...existing,
+			...(await Tag.createMany(
+				missing.map((name): Patch<Tag> => ({
+					game_id: gameId,
+					name,
+					color: 'ash',
+				})),
+				tx
+			)),
+		];
+		await ModTag.createMany(
+			tagged.flatMap(({ mod, names }) =>
+				TagsStore.unique(names).flatMap((name) => {
+					const tag = tags.find(
+						(tag) => tag.name.toLowerCase() === name.toLowerCase()
+					);
+					return tag ? [{ mod_id: mod.id, tag_id: tag.id }] : [];
+				})
+			),
+			tx
+		);
+	}
+
+	private static unique(names: readonly string[]): string[] {
+		return names.filter((name, index) => names.indexOf(name) === index);
 	}
 }

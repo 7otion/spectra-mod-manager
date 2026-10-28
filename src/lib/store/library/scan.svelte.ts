@@ -14,8 +14,6 @@ import { listenWhileAlive } from '@/lib/listen.svelte';
 import {
 	Mod,
 	ModDependency,
-	ModTag,
-	Tag,
 	type DependencyRow,
 	type ModProblem,
 	type ModSource,
@@ -23,6 +21,7 @@ import {
 import {
 	GamesStore,
 	LoadOrderStore,
+	TagsStore,
 	WorkshopDownloadsStore,
 	type GameEntry,
 } from '@/lib/store';
@@ -134,6 +133,7 @@ const DETAILS_CHUNK = 300;
 
 export class LibraryScanStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
+	readonly #tagsStore = TagsStore.get();
 	readonly #loadOrderStore = LoadOrderStore.lazy();
 	readonly #workshopDownloadsStore = WorkshopDownloadsStore.lazy();
 
@@ -526,7 +526,7 @@ export class LibraryScanStore extends ConnectionStore {
 				detailed.map(({ mod }) => mod),
 				tx
 			);
-			await LibraryScanStore.applyTags(
+			await this.#tagsStore.applyTags(
 				gameId,
 				detailed
 					.filter(({ mod }) => createdRefs.has(mod.source_ref))
@@ -639,46 +639,6 @@ export class LibraryScanStore extends ConnectionStore {
 		};
 	}
 
-	static async applyTags(
-		gameId: number,
-		tagged: readonly { mod: Mod; names: readonly string[] }[],
-		tx: Transaction
-	): Promise<void> {
-		const names = LibraryScanStore.unique(
-			tagged.flatMap(({ names }) => names)
-		);
-		if (!names.length) return;
-		const existing = await Tag.query().where('game_id', gameId).toArray(tx);
-		const missing = names.filter(
-			(name) =>
-				!existing.some(
-					(tag) => tag.name.toLowerCase() === name.toLowerCase()
-				)
-		);
-		const tags = [
-			...existing,
-			...(await Tag.createMany(
-				missing.map((name): Patch<Tag> => ({
-					game_id: gameId,
-					name,
-					color: 'ash',
-				})),
-				tx
-			)),
-		];
-		await ModTag.createMany(
-			tagged.flatMap(({ mod, names }) =>
-				LibraryScanStore.unique(names).flatMap((name) => {
-					const tag = tags.find(
-						(tag) => tag.name.toLowerCase() === name.toLowerCase()
-					);
-					return tag ? [{ mod_id: mod.id, tag_id: tag.id }] : [];
-				})
-			),
-			tx
-		);
-	}
-
 	private static async applyGameDependencies(
 		mods: readonly Mod[],
 		report: IndexReport
@@ -789,10 +749,6 @@ export class LibraryScanStore extends ConnectionStore {
 			),
 			tx
 		);
-	}
-
-	private static unique(names: readonly string[]): string[] {
-		return names.filter((name, index) => names.indexOf(name) === index);
 	}
 
 	private static without<T>(

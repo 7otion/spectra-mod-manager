@@ -13,6 +13,7 @@ import {
 	NexusStore,
 	ProfilesStore,
 	SettingsStore,
+	TagsStore,
 	type KeyAdoption,
 	type PlannedEntry,
 } from '@/lib/store';
@@ -118,6 +119,7 @@ export class V1Import {
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #libraryScanStore = LibraryScanStore.get();
 	readonly #settingsStore = SettingsStore.get();
+	readonly #tagsStore = TagsStore.get();
 
 	step = $state<V1Step>('source');
 	folder = $state<string | null>(null);
@@ -365,12 +367,7 @@ export class V1Import {
 				modOf,
 				tx
 			);
-			summary.tags = await V1Import.writeTags(
-				game.app_id,
-				data,
-				modOf,
-				tx
-			);
+			summary.tags = await this.writeTags(game.app_id, data, modOf, tx);
 		});
 		if (data.nexus_api_key && !this.#nexusStore.isConnected)
 			summary.nexus = await this.#nexusStore.adopt(data.nexus_api_key);
@@ -452,7 +449,7 @@ export class V1Import {
 		return changed.length;
 	}
 
-	private static async writeTags(
+	private async writeTags(
 		gameId: number,
 		data: V1Data,
 		modOf: (id: string) => Mod | null,
@@ -471,7 +468,7 @@ export class V1Import {
 			const mod = modOf(id);
 			return mod && names.length ? [{ mod, names }] : [];
 		});
-		await LibraryScanStore.applyTags(gameId, tagged, tx);
+		await this.#tagsStore.applyTags(gameId, tagged, tx);
 		return V1Import.unique(tagged.flatMap(({ names }) => names)).length;
 	}
 

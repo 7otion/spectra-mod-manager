@@ -15,6 +15,7 @@ import {
 	LibraryStore,
 	NexusStore,
 	SettingsStore,
+	TagsStore,
 } from '@/lib/store';
 import { TransferRate } from '@/lib/transfer-rate.svelte';
 import { logError, toastError } from '@/lib/utils';
@@ -83,6 +84,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 	readonly #scanStore = LibraryScanStore.get();
 	readonly #nexusStore = NexusStore.get();
 	readonly #settingsStore = SettingsStore.get();
+	readonly #tagsStore = TagsStore.get();
 	readonly #rows = this.query(() =>
 		Download.query()
 			.where('game_id', this.#gamesStore.currentId)
@@ -311,7 +313,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 				await this.#nexusStore.applyRequirements(mod, details);
 		if (details?.tags.length)
 			await Model.database.transaction((tx) =>
-				LibraryScanStore.applyTags(
+				this.#tagsStore.applyTags(
 					download.game_id,
 					mods.map((mod) => ({ mod, names: details.tags })),
 					tx
