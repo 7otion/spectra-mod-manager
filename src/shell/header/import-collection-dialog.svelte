@@ -14,6 +14,7 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import { parseWorkshopId } from '@/lib/steam-links';
 	import { SettingsStore } from '@/lib/store';
+	import { fromUnix } from '@/lib/values';
 
 	import { CollectionImport } from './collection-import.svelte';
 	import CollectionItemRow from './collection-item-row.svelte';
@@ -127,9 +128,7 @@
 						{t('library.importCollection.meta', {
 							author: collection.author_name,
 							count: collection.items.length,
-							date: formatDate(
-								new Date(collection.updated_at * 1000)
-							),
+							date: formatDate(fromUnix(collection.updated_at)),
 						})}
 					</span>
 				</span>

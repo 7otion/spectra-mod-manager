@@ -3,11 +3,12 @@
 
 	import { formatSize, t } from '@/lib/i18n';
 	import { LibraryStore, WorkshopDownloadsStore } from '@/lib/store';
+	import { toUnix } from '@/lib/values';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
 	const libraryStore = LibraryStore.get();
-	const downloadsStore = WorkshopDownloadsStore.get();
+	const workshopDownloadsStore = WorkshopDownloadsStore.get();
 
 	const mods = $derived(
 		libraryStore.list.filter(
@@ -20,13 +21,11 @@
 
 	async function update(): Promise<void> {
 		open = false;
-		await downloadsStore.forceUpdate(
+		await workshopDownloadsStore.forceUpdate(
 			mods.map((mod) => ({
 				source_ref: mod.source_ref,
 				title: mod.displayTitle,
-				installed_updated_at: mod.installed_updated_at
-					? Math.floor(mod.installed_updated_at.getTime() / 1000)
-					: null,
+				installed_updated_at: toUnix(mod.installed_updated_at),
 			}))
 		);
 	}
