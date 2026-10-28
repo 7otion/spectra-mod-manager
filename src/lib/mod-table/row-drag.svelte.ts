@@ -44,6 +44,7 @@ export type RowDragOptions = {
 export type DragTable<Row> = {
 	readonly rows: readonly Row[];
 	readonly keys: readonly number[];
+	readonly baseRows: readonly Row[];
 	readonly baseKeys: readonly number[];
 	readonly rowHeight: number;
 	readonly lineInset: number;
@@ -55,18 +56,13 @@ export type DragTable<Row> = {
 	heightOf(row: Row): number;
 };
 
-type Slot = {
-	key: number;
-	mid: number;
-};
-
 type Block = {
 	keys: readonly number[];
 	offsets: Record<number, number>;
-	height: number;
 	grabbedOffset: number;
-	above: Slot[];
-	below: Slot[];
+	others: readonly number[];
+	mids: readonly number[];
+	at: number;
 };
 
 const FLASH_MS = 1200;
@@ -286,38 +282,33 @@ export class RowDrag<Row> implements DragHost {
 	private liftBlock(payload: DragPayload): void {
 		const table = this.#table;
 		const offsets: Record<number, number> = {};
-		let height = 0;
+		let offset = 0;
 		for (const key of payload.keys) {
-			offsets[key] = height;
-			height += table.heightOf(table.rowByKey(key)!);
+			offsets[key] = offset;
+			offset += table.heightOf(table.rowByKey(key)!);
 		}
-		const above: Slot[] = [];
-		const below: Slot[] = [];
+		const others: number[] = [];
+		const mids: number[] = [];
 		let start = table.virtualList.paddingStart;
-		let grabbedTop = start;
-		let isBelow = false;
-		for (const key of table.baseKeys) {
-			const rowHeight = table.heightOf(table.rowByKey(key)!);
-			if (key === payload.grabbed) {
-				grabbedTop = start;
-				isBelow = true;
-			} else if (!this.#lifted.has(key))
-				(isBelow ? below : above).push({
-					key,
-					mid: start + rowHeight / 2,
-				});
+		let blockTop = start;
+		for (const row of table.baseRows) {
+			const key = table.keyOf(row);
+			if (key === payload.grabbed) blockTop = start;
+			if (this.#lifted.has(key)) continue;
+			const rowHeight = table.heightOf(row);
+			others.push(key);
+			mids.push(start + rowHeight / 2);
 			start += rowHeight;
 		}
-		const grabbedOffset = offsets[payload.grabbed];
 		this.#block = {
 			keys: payload.keys,
 			offsets,
-			height,
-			grabbedOffset,
-			above,
-			below,
+			grabbedOffset: offsets[payload.grabbed],
+			others,
+			mids,
+			at: -1,
 		};
-		this.placeBlock(grabbedTop - grabbedOffset);
+		this.placeBlock(blockTop);
 	}
 
 	private follow(
@@ -340,16 +331,14 @@ export class RowDrag<Row> implements DragHost {
 		const block = this.#block!;
 		this.lift = { top, offsets: block.offsets };
 		let at = 0;
-		for (const slot of block.above) if (slot.mid <= top) at++;
-		for (const slot of block.below) if (slot.mid < top + block.height) at++;
-		const others = [...block.above, ...block.below].map((slot) => slot.key);
-		const next = [
-			...others.slice(0, at),
+		while (at < block.mids.length && block.mids[at] <= top) at++;
+		if (at === block.at) return;
+		block.at = at;
+		this.preview = [
+			...block.others.slice(0, at),
 			...block.keys,
-			...others.slice(at),
+			...block.others.slice(at),
 		];
-		if (!this.preview || !RowDrag.sameOrder(next, this.preview))
-			this.preview = next;
 	}
 
 	private showGhost(payload: DragPayload): void {

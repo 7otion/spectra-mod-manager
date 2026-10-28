@@ -199,25 +199,32 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 		if (this.selection) this.followSelection(this.selection);
 	}
 
-	readonly #baseRows = $derived.by(() => this.#options.rows());
+	readonly baseRows = $derived.by(() => this.#options.rows());
 	readonly baseKeys = $derived.by(() =>
-		this.#baseRows.map(this.#options.keyOf)
+		this.baseRows.map(this.#options.keyOf)
+	);
+	readonly #rowsByKey = $derived(
+		Map.groupBy(this.baseRows, (row) => this.#options.keyOf(row))
+	);
+	readonly #basePositions = $derived(
+		Object.fromEntries(
+			this.baseKeys.map((key, position) => [key, position])
+		) as Record<number, number>
 	);
 	readonly rows = $derived.by((): readonly Row[] => {
 		const preview = this.drag?.preview;
-		if (!preview) return this.#baseRows;
+		if (!preview) return this.baseRows;
 		const keyOf = this.#options.keyOf;
-		const byKey = Object.fromEntries(
-			this.#baseRows.map((row) => [keyOf(row), row])
-		) as Record<number, Row>;
-		const previewed = preview.flatMap((key) => byKey[key] ?? []);
-		if (previewed.length === this.#baseRows.length) return previewed;
+		const previewed = preview.flatMap(
+			(key) => this.#rowsByKey.get(key) ?? []
+		);
+		if (previewed.length === this.baseRows.length) return previewed;
 		const placed = Object.fromEntries(
 			preview.map((key) => [key, true])
 		) as Record<number, true>;
 		return [
 			...previewed,
-			...this.#baseRows.filter((row) => !(keyOf(row) in placed)),
+			...this.baseRows.filter((row) => !(keyOf(row) in placed)),
 		];
 	});
 	readonly keys = $derived.by(() => this.rows.map(this.#options.keyOf));
@@ -249,7 +256,12 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	readonly #heightsKey = $derived.by(() => {
 		const heightOf = this.#options.heightOf;
 		if (!heightOf) return '';
-		return this.rows.map((row) => heightOf(row) ?? '').join(',');
+		return this.rows
+			.flatMap((row, index) => {
+				const height = heightOf(row);
+				return height === null ? [] : [`${index}:${height}`];
+			})
+			.join(',');
 	});
 	readonly rowHeight = $derived.by(
 		() =>
@@ -272,9 +284,7 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 		);
 		if (!this.drag?.preview) return visible;
 		const keyOf = this.#options.keyOf;
-		const basePosition = Object.fromEntries(
-			this.baseKeys.map((key, position) => [key, position])
-		) as Record<number, number>;
+		const basePosition = this.#basePositions;
 		return visible.toSorted(
 			(a, b) =>
 				(basePosition[keyOf(a.row)] ?? 0) -
@@ -351,10 +361,19 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	}
 
 	rowByKey(key: number): Row | null {
-		return (
-			this.#baseRows.find((row) => this.#options.keyOf(row) === key) ??
-			null
-		);
+		return this.#rowsByKey.get(key)?.[0] ?? null;
+	}
+
+	dropPositionOf(index: number): number {
+		for (
+			let above = Math.min(index, this.rows.length) - 1;
+			above >= 0;
+			above--
+		) {
+			const row = this.rows[above];
+			if (this.isModRow(row)) return this.numberOf(row, above) + 1;
+		}
+		return 1;
 	}
 
 	openDetails(mod: Mod): void {
@@ -414,12 +433,9 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 			return;
 		}
 		if (event.defaultPrevented) return;
+		if (event.key !== 'Escape' && ModTable.isInDialog(event.target)) return;
 		const isPicking = page.isPicking?.() ?? false;
-		if (
-			event.key === 'Escape' &&
-			isPicking &&
-			this.#detailsModId === null
-		) {
+		if (event.key === 'Escape' && isPicking && this.detailsMod === null) {
 			const picker = page.picker!;
 			if (picker.isDragging) return;
 			if (picker.selection.count) picker.selection.clear();
@@ -443,7 +459,8 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	handleKeydown(event: KeyboardEvent): void {
 		if (event.defaultPrevented || this.drag?.isSource) return;
 		if (event.key === 'Escape') {
-			if (this.#detailsModId !== null) this.closeDetails();
+			if (ModTable.isTyping(event.target)) return;
+			if (this.detailsMod !== null) this.closeDetails();
 			else if (this.#noticesStore.detailsMod)
 				this.#noticesStore.closeDetails();
 			else if (this.#noticesStore.isOpen) this.#noticesStore.close();
@@ -515,7 +532,10 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 			const only = selection.only;
 			if (only === null) return;
 			untrack(() => {
-				if (this.#detailsModId === null) return;
+				if (this.detailsMod === null) {
+					this.closeDetails();
+					return;
+				}
 				const mod = this.modByKey(only);
 				if (mod) this.#detailsModId = mod.id;
 			});
@@ -523,19 +543,16 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	}
 
 	private defaultWidths(): Record<ModColumn, string> {
-		const mods = this.#libraryStore.list;
-		const hasTags = mods.some(
-			(mod) => this.#libraryStore.tagsOf(mod).length
-		);
-		const hasProfiles = mods.some(
-			(mod) => !this.#libraryStore.isUnused(mod)
-		);
 		return {
 			author: 'minmax(0,1fr)',
-			tags: hasTags ? 'minmax(0,1.3fr)' : '2.5rem',
+			tags: this.#libraryStore.hasTaggedMods
+				? 'minmax(0,1.3fr)'
+				: '2.5rem',
 			source: `${SOURCE_ICON_SIZES[this.layout.coverSize]}px`,
 			mod: 'minmax(0,4fr)',
-			profiles: hasProfiles ? 'minmax(0,1.5fr)' : '5rem',
+			profiles: this.#libraryStore.hasUsedMods
+				? 'minmax(0,1.5fr)'
+				: '5rem',
 			size: '64px',
 			updated: '80px',
 			added: '72px',
@@ -550,6 +567,13 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 			target instanceof Element &&
 			target.closest('button, a, [role="button"], [role="checkbox"]') !==
 				null
+		);
+	}
+
+	static isInDialog(target: EventTarget | null): boolean {
+		return (
+			target instanceof Element &&
+			target.closest('[role="dialog"], [role="alertdialog"]') !== null
 		);
 	}
 
