@@ -6,9 +6,11 @@ import {
 	LibraryStore,
 	NoticesStore,
 	ProfilesStore,
+	TagsStore,
 	UiStateStore,
-	type UiStateField,
 } from '@/lib/store';
+import { UiStateField } from '@/lib/ui-state-field';
+import { isOneOf } from '@/lib/values';
 
 export const LIBRARY_SCOPES = ['all', 'has', 'lacks'] as const;
 export type LibraryScope = (typeof LIBRARY_SCOPES)[number];
@@ -56,43 +58,41 @@ export class LibraryFilterStore extends ConnectionStore {
 			(a.added_at?.getTime() ?? 0) - (b.added_at?.getTime() ?? 0),
 	};
 
-	private static readonly scopeField: UiStateField<LibraryScope> = {
-		key: 'library.scope',
-		initial: 'all',
-		is: (value): value is LibraryScope =>
-			LIBRARY_SCOPES.some((scope) => scope === value),
-	};
+	private static readonly scopeField = UiStateField.oneOf(
+		'library.scope',
+		LIBRARY_SCOPES,
+		'all'
+	);
 
-	private static readonly scopeProfileField: UiStateField<number | null> = {
-		key: 'library.scope_profile_id',
-		initial: null,
-		is: (value): value is number | null =>
-			value === null || Number.isInteger(value),
-	};
+	private static readonly scopeProfileField = new UiStateField<number | null>(
+		'library.scope_profile_id',
+		null,
+		(value): value is number | null =>
+			value === null || Number.isInteger(value)
+	);
 
-	private static readonly sortField: UiStateField<ModSort> = {
-		key: 'library.sort',
-		initial: 'updated',
-		is: (value): value is ModSort =>
-			MOD_SORTS.some((sort) => sort === value),
-	};
+	private static readonly sortField = UiStateField.oneOf(
+		'library.sort',
+		MOD_SORTS,
+		'updated'
+	);
 
-	private static readonly isDescendingField: UiStateField<boolean> = {
-		key: 'library.sort_descending',
-		initial: true,
-		is: (value): value is boolean => typeof value === 'boolean',
-	};
+	private static readonly isDescendingField = UiStateField.boolean(
+		'library.sort_descending',
+		true
+	);
 
 	readonly #libraryStore = LibraryStore.get();
 	readonly #noticesStore = NoticesStore.get();
 	readonly #uiStateStore = UiStateStore.get();
 	readonly #profilesStore = ProfilesStore.get();
+	readonly #tagsStore = TagsStore.get();
 
 	#search = $state('');
+	#tagIds = $state.raw<readonly number[]>([]);
 
 	sources = $state.raw<readonly LibrarySource[]>([]);
 	states = $state.raw<readonly ModState[]>([]);
-	tagIds = $state.raw<readonly number[]>([]);
 
 	readonly scope = $derived(
 		this.#uiStateStore.get(LibraryFilterStore.scopeField)
@@ -110,6 +110,10 @@ export class LibraryFilterStore extends ConnectionStore {
 			this.#profilesStore.active
 		);
 	});
+
+	readonly tagIds = $derived(
+		this.#tagIds.filter((tagId) => this.#tagsStore.byId(tagId) !== null)
+	);
 
 	readonly isFiltered = $derived(
 		this.#search.trim() !== '' ||
@@ -176,7 +180,7 @@ export class LibraryFilterStore extends ConnectionStore {
 	}
 
 	toggleTag(tagId: number): void {
-		this.tagIds = LibraryFilterStore.toggled(this.tagIds, tagId);
+		this.#tagIds = LibraryFilterStore.toggled(this.tagIds, tagId);
 	}
 
 	clearSources(): void {
@@ -188,7 +192,7 @@ export class LibraryFilterStore extends ConnectionStore {
 	}
 
 	clearTags(): void {
-		this.tagIds = [];
+		this.#tagIds = [];
 	}
 
 	async sortBy(sort: ModSort): Promise<void> {
@@ -229,7 +233,7 @@ export class LibraryFilterStore extends ConnectionStore {
 				scope &&
 				states &&
 				tagIds &&
-				LibraryFilterStore.isLibrarySource(mod.source)
+				isOneOf(LIBRARY_SOURCES, mod.source)
 			)
 				counts.sources[mod.source]++;
 			if (scope && sources && tagIds)
@@ -287,14 +291,8 @@ export class LibraryFilterStore extends ConnectionStore {
 		}
 	}
 
-	private static isLibrarySource(source: ModSource): source is LibrarySource {
-		return LIBRARY_SOURCES.some(
-			(librarySource) => librarySource === source
-		);
-	}
-
 	private static unique<T>(values: readonly T[]): T[] {
-		return values.filter((value, index) => values.indexOf(value) === index);
+		return [...Map.groupBy(values, (value) => value).keys()];
 	}
 
 	private static toggled<T>(values: readonly T[], value: T): T[] {
