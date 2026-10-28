@@ -98,13 +98,13 @@
 		<ContextMenu.Content>
 			<ContextMenu.Item onSelect={startRename}>
 				<PencilIcon />
-				{t('common.renameEllipsis')}
+				{t('common.rename')}
 			</ContextMenu.Item>
 			<ColorSubmenu {color} onpick={recolor} oncustom={onpickcolor} />
 			<ContextMenu.Separator />
 			<ContextMenu.Item variant="destructive" onSelect={ondelete}>
 				<Trash2Icon />
-				{t('common.deleteEllipsis')}
+				{t('common.delete')}
 			</ContextMenu.Item>
 		</ContextMenu.Content>
 	</ContextMenu.Root>

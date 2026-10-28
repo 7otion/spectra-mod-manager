@@ -151,7 +151,7 @@
 			onclick={startRename}
 		/>
 		<IconAction
-			label={t('common.deleteEllipsis')}
+			label={t('common.delete')}
 			icon={Trash2Icon}
 			onclick={ondelete}
 			isDanger

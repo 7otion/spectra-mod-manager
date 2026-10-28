@@ -192,7 +192,7 @@
 						onclick={() => (deletingMany = selected)}
 					>
 						<Trash2Icon />
-						{t('common.deleteEllipsis')}
+						{t('common.delete')}
 					</Button>
 					<Button
 						variant="ghost"

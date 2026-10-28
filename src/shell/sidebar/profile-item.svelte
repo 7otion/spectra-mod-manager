@@ -102,7 +102,7 @@
 					disabled={isActive}
 					onSelect={ondelete}
 				>
-					{t('common.deleteEllipsis')}
+					{t('common.delete')}
 				</ContextMenu.Item>
 			</ContextMenu.Content>
 		</ContextMenu.Root>

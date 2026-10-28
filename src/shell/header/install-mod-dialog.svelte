@@ -355,7 +355,7 @@
 					size="sm"
 					onclick={() => install.changeSource()}
 				>
-					{t('common.changeEllipsis')}
+					{t('common.change')}
 				</Button>
 			</div>
 

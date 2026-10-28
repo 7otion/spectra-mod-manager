@@ -120,7 +120,7 @@
 					size="sm"
 					onclick={changeGameFolder}
 				>
-					{t('common.changeEllipsis')}
+					{t('common.change')}
 				</Button>
 			</div>
 		</SettingRow>
@@ -156,7 +156,7 @@
 						disabled={folderMove !== null}
 						onclick={() => change(folder.column)}
 					>
-						{t('common.changeEllipsis')}
+						{t('common.change')}
 					</Button>
 				</div>
 			</SettingRow>
