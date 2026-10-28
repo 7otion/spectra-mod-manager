@@ -15,41 +15,44 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import { WorkshopDownloadsStore, type WorkshopDownload } from '@/lib/store';
 	import { cn } from '@/lib/utils';
+	import { VirtualList } from '@/lib/virtual-list.svelte';
 
-	const downloadsStore = WorkshopDownloadsStore.get();
+	const ROW_HEIGHT = 32;
+	const LIST_PADDING = 4;
+
+	const workshopDownloadsStore = WorkshopDownloadsStore.get();
 
 	let onlyProblems = $state(false);
 	let isConfirmingStop = $state(false);
+	let viewport = $state<HTMLElement | null>(null);
 
 	const rows = $derived(
 		onlyProblems
-			? downloadsStore.items.filter((item) => isProblem(item))
-			: downloadsStore.items
+			? workshopDownloadsStore.problems
+			: workshopDownloadsStore.items
+	);
+	const virtualList = new VirtualList({
+		count: () => rows.length,
+		scrollElement: () => viewport,
+		itemSize: () => ROW_HEIGHT,
+		itemKey: (index) => rows[index]?.source_ref ?? index,
+		paddingStart: LIST_PADDING,
+		paddingEnd: LIST_PADDING,
+	});
+	const visibleRows = $derived(
+		virtualList.items.flatMap((virtual) => {
+			const item = rows[virtual.index];
+			return item ? [{ item, top: virtual.start }] : [];
+		})
 	);
 	const timeLeft = $derived.by(() => {
-		const seconds = downloadsStore.secondsLeft;
+		const seconds = workshopDownloadsStore.secondsLeft;
 		if (seconds === null) return null;
 		if (seconds < 60) return t('workshopDownloads.lessThanMinute');
 		return t('workshopDownloads.minutesLeft', {
 			minutes: Math.ceil(seconds / 60),
 		});
 	});
-
-	function isProblem(item: WorkshopDownload): boolean {
-		return (
-			item.status === 'subscribe_failed' ||
-			item.status === 'update_failed' ||
-			item.status === 'unsubscribed'
-		);
-	}
-
-	function isDone(item: WorkshopDownload): boolean {
-		return (
-			item.status === 'installed' ||
-			item.status === 'updated' ||
-			item.status === 'up_to_date'
-		);
-	}
 
 	function statusText(item: WorkshopDownload): string {
 		if (item.status === 'downloading' && item.total_bytes)
@@ -63,40 +66,46 @@
 
 	async function stop(): Promise<void> {
 		isConfirmingStop = false;
-		await downloadsStore.stop();
+		await workshopDownloadsStore.stop();
 	}
 </script>
 
 <Dialog.Root
 	bind:open={
-		() => downloadsStore.isOpen,
-		(isOpen) => (downloadsStore.isOpen = isOpen)
+		() => workshopDownloadsStore.isOpen,
+		(isOpen) => (workshopDownloadsStore.isOpen = isOpen)
 	}
 >
 	<Dialog.Content class="sm:max-w-[520px]" showCloseButton={false}>
 		<Dialog.Header>
 			<Dialog.Title>
-				{downloadsStore.isFinished
-					? t(`workshopDownloads.finished.${downloadsStore.kind}`)
-					: t(`workshopDownloads.title.${downloadsStore.kind}`)}
+				{workshopDownloadsStore.isFinished
+					? t(
+							`workshopDownloads.finished.${workshopDownloadsStore.kind}`
+						)
+					: t(
+							`workshopDownloads.title.${workshopDownloadsStore.kind}`
+						)}
 			</Dialog.Title>
 			<Dialog.Description>
-				{t(`workshopDownloads.description.${downloadsStore.kind}`)}
+				{t(
+					`workshopDownloads.description.${workshopDownloadsStore.kind}`
+				)}
 			</Dialog.Description>
 		</Dialog.Header>
 		<Button
 			variant="ghost"
 			size="icon-sm"
 			class="absolute top-4 right-4"
-			aria-label={downloadsStore.isActive
+			aria-label={workshopDownloadsStore.isActive
 				? t('workshopDownloads.minimise')
 				: t('common.close')}
 			onclick={() =>
-				downloadsStore.isActive
-					? (downloadsStore.isOpen = false)
-					: downloadsStore.dismiss()}
+				workshopDownloadsStore.isActive
+					? (workshopDownloadsStore.isOpen = false)
+					: workshopDownloadsStore.dismiss()}
 		>
-			{#if downloadsStore.isActive}
+			{#if workshopDownloadsStore.isActive}
 				<Minimize2Icon />
 			{:else}
 				<XIcon />
@@ -107,18 +116,18 @@
 			<Message
 				key="workshopDownloads.done"
 				values={{
-					done: downloadsStore.done,
-					total: downloadsStore.total,
+					done: workshopDownloadsStore.done,
+					total: workshopDownloadsStore.total,
 				}}
 			>
 				{#snippet value(text)}
 					<b class="text-xl font-semibold text-foreground">{text}</b>
 				{/snippet}
 			</Message>
-			{#if downloadsStore.failed}
+			{#if workshopDownloadsStore.failed}
 				<span>
 					· {t('workshopDownloads.failed', {
-						count: downloadsStore.failed,
+						count: workshopDownloadsStore.failed,
 					})}
 				</span>
 			{/if}
@@ -127,66 +136,72 @@
 			{/if}
 		</p>
 		<Progress
-			value={downloadsStore.done + downloadsStore.failed}
-			max={downloadsStore.total || 1}
+			value={workshopDownloadsStore.done + workshopDownloadsStore.failed}
+			max={workshopDownloadsStore.total || 1}
 		/>
 
 		<div
 			class="max-h-[min(300px,40vh)] min-w-0 overflow-y-auto rounded-lg bg-tone-1"
+			bind:this={viewport}
 		>
-			<ul class="flex flex-col py-1">
-				{#each rows as item (item.source_ref)}
-					<li
-						class={cn(
-							'flex h-8 items-center gap-3 px-3 text-sm',
-							item.status === 'queued' && 'text-muted-foreground'
-						)}
-					>
-						{#if item.status === 'downloading'}
-							<Spinner class="size-3.5" />
-						{:else if isDone(item)}
-							<CheckIcon
-								class={cn(
-									'size-3.5',
-									item.status === 'up_to_date'
-										? 'text-status-ok'
-										: 'text-status-update'
-								)}
-							/>
-						{:else if isProblem(item)}
-							<XIcon class="size-3.5 text-status-missing" />
-						{:else}
-							<span
-								class="mx-0.5 size-2.5 rounded-full border-[1.5px] border-current"
-							></span>
-						{/if}
-						<span
-							class="min-w-0 flex-1 truncate"
-							title={item.error}
-						>
-							{item.title}
-						</span>
-						<span
+			{#if !rows.length}
+				<p class="px-3 py-3 text-sm text-muted-foreground">
+					{t('workshopDownloads.noProblems')}
+				</p>
+			{:else}
+				<ul class="relative" style:height="{virtualList.totalSize}px">
+					{#each visibleRows as { item, top } (item.source_ref)}
+						<li
 							class={cn(
-								'shrink-0 text-right font-semibold tabular-nums',
-								item.status === 'up_to_date' &&
-									'text-status-ok',
-								(item.status === 'installed' ||
-									item.status === 'updated' ||
-									item.status === 'downloading') &&
-									'text-status-update',
-								isProblem(item) && 'text-status-missing'
+								'absolute inset-x-0 top-0 flex h-8 items-center gap-3 px-3 text-sm',
+								item.status === 'queued' &&
+									'text-muted-foreground'
 							)}
+							style:transform="translateY({top}px)"
 						>
-							{statusText(item)}
-						</span>
-					</li>
-				{:else}
-					<li class="px-3 py-2 text-sm text-muted-foreground">
-						{t('workshopDownloads.noProblems')}
-					</li>
-				{/each}
-			</ul>
+							{#if item.status === 'downloading'}
+								<Spinner class="size-3.5" />
+							{:else if WorkshopDownloadsStore.isDone(item)}
+								<CheckIcon
+									class={cn(
+										'size-3.5',
+										item.status === 'up_to_date'
+											? 'text-status-ok'
+											: 'text-status-update'
+									)}
+								/>
+							{:else if WorkshopDownloadsStore.isProblem(item)}
+								<XIcon class="size-3.5 text-status-missing" />
+							{:else}
+								<span
+									class="mx-0.5 size-2.5 rounded-full border-[1.5px] border-current"
+								></span>
+							{/if}
+							<span
+								class="min-w-0 flex-1 truncate"
+								title={item.error}
+							>
+								{item.title}
+							</span>
+							<span
+								class={cn(
+									'shrink-0 text-right font-semibold tabular-nums',
+									item.status === 'up_to_date' &&
+										'text-status-ok',
+									(item.status === 'installed' ||
+										item.status === 'updated' ||
+										item.status === 'downloading') &&
+										'text-status-update',
+									WorkshopDownloadsStore.isProblem(item) &&
+										'text-status-missing'
+								)}
+							>
+								{statusText(item)}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</div>
 
 		<Field.Field orientation="horizontal">
@@ -200,11 +215,11 @@
 		</Field.Field>
 
 		<Dialog.Footer class="sm:justify-between">
-			{#if downloadsStore.isActive}
-				{#if downloadsStore.canStop}
+			{#if workshopDownloadsStore.isActive}
+				{#if workshopDownloadsStore.canStop}
 					<Button
 						variant="destructive-outline"
-						disabled={downloadsStore.isStopping}
+						disabled={workshopDownloadsStore.isStopping}
 						onclick={() => (isConfirmingStop = true)}
 					>
 						{t('workshopDownloads.stop')}
@@ -214,13 +229,13 @@
 				{/if}
 				<Button
 					variant="secondary"
-					onclick={() => (downloadsStore.isOpen = false)}
+					onclick={() => (workshopDownloadsStore.isOpen = false)}
 				>
 					{t('workshopDownloads.background')}
 				</Button>
 			{:else}
 				<span></span>
-				<Button onclick={() => downloadsStore.dismiss()}>
+				<Button onclick={() => workshopDownloadsStore.dismiss()}>
 					{t('common.close')}
 				</Button>
 			{/if}
@@ -236,7 +251,7 @@
 			>
 			<AlertDialog.Description>
 				{t('workshopDownloads.stopConfirm.description', {
-					count: downloadsStore.pending.length,
+					count: workshopDownloadsStore.pending.length,
 				})}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
