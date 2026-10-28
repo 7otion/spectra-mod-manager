@@ -142,12 +142,15 @@
 									'min-w-44 border-b border-white/6 px-3 py-2 text-left align-top font-normal',
 									row.is_winner && 'bg-status-ok/8',
 									row.mod_id === activeModId &&
-										'border-x border-x-pink/50 bg-pink-tint'
+										'border-x border-x-pink/50'
 								)}
 							>
 								<span class="flex items-baseline gap-2">
 									<span
-										class="min-w-0 truncate font-semibold text-foreground"
+										class={cn(
+											'min-w-0 truncate font-semibold text-foreground',
+											row.mod_id === activeModId && 'text-pink'
+										)}
 									>
 										{titleOf(row.mod_id)}
 									</span>
