@@ -15,7 +15,13 @@
 		NOTICE_CATEGORY_SPECS,
 		type NoticeCategory,
 	} from '@/lib/notices/categories';
-	import { LoadOrderStore, NoticesStore, type Notice } from '@/lib/store';
+	import {
+		GroupsStore,
+		LoadOrderStore,
+		NoticesStore,
+		type Notice,
+		type OrderNotice,
+	} from '@/lib/store';
 
 	import NoticeEntry from './notice-entry.svelte';
 	import { categoryIcon, scopeChip } from './notice-parts.svelte';
@@ -33,6 +39,7 @@
 	let { category, notices, resolved, onremove, onsubscribe }: Props =
 		$props();
 
+	const groupsStore = GroupsStore.get();
 	const loadOrderStore = LoadOrderStore.get();
 	const noticesStore = NoticesStore.get();
 
@@ -41,6 +48,7 @@
 	let isExpanded = $state(false);
 	let isConfirmingSeen = $state(false);
 	let isConfirmingMoveAll = $state(false);
+	let moving = $state.raw<OrderNotice | null>(null);
 
 	const groupedMoves = $derived(
 		notices.filter(
@@ -53,12 +61,52 @@
 
 	const isCollapsed = $derived(noticesStore.collapsed.has(category));
 	const all = $derived([...notices, ...resolved]);
+	const resolvedKeys = $derived(
+		Map.groupBy(resolved, (notice) => notice.key)
+	);
 	const isEmpty = $derived(!all.length);
 	const shown = $derived(
 		spec.group === 'know' && !isExpanded
 			? all.slice(0, FOLDED_ENTRIES)
 			: all
 	);
+	const moveText = $derived.by(() => {
+		if (!moving) return '';
+		const move = loadOrderStore.moveOf(moving.mod, moving.requirement);
+		if (!move) return '';
+		switch (move.kind) {
+			case 'group':
+				return t('notices.moveToFix.group', {
+					group: move.group!.name,
+					count: groupsStore.linkedProfiles(move.group!).length,
+				});
+			case 'block':
+				return t('notices.moveToFix.block', {
+					group: move.group!.name,
+					profile: move.profile.name,
+				});
+			case 'entry':
+				return t('notices.moveToFix.entry', {
+					profile: move.profile.name,
+				});
+		}
+	});
+
+	async function moveToFix(): Promise<void> {
+		const notice = moving!;
+		moving = null;
+		await loadOrderStore.moveAfter(notice.mod, notice.requirement);
+	}
+
+	async function moveAllToFix(): Promise<void> {
+		isConfirmingMoveAll = false;
+		await noticesStore.moveAllToFix();
+	}
+
+	async function markAllSeen(): Promise<void> {
+		isConfirmingSeen = false;
+		await noticesStore.markAllSeen();
+	}
 </script>
 
 <section
@@ -101,7 +149,7 @@
 				<span class="truncate text-[13px] font-bold">
 					{t(`notices.categories.${category}.name`)}
 				</span>
-				<span class="font-mono text-[11.5px] text-muted-foreground">
+				<span class="font-mono text-2xs text-muted-foreground">
 					{notices.length}
 				</span>
 				{#if spec.isPlanned}
@@ -156,9 +204,10 @@
 			{#each shown as notice (notice.key)}
 				<NoticeEntry
 					{notice}
-					isResolved={resolved.includes(notice)}
+					isResolved={resolvedKeys.has(notice.key)}
 					{onremove}
 					{onsubscribe}
+					onmove={(orderNotice) => (moving = orderNotice)}
 				/>
 			{/each}
 		</ul>
@@ -197,10 +246,30 @@
 			</AlertDialog.Header>
 			<AlertDialog.Footer>
 				<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-				<AlertDialog.Action
-					onclick={() => void noticesStore.moveAllToFix()}
-				>
+				<AlertDialog.Action onclick={moveAllToFix}>
 					{t('notices.moveAllToFix.confirm')}
+				</AlertDialog.Action>
+			</AlertDialog.Footer>
+		</AlertDialog.Content>
+	</AlertDialog.Root>
+	<AlertDialog.Root
+		open={moving !== null}
+		onOpenChange={(isOpen) => !isOpen && (moving = null)}
+	>
+		<AlertDialog.Content>
+			<AlertDialog.Header>
+				<AlertDialog.Title>
+					{t('notices.moveToFix.title', {
+						mod: moving?.mod.displayTitle ?? '',
+						requirement: moving?.requirement.displayTitle ?? '',
+					})}
+				</AlertDialog.Title>
+				<AlertDialog.Description>{moveText}</AlertDialog.Description>
+			</AlertDialog.Header>
+			<AlertDialog.Footer>
+				<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
+				<AlertDialog.Action onclick={moveToFix}>
+					{t('notices.moveToFix.confirm')}
 				</AlertDialog.Action>
 			</AlertDialog.Footer>
 		</AlertDialog.Content>
@@ -218,7 +287,7 @@
 			</AlertDialog.Header>
 			<AlertDialog.Footer>
 				<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-				<AlertDialog.Action onclick={() => noticesStore.markAllSeen()}>
+				<AlertDialog.Action onclick={markAllSeen}>
 					{t('notices.markAllSeen.confirm')}
 				</AlertDialog.Action>
 			</AlertDialog.Footer>

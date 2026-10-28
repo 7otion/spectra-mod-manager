@@ -9,7 +9,6 @@
 	import LocateIcon from '@lucide/svelte/icons/locate';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
-	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
 
 	import { t } from '@/lib/i18n';
@@ -17,14 +16,12 @@
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
 	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
 	import type { Mod, ModDependency } from '@/lib/models';
-	import { nexusModPageUrl } from '@/lib/nexus-links';
 	import {
 		GamesStore,
-		GroupsStore,
 		LibraryStore,
-		LoadOrderStore,
 		NoticesStore,
 		type Notice,
+		type OrderNotice,
 	} from '@/lib/store';
 
 	import { reason } from './notice-parts.svelte';
@@ -34,17 +31,14 @@
 		isResolved: boolean;
 		onremove: (mod: Mod) => void;
 		onsubscribe: (requirements: readonly ModDependency[]) => void;
+		onmove: (notice: OrderNotice) => void;
 	};
 
-	let { notice, isResolved, onremove, onsubscribe }: Props = $props();
+	let { notice, isResolved, onremove, onsubscribe, onmove }: Props = $props();
 
 	const gamesStore = GamesStore.get();
-	const groupsStore = GroupsStore.get();
 	const libraryStore = LibraryStore.get();
-	const loadOrderStore = LoadOrderStore.get();
 	const noticesStore = NoticesStore.get();
-
-	let isConfirmingMove = $state(false);
 
 	const mod = $derived(notice.mod);
 	const isSeenKind = $derived(
@@ -60,27 +54,6 @@
 			? t('notices.number', { number: notice.number })
 			: t(`library.sources.${mod.source}`)
 	);
-	const moveText = $derived.by(() => {
-		if (notice.category !== 'order') return '';
-		const move = loadOrderStore.moveOf(notice.mod, notice.requirement);
-		if (!move) return '';
-		switch (move.kind) {
-			case 'group':
-				return t('notices.moveToFix.group', {
-					group: move.group!.name,
-					count: groupsStore.linkedProfiles(move.group!).length,
-				});
-			case 'block':
-				return t('notices.moveToFix.block', {
-					group: move.group!.name,
-					profile: move.profile.name,
-				});
-			case 'entry':
-				return t('notices.moveToFix.entry', {
-					profile: move.profile.name,
-				});
-		}
-	});
 	const resolvedText = $derived.by(() => {
 		switch (notice.category) {
 			case 'missing':
@@ -174,13 +147,12 @@
 					{@const nexusPages = notice.requirements.filter(
 						(requirement) =>
 							requirement.origin === 'nexus' &&
-							!LibraryStore.isExternal(requirement)
+							!requirement.isExternal
 					)}
 					{#if subscribable.length}
 						<Button
 							variant="secondary"
-							size="xs"
-							class="h-6.5"
+							size="xs-tall"
 							disabled={isWorking}
 							onclick={() => onsubscribe(subscribable)}
 						>
@@ -198,14 +170,11 @@
 					{#if nexusPages.length}
 						<Button
 							variant="secondary"
-							size="xs"
-							class="h-6.5"
+							size="xs-tall"
 							onclick={() => {
 								for (const requirement of nexusPages)
 									void openUrl(
-										nexusModPageUrl(
-											gamesStore.current?.nexus_domain ??
-												'',
+										gamesStore.nexusPageUrl(
 											requirement.required_ref
 										)
 									);
@@ -221,8 +190,7 @@
 					{#if mod.isMissing}
 						<Button
 							variant="secondary"
-							size="xs"
-							class="h-6.5"
+							size="xs-tall"
 							onclick={() => onremove(mod)}
 						>
 							<Trash2Icon />
@@ -231,8 +199,7 @@
 					{:else}
 						<Button
 							variant="secondary"
-							size="xs"
-							class="h-6.5"
+							size="xs-tall"
 							onclick={() => libraryStore.openFolder(mod)}
 						>
 							<FolderOpenIcon />
@@ -240,11 +207,11 @@
 						</Button>
 					{/if}
 				{:else if notice.category === 'order'}
+					{@const orderNotice = notice}
 					<Button
 						variant="secondary"
-						size="xs"
-						class="h-6.5"
-						onclick={() => (isConfirmingMove = true)}
+						size="xs-tall"
+						onclick={() => onmove(orderNotice)}
 					>
 						{#if notice.origin === 'steam'}
 							{@render sourceIcon('steam', 14)}
@@ -255,8 +222,7 @@
 				{:else if notice.category === 'nexus'}
 					<Button
 						variant="secondary"
-						size="xs"
-						class="h-6.5"
+						size="xs-tall"
 						onclick={() => mod.page_url && openUrl(mod.page_url)}
 					>
 						<ExternalLinkIcon />
@@ -264,8 +230,7 @@
 					</Button>
 					<Button
 						variant="ghost"
-						size="xs"
-						class="h-6.5"
+						size="xs-tall"
 						onclick={() => noticesStore.markSeen(mod)}
 					>
 						<CheckIcon />
@@ -274,8 +239,7 @@
 				{:else}
 					<Button
 						variant="secondary"
-						size="xs"
-						class="h-6.5"
+						size="xs-tall"
 						onclick={() => noticesStore.markSeen(mod)}
 					>
 						<CheckIcon />
@@ -284,8 +248,8 @@
 				{/if}
 				<Button
 					variant="ghost"
-					size="xs"
-					class="h-6.5 text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
+					size="xs-tall"
+					class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
 					onclick={() => noticesStore.locate(notice)}
 				>
 					<LocateIcon />
@@ -295,31 +259,3 @@
 		{/if}
 	</span>
 </li>
-
-{#if notice.category === 'order'}
-	<AlertDialog.Root bind:open={isConfirmingMove}>
-		<AlertDialog.Content>
-			<AlertDialog.Header>
-				<AlertDialog.Title>
-					{t('notices.moveToFix.title', {
-						mod: mod.displayTitle,
-						requirement: notice.requirement.displayTitle,
-					})}
-				</AlertDialog.Title>
-				<AlertDialog.Description>{moveText}</AlertDialog.Description>
-			</AlertDialog.Header>
-			<AlertDialog.Footer>
-				<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-				<AlertDialog.Action
-					onclick={() =>
-						loadOrderStore.moveAfter(
-							notice.mod,
-							notice.requirement
-						)}
-				>
-					{t('notices.moveToFix.confirm')}
-				</AlertDialog.Action>
-			</AlertDialog.Footer>
-		</AlertDialog.Content>
-	</AlertDialog.Root>
-{/if}
