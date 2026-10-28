@@ -5,14 +5,10 @@ import { untrack } from 'svelte';
 import {
 	Launch,
 	LaunchEntry,
-	ProfileEntry,
-	ProfileGroupDisabled,
 	Save,
-	Separator,
 	type LaunchMod,
 	type Mod,
 } from '@/lib/models';
-import { spreadKeys } from '@/lib/position';
 import {
 	GamesStore,
 	GroupsStore,
@@ -21,6 +17,7 @@ import {
 	LoadOrderStore,
 	ProfilesStore,
 	type ModRow,
+	type PlannedEntry,
 } from '@/lib/store';
 import { toUnix, unixNow } from '@/lib/values';
 
@@ -63,12 +60,6 @@ type SaveFile = {
 	file_name: string;
 	size_bytes: number;
 	modified_at: number;
-};
-
-type PlannedEntry = {
-	entry: Patch<ProfileEntry>;
-	disabled: number[];
-	separator: LaunchEntry | null;
 };
 
 const KEEP_LAUNCHES_FOR_SECONDS = 30 * 24 * 60 * 60;
@@ -324,43 +315,9 @@ export class SavesStore extends ConnectionStore {
 				});
 			}
 		}
-		await Model.database.transaction(async (tx) => {
-			const old = await ProfileEntry.query()
-				.where('profile_id', profile.id)
-				.toArray(tx);
-			await ProfileGroupDisabled.query()
-				.where('profile_id', profile.id)
-				.delete(tx);
-			await ProfileEntry.deleteMany(old, tx);
-			const separated = planned.filter((item) => item.separator !== null);
-			const separators = await Separator.createMany(
-				separated.map((item) => Separator.copyOf(item.separator!)),
-				tx
-			);
-			for (const [index, item] of separated.entries())
-				item.entry.separator_id = separators[index].id;
-			const positions = spreadKeys(planned.length);
-			await ProfileEntry.createMany(
-				planned.map((item, index) => ({
-					...item.entry,
-					profile_id: profile.id,
-					position: positions[index],
-				})),
-				tx
-			);
-			await ProfileGroupDisabled.createMany(
-				planned.flatMap((item) =>
-					item.entry.group_id === null
-						? []
-						: item.disabled.map((modId) => ({
-								profile_id: profile.id,
-								group_id: item.entry.group_id!,
-								mod_id: modId,
-							}))
-				),
-				tx
-			);
-		});
+		await Model.database.transaction((tx) =>
+			this.#loadOrderStore.replaceEntries(profile, planned, tx)
+		);
 	}
 
 	private compatibilityWith(launch: Launch): Compatibility {

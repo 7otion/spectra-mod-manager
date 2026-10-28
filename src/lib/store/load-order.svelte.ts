@@ -19,9 +19,18 @@ import {
 	type Profile,
 	type TagColor,
 } from '@/lib/models';
-import { keyAfter, keysBetween, rekeyed } from '@/lib/position';
+import { keyAfter, keysBetween, rekeyed, spreadKeys } from '@/lib/position';
 import { GroupsStore, LibraryStore, ProfilesStore } from '@/lib/store';
 import { isNameTaken } from '@/lib/utils';
+
+export type PlannedEntry = {
+	entry: Patch<ProfileEntry>;
+	disabled: number[];
+	separator: Pick<
+		Separator,
+		'title' | 'background_color' | 'text_color'
+	> | null;
+};
 
 type RowBase = {
 	key: number;
@@ -664,6 +673,48 @@ export class LoadOrderStore extends ConnectionStore {
 		return (
 			await ProfileEntry.query().where('profile_id', to.id).toArray(tx)
 		).length;
+	}
+
+	async replaceEntries(
+		profile: Profile,
+		planned: readonly PlannedEntry[],
+		tx: Transaction
+	): Promise<void> {
+		const old = await ProfileEntry.query()
+			.where('profile_id', profile.id)
+			.toArray(tx);
+		await ProfileGroupDisabled.query()
+			.where('profile_id', profile.id)
+			.delete(tx);
+		await ProfileEntry.deleteMany(old, tx);
+		const separated = planned.filter((item) => item.separator !== null);
+		const separators = await Separator.createMany(
+			separated.map((item) => Separator.copyOf(item.separator!)),
+			tx
+		);
+		for (const [index, item] of separated.entries())
+			item.entry.separator_id = separators[index].id;
+		const positions = spreadKeys(planned.length);
+		await ProfileEntry.createMany(
+			planned.map((item, index) => ({
+				...item.entry,
+				profile_id: profile.id,
+				position: positions[index],
+			})),
+			tx
+		);
+		await ProfileGroupDisabled.createMany(
+			planned.flatMap((item) =>
+				item.entry.group_id === null
+					? []
+					: item.disabled.map((modId) => ({
+							profile_id: profile.id,
+							group_id: item.entry.group_id!,
+							mod_id: modId,
+						}))
+			),
+			tx
+		);
 	}
 
 	async setMembership(
