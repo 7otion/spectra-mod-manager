@@ -67,6 +67,9 @@ pub fn run() {
             tracing::info!("Starting {APP_IDENTIFIER}");
             install_panic_hook(app.handle().clone());
             tauri::async_runtime::block_on(settings::ensure_folders(app.handle()))?;
+            tauri::async_runtime::block_on(
+                library::mods_folder::ModsFolder::trash_leftover_staging(app.handle()),
+            );
             tracing::info!("Tauri setup complete");
             Ok(())
         })

@@ -13,7 +13,6 @@ use crate::file_changes::FileChanges;
 use crate::files;
 use crate::games::{self, GameSupport, ModProblem};
 use crate::progress::ProgressReporter;
-use crate::time::millis_now;
 
 const PROGRESS_EVENT: &str = "install-progress";
 
@@ -107,11 +106,7 @@ impl Install {
     fn run(&self, mods: Vec<ModToInstall>) -> Result<InstallResult, AppError> {
         let mut result = InstallResult::default();
         for (index, item) in mods.into_iter().enumerate() {
-            let mut staged = StagingFolder::create(
-                self.mods_folder
-                    .path()
-                    .join(format!(".installing-{}-{index}", millis_now())),
-            )?;
+            let mut staged = StagingFolder::create(self.mods_folder.new_staging_folder(index))?;
             match self.install_one(index, &item, &mut staged) {
                 Ok(Some(folder)) => {
                     staged.commit()?;
