@@ -302,11 +302,15 @@
 							})}
 						</li>
 					{/each}
-					{#if summary.nexus === 'imported'}
+					{#if summary.nexus === 'connected'}
 						<li>{t('settings.import.v1.nexusImported')}</li>
-					{:else if summary.nexus === 'invalid'}
+					{:else if summary.nexus === 'rejected'}
 						<li class="text-status-missing">
 							{t('settings.import.v1.nexusInvalid')}
+						</li>
+					{:else if summary.nexus === 'unreachable'}
+						<li class="text-status-missing">
+							{t('settings.import.v1.nexusUnreachable')}
 						</li>
 					{/if}
 				</ul>

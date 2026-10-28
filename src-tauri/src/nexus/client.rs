@@ -1,5 +1,5 @@
-use reqwest::Response;
 use reqwest::header::{HeaderMap, HeaderValue};
+use reqwest::{Response, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -44,13 +44,24 @@ impl Nexus {
         Ok(Self { http, api_key })
     }
 
-    pub async fn validate(self) -> Result<NexusAccount, AppError> {
-        let user: ValidatedUser = self.get_json("users/validate.json", &[]).await?;
-        Ok(NexusAccount {
+    pub async fn validate(self) -> Result<Option<NexusAccount>, AppError> {
+        let response = self
+            .http
+            .get(format!("{API}/users/validate.json"))
+            .send()
+            .await?;
+        if matches!(
+            response.status(),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+        ) {
+            return Ok(None);
+        }
+        let user: ValidatedUser = Self::read_json(response).await?;
+        Ok(Some(NexusAccount {
             api_key: self.api_key.text,
             user_name: user.name,
             is_premium: user.is_premium,
-        })
+        }))
     }
 
     pub async fn mod_details<T: DeserializeOwned>(

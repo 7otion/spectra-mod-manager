@@ -20,6 +20,8 @@ type NexusAccount = {
 	is_premium: boolean;
 };
 
+export type KeyAdoption = 'connected' | 'rejected' | 'unreachable';
+
 export type NexusModDetails = {
 	name: string;
 	summary: string | null;
@@ -177,17 +179,23 @@ export class NexusStore extends ConnectionStore {
 		}
 	}
 
-	async adopt(apiKey: string): Promise<boolean> {
-		const account = await invoke<NexusAccount>('validate_nexus_key', {
-			api_key: apiKey,
-		}).catch(() => null);
-		if (!account) return false;
+	async adopt(apiKey: string): Promise<KeyAdoption> {
+		let account: NexusAccount | null;
+		try {
+			account = await invoke<NexusAccount | null>('validate_nexus_key', {
+				api_key: apiKey,
+			});
+		} catch (error) {
+			logError(error);
+			return 'unreachable';
+		}
+		if (!account) return 'rejected';
 		await invoke('set_nxm_handler', { enabled: true });
 		await this.#settingsStore.current!.update({
 			nexus_api_key: account.api_key,
 			nexus_user_name: account.user_name,
 		});
-		return true;
+		return 'connected';
 	}
 
 	cancel(): void {

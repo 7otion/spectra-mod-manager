@@ -13,6 +13,7 @@ import {
 	NexusStore,
 	ProfilesStore,
 	SettingsStore,
+	type KeyAdoption,
 } from '@/lib/store';
 import { unixNow } from '@/lib/values';
 
@@ -95,7 +96,7 @@ export type V1Summary = {
 	localMods: number;
 	customTitles: number;
 	tags: number;
-	nexus: 'imported' | 'invalid' | 'skipped';
+	nexus: KeyAdoption | 'skipped';
 	notFound: V1NotFound[];
 	failedMods: string[];
 };
@@ -379,9 +380,7 @@ export class V1Import {
 			);
 		});
 		if (data.nexus_api_key && !this.#nexusStore.isConnected)
-			summary.nexus = (await this.#nexusStore.adopt(data.nexus_api_key))
-				? 'imported'
-				: 'invalid';
+			summary.nexus = await this.#nexusStore.adopt(data.nexus_api_key);
 		return summary;
 	}
 

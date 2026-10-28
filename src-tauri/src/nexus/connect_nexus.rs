@@ -19,5 +19,6 @@ pub async fn connect_nexus(app: AppHandle) -> Result<NexusAccount, AppError> {
         })??;
     Nexus::new(NexusApiKey::try_from(api_key)?)?
         .validate()
-        .await
+        .await?
+        .ok_or_else(|| AppError::Custom("Nexus Mods rejected the key it just issued.".to_owned()))
 }
