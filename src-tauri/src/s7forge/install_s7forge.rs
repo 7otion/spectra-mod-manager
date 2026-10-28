@@ -34,7 +34,7 @@ pub async fn install_s7forge(app: AppHandle) -> Result<String, AppError> {
     let folder = super::folder(&app)?;
     let staging = folder.join("download");
     if staging.exists() {
-        std::fs::remove_dir_all(&staging)?;
+        trash::delete(&staging)?;
     }
     std::fs::create_dir_all(&staging)?;
 
