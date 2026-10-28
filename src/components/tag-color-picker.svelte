@@ -1,5 +1,6 @@
 <script lang="ts">
-	import ColorPicker from '@/lib/color-picker.svelte';
+	import ColorPicker from '@/components/color-picker.svelte';
+
 	import { t } from '@/lib/i18n';
 	import { TAG_PRESETS, type TagColor } from '@/lib/models';
 	import { tagColor } from '@/lib/tag-swatches';
