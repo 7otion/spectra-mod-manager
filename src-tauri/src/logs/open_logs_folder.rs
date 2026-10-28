@@ -7,6 +7,6 @@ use crate::error::AppError;
 pub fn open_logs_folder(app: AppHandle) -> Result<(), AppError> {
     let folder = super::folder(&app)?;
     app.opener()
-        .open_path(folder.to_string_lossy(), None::<&str>)
-        .map_err(|error| AppError::Custom(error.to_string()))
+        .open_path(folder.to_string_lossy(), None::<&str>)?;
+    Ok(())
 }

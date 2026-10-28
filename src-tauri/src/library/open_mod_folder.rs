@@ -14,6 +14,6 @@ pub fn open_mod_folder(app: AppHandle, folder: PathBuf) -> Result<(), AppError> 
         )));
     }
     app.opener()
-        .open_path(folder.to_string_lossy(), None::<&str>)
-        .map_err(|error| AppError::Custom(error.to_string()))
+        .open_path(folder.to_string_lossy(), None::<&str>)?;
+    Ok(())
 }

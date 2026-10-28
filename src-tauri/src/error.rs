@@ -29,6 +29,10 @@ pub enum AppError {
     #[error("Couldn't write the cache: {0}")]
     Cache(#[from] rmp_serde::encode::Error),
     #[error("{0}")]
+    Opener(#[from] tauri_plugin_opener::Error),
+    #[error("{0}")]
+    WebSocket(#[from] tokio_tungstenite::tungstenite::Error),
+    #[error("{0}")]
     Custom(String),
 }
 
