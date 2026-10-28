@@ -19,7 +19,6 @@
 	--pink-deep: #b3124f;
 	--pink-soft: #2b0c1b;
 	--bone: #ece4e9;
-	--bone-ink: #0b080a;
 	--gem-gold: #f3c55b;
 	--gem-blood-deep: #5e020b;
 
@@ -44,14 +43,7 @@
 	--pink-tint: rgba(255, 77, 148, 0.09);
 	--pink-tint-2: rgba(255, 77, 148, 0.16);
 	--pink-ink: #1a0410;
-	--sep-grey: #a99fa6;
-	--sep-red: #ff5d6c;
-	--sep-purple: #b490ff;
-	--sep-green: #3ee8b5;
-	--sep-blue: #62b6ff;
-	--sep-amber: #f3c55b;
 	--sep-teal: #5fd6e0;
-	--sep-rust: #ff9a5c;
 	--st-update: #6cb8ff;
 	--st-win: #f0c35e;
 	--st-lose: #ff9f63;
@@ -62,12 +54,8 @@
 	--danger: #e5484d;
 	--danger-hover: #ee5b60;
 	--scrim: rgba(0, 0, 0, 0.6);
-	--z-base: 0;
-	--z-sticky: 10;
-	--z-drag: 50;
 	--z-overlay: 60;
 	--z-modal: 70;
-	--z-toast: 90;
 	--h-titlebar: 48px;
 	--w-rail: 60px;
 	--w-sidebar: 320px;
@@ -242,17 +230,9 @@
 	--color-pink-deep: var(--pink-deep);
 	--color-pink-soft: var(--pink-soft);
 	--color-bone: var(--bone);
-	--color-bone-ink: var(--bone-ink);
 	--color-gem-gold: var(--gem-gold);
 	--color-gem-blood-deep: var(--gem-blood-deep);
-	--color-sep-grey: var(--sep-grey);
-	--color-sep-red: var(--sep-red);
-	--color-sep-purple: var(--sep-purple);
-	--color-sep-green: var(--sep-green);
-	--color-sep-blue: var(--sep-blue);
-	--color-sep-amber: var(--sep-amber);
 	--color-sep-teal: var(--sep-teal);
-	--color-sep-rust: var(--sep-rust);
 	--color-scrim: var(--scrim);
 }
 
