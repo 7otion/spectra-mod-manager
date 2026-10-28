@@ -1,30 +1,30 @@
 <script lang="ts">
-	import { Count } from '@7otion-tauri/orm';
-
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 
 	import { t } from '@/lib/i18n';
-	import { type Profile, ProfileEntry } from '@/lib/models';
-	import { ProfilesStore } from '@/lib/store';
+	import type { Profile } from '@/lib/models';
+	import { LibraryStore, ProfilesStore } from '@/lib/store';
 
 	let { profile = $bindable(null) }: { profile: Profile | null } = $props();
 
+	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
 
-	const mods = new Count(() =>
-		ProfileEntry.query()
-			.where('profile_id', profile?.id ?? 0)
-			.whereNotNull('mod_id')
-	);
-	const separators = new Count(() =>
-		ProfileEntry.query()
-			.where('profile_id', profile?.id ?? 0)
-			.whereNotNull('separator_id')
+	const contents = $derived(
+		profile ? libraryStore.contentsOf(profile) : null
 	);
 
+	let isDeleting = false;
+
 	async function remove(): Promise<void> {
-		await profilesStore.delete(profile!);
-		profile = null;
+		if (isDeleting) return;
+		isDeleting = true;
+		try {
+			await profilesStore.delete(profile!);
+			profile = null;
+		} finally {
+			isDeleting = false;
+		}
 	}
 </script>
 
@@ -39,9 +39,11 @@
 			</AlertDialog.Title>
 			<AlertDialog.Description>
 				{t('profiles.delete.contents', {
-					mods: t('profiles.delete.mods', { count: mods.current }),
+					mods: t('profiles.delete.mods', {
+						count: contents?.mods ?? 0,
+					}),
 					separators: t('profiles.delete.separators', {
-						count: separators.current,
+						count: contents?.separators ?? 0,
 					}),
 				})}
 			</AlertDialog.Description>

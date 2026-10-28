@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { Count } from '@7otion-tauri/orm';
 	import { createSortable } from '@dnd-kit/svelte/sortable';
-	import type { LucideIcon } from '@lucide/svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
@@ -9,6 +7,7 @@
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
 	import { activeDot } from '@/components/dots.svelte';
+	import IconAction from '@/components/icon-action.svelte';
 	import { Badge } from '@/components/ui/badge';
 	import { Button } from '@/components/ui/button';
 	import { Checkbox } from '@/components/ui/checkbox';
@@ -16,9 +15,9 @@
 	import * as Tooltip from '@/components/ui/tooltip';
 
 	import { formatDate, t, timeAgo } from '@/lib/i18n';
-	import { type Profile, ProfileEntry } from '@/lib/models';
+	import type { Profile } from '@/lib/models';
 	import type { Selection } from '@/lib/selection.svelte';
-	import { ProfilesStore } from '@/lib/store';
+	import { LibraryStore, ProfilesStore } from '@/lib/store';
 	import { cn, nameError } from '@/lib/utils';
 
 	type Props = {
@@ -31,10 +30,12 @@
 
 	let { profile, index, canDrag, selection, ondelete }: Props = $props();
 
+	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
 
-	const active = $derived(profile === profilesStore.active);
-	const selected = $derived(selection.has(profile.id));
+	const isActive = $derived(profile === profilesStore.active);
+	const isSelected = $derived(selection.has(profile.id));
+	const contents = $derived(libraryStore.contentsOf(profile));
 
 	const sortable = createSortable({
 		get id() {
@@ -48,28 +49,11 @@
 		},
 	});
 
-	const mods = new Count(() =>
-		ProfileEntry.query()
-			.where('profile_id', profile.id)
-			.whereNotNull('mod_id')
-	);
-	const enabled = new Count(() =>
-		ProfileEntry.query()
-			.where('profile_id', profile.id)
-			.whereNotNull('mod_id')
-			.where('enabled', true)
-	);
-	const groups = new Count(() =>
-		ProfileEntry.query()
-			.where('profile_id', profile.id)
-			.whereNotNull('group_id')
-	);
-
 	const description = $derived.by(() => {
-		if (mods.current === 0) return t('profiles.row.empty');
-		if (enabled.current < mods.current)
+		if (contents.mods === 0) return t('profiles.row.empty');
+		if (contents.enabledMods < contents.mods)
 			return t('profiles.row.off', {
-				count: mods.current - enabled.current,
+				count: contents.mods - contents.enabledMods,
 			});
 		return '';
 	});
@@ -119,43 +103,18 @@
 	}
 </script>
 
-{#snippet action(
-	label: string,
-	Icon: LucideIcon,
-	onclick: () => void,
-	isDanger = false
-)}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<Button
-					{...props}
-					variant="ghost"
-					size="icon-sm"
-					aria-label={label}
-					class={cn(isDanger && 'text-status-missing')}
-					{onclick}
-				>
-					<Icon />
-				</Button>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{label}</Tooltip.Content>
-	</Tooltip.Root>
-{/snippet}
-
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li
 	{@attach sortable.attach}
 	class={cn(
 		'group relative grid min-h-12 grid-cols-[18px_16px_minmax(0,1fr)_64px_64px_64px_104px_88px] items-center gap-x-3 rounded-md px-3 transition-colors duration-120 hover:bg-fill-1',
-		selected && 'bg-pink-tint hover:bg-pink-tint-2',
+		isSelected && 'bg-pink-tint hover:bg-pink-tint-2',
 		sortable.isDragging && 'bg-surface-1'
 	)}
 	onclick={(event) => selection.select(profile.id, event)}
 >
 	<Checkbox
-		checked={selected}
+		checked={isSelected}
 		aria-label={t('common.selectItem', { name: profile.name })}
 		onclick={(event) => event.stopPropagation()}
 		onCheckedChange={() => selection.toggle(profile.id)}
@@ -171,7 +130,7 @@
 	</span>
 
 	<span class="flex min-w-0 items-center gap-2">
-		{@render activeDot(active)}
+		{@render activeDot(isActive)}
 		{#if isRenaming}
 			<span class="flex flex-col gap-1 py-1">
 				<Input
@@ -200,25 +159,25 @@
 					</span>
 				{/if}
 			</span>
-			{#if active}
+			{#if isActive}
 				<Badge variant="secondary">{t('profiles.row.active')}</Badge>
 			{/if}
 		{/if}
 	</span>
 
 	<span class="text-center font-mono text-sm text-foreground-2">
-		{mods.current}
+		{contents.mods}
 	</span>
 	<span class="text-center font-mono text-sm text-foreground-2">
-		{enabled.current}
+		{contents.enabledMods}
 	</span>
 	<span
 		class={cn(
 			'text-right font-mono text-sm',
-			groups.current ? 'text-foreground-2' : 'text-muted-foreground'
+			contents.groups ? 'text-foreground-2' : 'text-muted-foreground'
 		)}
 	>
-		{groups.current || '—'}
+		{contents.groups || '—'}
 	</span>
 	<span class="text-sm text-muted-foreground">
 		{profile.last_used_at
@@ -234,16 +193,20 @@
 		class="absolute inset-y-1.5 right-2 flex items-center gap-0.5 rounded-md bg-surface-1 px-1 opacity-0 shadow-pop transition-opacity duration-120 group-hover:opacity-100"
 		onclick={(event) => event.stopPropagation()}
 	>
-		{#if !active}
-			{@render action(
-				t('profiles.row.makeActive'),
-				CircleCheckIcon,
-				activate
-			)}
+		{#if !isActive}
+			<IconAction
+				label={t('profiles.row.makeActive')}
+				icon={CircleCheckIcon}
+				onclick={activate}
+			/>
 		{/if}
-		{@render action(t('common.rename'), PencilIcon, startRename)}
-		{@render action(t('common.clone'), CopyIcon, clone)}
-		{#if active}
+		<IconAction
+			label={t('common.rename')}
+			icon={PencilIcon}
+			onclick={startRename}
+		/>
+		<IconAction label={t('common.clone')} icon={CopyIcon} onclick={clone} />
+		{#if isActive}
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props })}
@@ -264,12 +227,12 @@
 				</Tooltip.Content>
 			</Tooltip.Root>
 		{:else}
-			{@render action(
-				t('common.deleteEllipsis'),
-				Trash2Icon,
-				ondelete,
-				true
-			)}
+			<IconAction
+				label={t('common.deleteEllipsis')}
+				icon={Trash2Icon}
+				onclick={ondelete}
+				isDanger
+			/>
 		{/if}
 	</span>
 </li>

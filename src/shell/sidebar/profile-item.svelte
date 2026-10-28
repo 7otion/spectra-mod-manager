@@ -1,26 +1,19 @@
 <script lang="ts">
-	import { Count } from '@7otion-tauri/orm';
-
 	import * as ContextMenu from '@/components/ui/context-menu';
 	import { Input } from '@/components/ui/input';
 
 	import { t } from '@/lib/i18n';
-	import { type Profile, ProfileEntry } from '@/lib/models';
-	import { ProfilesStore } from '@/lib/store';
+	import type { Profile } from '@/lib/models';
+	import { LibraryStore, ProfilesStore } from '@/lib/store';
 	import { cn, nameError } from '@/lib/utils';
 
 	let { profile, ondelete }: { profile: Profile; ondelete: () => void } =
 		$props();
 
+	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
 
-	const active = $derived(profile === profilesStore.active);
-
-	const modCount = new Count(() =>
-		ProfileEntry.query()
-			.where('profile_id', profile.id)
-			.whereNotNull('mod_id')
-	);
+	const isActive = $derived(profile === profilesStore.active);
 
 	let isRenaming = $state(false);
 	let name = $state('');
@@ -42,6 +35,7 @@
 
 	async function onkeydown(event: KeyboardEvent): Promise<void> {
 		if (event.key === 'Escape') {
+			event.stopPropagation();
 			isRenaming = false;
 		} else if (event.key === 'Enter' && !error) {
 			isRenaming = false;
@@ -51,7 +45,7 @@
 	}
 
 	function activate(): void {
-		if (!active) profilesStore.activate(profile);
+		if (!isActive) profilesStore.activate(profile);
 	}
 </script>
 
@@ -78,15 +72,15 @@
 					<button
 						{...props}
 						type="button"
-						aria-current={active}
+						aria-current={isActive}
 						class={cn(
 							'flex h-row-compact w-full items-center gap-2 px-4 text-left text-md text-foreground-2 hover:bg-hover',
-							active &&
+							isActive &&
 								'bg-linear-to-r from-pink-soft to-transparent text-foreground'
 						)}
 						onclick={activate}
 					>
-						{#if active}
+						{#if isActive}
 							<span
 								class="size-[7px] shrink-0 rotate-45 bg-pink-deep shadow-[0_0_6px_rgba(255,77,148,0.6)]"
 							></span>
@@ -99,7 +93,7 @@
 							>{profile.name}</span
 						>
 						<span class="font-mono text-xs text-muted-foreground">
-							{modCount.current}
+							{libraryStore.contentsOf(profile).mods}
 						</span>
 					</button>
 				{/snippet}
@@ -112,7 +106,7 @@
 				</ContextMenu.Item>
 				<ContextMenu.Item
 					variant="destructive"
-					disabled={active}
+					disabled={isActive}
 					onSelect={ondelete}
 				>
 					{t('common.deleteEllipsis')}
