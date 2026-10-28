@@ -1,8 +1,11 @@
 import { ConnectionStore, Model } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 
+import { t } from '@/lib/i18n';
 import { Mod } from '@/lib/models';
-import { GamesStore, LibraryScanStore } from '@/lib/store';
+import { GamesStore, LibraryScanStore, type RemovedMods } from '@/lib/store';
+import { TransferRate } from '@/lib/transfer-rate.svelte';
+import { isOneOf } from '@/lib/values';
 
 export type WorkshopDownloadKind = 'import' | 'resume' | 'update';
 
@@ -54,24 +57,22 @@ type ItemDownload = {
 	installed_updated_at: number | null;
 };
 
-type Sample = {
-	at: number;
-	bytes: number;
-};
-
 const POLL_EVERY_MS = 2000;
 const RATE_WINDOW_MS = 30_000;
-const PENDING: readonly WorkshopDownloadStatus[] = ['queued', 'downloading'];
-const DONE: readonly WorkshopDownloadStatus[] = [
+const PENDING = [
+	'queued',
+	'downloading',
+] as const satisfies readonly WorkshopDownloadStatus[];
+const DONE = [
 	'installed',
 	'up_to_date',
 	'updated',
-];
-const PROBLEMS: readonly WorkshopDownloadStatus[] = [
+] as const satisfies readonly WorkshopDownloadStatus[];
+const PROBLEMS = [
 	'subscribe_failed',
 	'update_failed',
 	'unsubscribed',
-];
+] as const satisfies readonly WorkshopDownloadStatus[];
 
 export class WorkshopDownloadsStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
@@ -80,39 +81,39 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 	#appId = $state(0);
 	#kind = $state<WorkshopDownloadKind>('import');
 	#items = $state.raw<readonly WorkshopDownload[]>([]);
-	#samples = $state.raw<readonly Sample[]>([]);
 	#timer: ReturnType<typeof setTimeout> | null = null;
+	#pollGeneration = 0;
 	#needsScan = false;
 	#isStopping = $state(false);
+
+	readonly #rate = new TransferRate(RATE_WINDOW_MS, POLL_EVERY_MS);
+	readonly #isCurrentGame = $derived(
+		this.#appId !== 0 && this.#appId === this.#gamesStore.currentId
+	);
 
 	isOpen = $state(false);
 
 	readonly kind = $derived(this.#kind);
 	readonly isStopping = $derived(this.#isStopping);
-	readonly isCurrentGame = $derived(
-		this.#appId !== 0 && this.#appId === this.#gamesStore.current?.app_id
-	);
-	readonly items = $derived(this.isCurrentGame ? this.#items : []);
+	readonly items = $derived(this.#isCurrentGame ? this.#items : []);
 	readonly total = $derived(this.items.length);
 	readonly pending = $derived(
-		this.items.filter((item) => PENDING.includes(item.status))
+		this.items.filter((item) => isOneOf(PENDING, item.status))
 	);
 	readonly done = $derived(
-		this.items.filter((item) => DONE.includes(item.status)).length
+		this.items.filter((item) => WorkshopDownloadsStore.isDone(item)).length
 	);
-	readonly failed = $derived(
-		this.items.filter((item) => PROBLEMS.includes(item.status)).length
+	readonly problems = $derived(
+		this.items.filter((item) => WorkshopDownloadsStore.isProblem(item))
 	);
+	readonly failed = $derived(this.problems.length);
 	readonly isActive = $derived(this.pending.length > 0);
 	readonly isFinished = $derived(this.total > 0 && !this.isActive);
 	readonly canStop = $derived(this.isActive && this.#kind !== 'update');
 	readonly secondsLeft = $derived.by((): number | null => {
 		if (!this.isActive) return null;
-		const [first] = this.#samples;
-		const last = this.#samples.at(-1);
-		if (!first || !last || last.at - first.at < POLL_EVERY_MS) return null;
-		const rate = ((last.bytes - first.bytes) * 1000) / (last.at - first.at);
-		if (rate <= 0) return null;
+		const rate = this.#rate.bytesPerSecond;
+		if (rate === null) return null;
 		let remaining = 0;
 		for (const item of this.pending) {
 			if (item.total_bytes === null) return null;
@@ -121,23 +122,28 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		return Math.max(0, Math.round(remaining / rate));
 	});
 
+	static isDone(item: WorkshopDownload): boolean {
+		return isOneOf(DONE, item.status);
+	}
+
+	static isProblem(item: WorkshopDownload): boolean {
+		return isOneOf(PROBLEMS, item.status);
+	}
+
 	async subscribe(items: readonly WatchItem[]): Promise<void> {
 		const game = this.#gamesStore.current!;
 		const result = await invoke<SubscribedMods>('subscribe_mods', {
 			app_id: game.app_id,
 			item_ids: items.map((item) => Number(item.source_ref)),
 		});
-		const reasons = Object.fromEntries(
-			result.failures.map((failure) => [
-				String(failure.item_id),
-				failure.reason,
-			])
-		) as Record<string, string | undefined>;
+		const failures = Map.groupBy(result.failures, (failure) =>
+			String(failure.item_id)
+		);
 		this.start(
 			game.app_id,
 			'import',
 			items.map((item) => {
-				const reason = reasons[item.source_ref];
+				const reason = failures.get(item.source_ref)?.[0].reason;
 				return WorkshopDownloadsStore.entry(
 					item,
 					reason === undefined ? 'queued' : 'subscribe_failed',
@@ -181,11 +187,9 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 			return;
 		}
 		if (this.#appId !== game.app_id || this.#kind !== 'update') return;
-		const byRef = Object.fromEntries(
-			requests.map((request) => [request.source_ref, request])
-		) as Record<string, UpdateRequest | undefined>;
+		const byRef = Map.groupBy(requests, (request) => request.source_ref);
 		this.#items = this.#items.map((item) => {
-			const request = byRef[item.source_ref];
+			const request = byRef.get(item.source_ref)?.[0];
 			return {
 				...item,
 				status: request?.status ?? 'update_failed',
@@ -219,24 +223,32 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		if (!refs.length || !this.canStop) return;
 		this.#isStopping = true;
 		try {
-			await invoke('remove_mods', {
+			const removed = await invoke<RemovedMods>('remove_mods', {
 				app_id: this.#appId,
 				item_ids: refs.map(Number),
 				folders: [],
 			});
+			const unsubscribed = removed.unsubscribed.map(String);
 			await Model.database.transaction(async (tx) => {
 				const rows = await Mod.query()
 					.where('game_id', this.#appId)
 					.where('source', 'steam')
-					.whereIn('source_ref', refs)
+					.whereIn('source_ref', unsubscribed)
 					.toArray(tx);
 				await Mod.deleteMany(rows, tx);
 			});
+			const stopped = Map.groupBy(unsubscribed, (ref) => ref);
 			this.#items = this.#items.map((item) =>
-				refs.includes(item.source_ref)
+				stopped.has(item.source_ref)
 					? { ...item, status: 'unsubscribed' }
 					: item
 			);
+			if (removed.failures.length)
+				throw new Error(
+					t('library.remove.failed', {
+						failures: removed.failures.join('; '),
+					})
+				);
 			this.stopPolling();
 		} finally {
 			this.#isStopping = false;
@@ -261,7 +273,7 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		this.#appId = appId;
 		this.#kind = kind;
 		this.#items = items;
-		this.#samples = [];
+		this.#rate.reset();
 		this.#needsScan = false;
 		if (poll) this.schedule(0);
 	}
@@ -273,13 +285,15 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 	private stopPolling(): void {
 		if (this.#timer !== null) clearTimeout(this.#timer);
 		this.#timer = null;
+		this.#pollGeneration++;
 	}
 
 	private async poll(): Promise<void> {
 		this.#timer = null;
 		const appId = this.#appId;
+		const generation = this.#pollGeneration;
 		const pending = this.#items.filter((item) =>
-			PENDING.includes(item.status)
+			isOneOf(PENDING, item.status)
 		);
 		if (!pending.length) return;
 		let progress: ItemDownload[];
@@ -290,30 +304,39 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 			});
 		} catch (error) {
 			console.debug('download progress unavailable', error);
-			if (this.#appId === appId) this.schedule(POLL_EVERY_MS);
+			if (this.#pollGeneration === generation)
+				this.schedule(POLL_EVERY_MS);
 			return;
 		}
-		if (this.#appId !== appId) return;
-		const byRef = Object.fromEntries(
-			progress.map((item) => [item.source_ref, item])
-		) as Record<string, ItemDownload | undefined>;
+		if (this.#pollGeneration !== generation) return;
+		const byRef = Map.groupBy(progress, (item) => item.source_ref);
 		let finished = 0;
 		this.#items = this.#items.map((item) => {
-			const found = byRef[item.source_ref];
-			if (!found || !PENDING.includes(item.status)) return item;
+			const found = byRef.get(item.source_ref)?.[0];
+			if (!found || !isOneOf(PENDING, item.status)) return item;
 			const status = this.statusOf(item, found);
 			if (status === 'installed' || status === 'updated') finished++;
+			const totalBytes = found.total_bytes ?? item.total_bytes;
+			if (
+				status === item.status &&
+				found.downloaded_bytes === item.downloaded_bytes &&
+				totalBytes === item.total_bytes
+			)
+				return item;
 			return {
 				...item,
 				status,
 				downloaded_bytes: found.downloaded_bytes,
-				total_bytes: found.total_bytes ?? item.total_bytes,
+				total_bytes: totalBytes,
 			};
 		});
 		this.sample();
 		if (finished) this.#needsScan = true;
 		if (this.#needsScan) await this.scanIfPossible(appId);
-		if (this.#items.some((item) => PENDING.includes(item.status)))
+		if (
+			this.#pollGeneration === generation &&
+			this.#items.some((item) => isOneOf(PENDING, item.status))
+		)
 			this.schedule(POLL_EVERY_MS);
 	}
 
@@ -330,26 +353,19 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 	}
 
 	private sample(): void {
-		const now = Date.now();
 		const bytes = this.#items.reduce(
 			(sum, item) =>
 				sum +
-				(DONE.includes(item.status)
+				(isOneOf(DONE, item.status)
 					? (item.total_bytes ?? item.downloaded_bytes)
 					: item.downloaded_bytes),
 			0
 		);
-		this.#samples = [
-			...this.#samples.filter(
-				(sample) => now - sample.at <= RATE_WINDOW_MS
-			),
-			{ at: now, bytes },
-		];
+		this.#rate.sample(bytes);
 	}
 
 	private async scanIfPossible(appId: number): Promise<void> {
 		if (this.#gamesStore.current?.app_id !== appId) return;
-		if (this.#scanStore.isScanning) return;
 		this.#needsScan = false;
 		await this.#scanStore.scan();
 	}
