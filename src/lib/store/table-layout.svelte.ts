@@ -2,7 +2,9 @@ import { ConnectionStore, Model } from '@7otion-tauri/orm';
 
 import { COVER_SIZES, type CoverSize } from '@/lib/mod-table/mod-columns';
 import { UiColumn } from '@/lib/models';
-import { UiStateStore, type UiStateField } from '@/lib/store';
+import { spreadKeys } from '@/lib/position';
+import { UiStateStore } from '@/lib/store';
+import { UiStateField } from '@/lib/ui-state-field';
 
 export type TableLayoutSpec<Column extends string> = {
 	key: string;
@@ -30,22 +32,19 @@ export class TableLayout<Column extends string> {
 	) {
 		this.#spec = spec;
 		this.#rows = rows;
-		this.#coverSizeField = {
-			key: `${spec.key}.cover_size`,
-			initial: 'compact',
-			is: (value): value is CoverSize =>
-				COVER_SIZES.some((size) => size === value),
-		};
-		this.#rowDividerField = {
-			key: `${spec.key}.row_divider`,
-			initial: false,
-			is: (value): value is boolean => typeof value === 'boolean',
-		};
-		this.#separatorLineField = {
-			key: `${spec.key}.separator_line`,
-			initial: false,
-			is: (value): value is boolean => typeof value === 'boolean',
-		};
+		this.#coverSizeField = UiStateField.oneOf(
+			`${spec.key}.cover_size`,
+			COVER_SIZES,
+			'compact'
+		);
+		this.#rowDividerField = UiStateField.boolean(
+			`${spec.key}.row_divider`,
+			false
+		);
+		this.#separatorLineField = UiStateField.boolean(
+			`${spec.key}.separator_line`,
+			false
+		);
 	}
 
 	readonly coverSize = $derived.by(() =>
@@ -150,11 +149,7 @@ export class TableLayout<Column extends string> {
 	}
 
 	private scrollOffsetField(key: number): UiStateField<number> {
-		return {
-			key: `${this.#spec.key}.scroll_offset.${key}`,
-			initial: 0,
-			is: (value): value is number => typeof value === 'number',
-		};
+		return UiStateField.number(`${this.#spec.key}.scroll_offset.${key}`, 0);
 	}
 
 	private async save(columns: readonly ColumnState<Column>[]): Promise<void> {
@@ -165,12 +160,13 @@ export class TableLayout<Column extends string> {
 				.toArray(tx);
 			await UiColumn.deleteMany(existing, tx);
 			if (!columns.length) return;
+			const positions = spreadKeys(columns.length);
 			await UiColumn.createMany(
 				columns.map((column, index) => ({
 					table_key: tableKey,
 					column_key: column.key,
 					visible: column.isVisible,
-					position: String(index).padStart(2, '0'),
+					position: positions[index],
 					width: column.width,
 				})),
 				tx
