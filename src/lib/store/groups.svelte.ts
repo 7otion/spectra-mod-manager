@@ -95,6 +95,12 @@ export class GroupsStore extends ConnectionStore {
 			(entry) => GroupsStore.memberKey(entry.group_id, entry.mod_id!)
 		)
 	);
+	readonly #membersByModId = $derived(
+		Map.groupBy(
+			this.#entries.rows.filter((entry) => entry.mod_id !== null),
+			(entry) => entry.mod_id!
+		)
+	);
 	readonly #separatorsById = $derived(
 		this.#separators.collection.keyBy('id')
 	);
@@ -158,6 +164,12 @@ export class GroupsStore extends ConnectionStore {
 
 	memberCount(group: Group): number {
 		return this.membersOf(group).length;
+	}
+
+	groupsOf(mod: Mod): Group[] {
+		return (this.#membersByModId.get(mod.id) ?? []).flatMap(
+			(member) => this.byId(member.group_id) ?? []
+		);
 	}
 
 	linkedProfiles(group: Group): Profile[] {

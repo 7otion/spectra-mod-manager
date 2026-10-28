@@ -5,13 +5,12 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { cyclicEdges } from '@/lib/graph';
 import { t } from '@/lib/i18n';
 import {
-	Group,
-	GroupEntry,
 	Mod,
 	ModDependency,
 	ModTag,
 	ProfileEntry,
 	Tag,
+	type Group,
 	type ModSource,
 	type Profile,
 } from '@/lib/models';
@@ -19,6 +18,7 @@ import { PositionOrder } from '@/lib/position-order.svelte';
 import { workshopClientUrl } from '@/lib/steam-links';
 import {
 	GamesStore,
+	GroupsStore,
 	LibraryScanStore,
 	ProfilesStore,
 	TagsStore,
@@ -72,6 +72,7 @@ export class LibraryStore extends ConnectionStore {
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #tagsStore = TagsStore.get();
 	readonly #scanStore = LibraryScanStore.get();
+	readonly #groupsStore = GroupsStore.lazy();
 	readonly #mods = this.query(() =>
 		Mod.query().where('game_id', this.#gamesStore.currentId)
 	);
@@ -80,17 +81,6 @@ export class LibraryStore extends ConnectionStore {
 			'profile_id',
 			this.#profilesStore.list.map((profile) => profile.id)
 		)
-	);
-	readonly #groups = this.query(() =>
-		Group.query().where('game_id', this.#gamesStore.currentId)
-	);
-	readonly #members = this.query(() =>
-		GroupEntry.query()
-			.whereIn(
-				'group_id',
-				this.#groups.rows.map((group) => group.id)
-			)
-			.whereNotNull('mod_id')
 	);
 	readonly #dependencies = this.query(() =>
 		ModDependency.query().whereIn(
@@ -135,29 +125,24 @@ export class LibraryStore extends ConnectionStore {
 			)
 		)
 	);
-	readonly #membersByGroupId = $derived(
-		this.#members.collection.groupBy('group_id')
-	);
 	readonly #entryNumbers = $derived.by(() => {
+		const groupsStore = this.#groupsStore();
 		const numbers: Record<number, number> = {};
 		for (const order of Object.values(this.#ordersByProfileId)) {
 			let number = 0;
 			for (const entry of order.sorted) {
 				if (entry.mod_id !== null) numbers[entry.id] = ++number;
-				else if (entry.group_id !== null)
-					number +=
-						this.#membersByGroupId.get(entry.group_id)?.length ?? 0;
+				else if (entry.group_id !== null) {
+					const group = groupsStore.byId(entry.group_id);
+					if (group) number += groupsStore.memberCount(group);
+				}
 			}
 		}
 		return numbers;
 	});
-	readonly #membersByModId = $derived(
-		this.#members.collection.groupBy('mod_id')
-	);
 	readonly #modTagsByModId = $derived(
 		this.#modTags.collection.groupBy('mod_id')
 	);
-	readonly #groupsById = $derived(this.#groups.collection.keyBy('id'));
 	readonly #placements = $derived(
 		Object.fromEntries(
 			this.list.map((mod): [number, ModPlacement] => [
@@ -471,12 +456,11 @@ export class LibraryStore extends ConnectionStore {
 				(a, b) =>
 					Number(b.profile === active) - Number(a.profile === active)
 			);
-		const groups = (this.#membersByModId.get(mod.id) ?? []).flatMap(
-			(member) => {
-				const links =
-					this.#groupLinksByGroupId.get(member.group_id) ?? [];
-				const group = this.#groupsById.get(member.group_id);
-				if (!group || !links.length) return [];
+		const groups = this.#groupsStore()
+			.groupsOf(mod)
+			.flatMap((group) => {
+				const links = this.#groupLinksByGroupId.get(group.id) ?? [];
+				if (!links.length) return [];
 				return [
 					{
 						group,
@@ -486,8 +470,7 @@ export class LibraryStore extends ConnectionStore {
 						),
 					},
 				];
-			}
-		);
+			});
 		const profileIds = [
 			...profiles.map(({ profile }) => profile.id),
 			...groups.flatMap(({ profiles }) =>
