@@ -1,14 +1,12 @@
 <script lang="ts">
 	import { createSortable } from '@dnd-kit/svelte/sortable';
-	import type { LucideIcon } from '@lucide/svelte';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
-	import { Button } from '@/components/ui/button';
+	import IconAction from '@/components/icon-action.svelte';
 	import { Checkbox } from '@/components/ui/checkbox';
 	import { Input } from '@/components/ui/input';
-	import * as Tooltip from '@/components/ui/tooltip';
 
 	import { t } from '@/lib/i18n';
 	import type { Group } from '@/lib/models';
@@ -29,7 +27,7 @@
 
 	const groupsStore = GroupsStore.get();
 
-	const selected = $derived(selection.has(group.id));
+	const isSelected = $derived(selection.has(group.id));
 	const memberCount = $derived(groupsStore.memberCount(group));
 	const linkedCount = $derived(groupsStore.linkedProfiles(group).length);
 
@@ -75,43 +73,18 @@
 	}
 </script>
 
-{#snippet action(
-	label: string,
-	Icon: LucideIcon,
-	onclick: () => void,
-	isDanger = false
-)}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<Button
-					{...props}
-					variant="ghost"
-					size="icon-sm"
-					aria-label={label}
-					class={cn(isDanger && 'text-status-missing')}
-					{onclick}
-				>
-					<Icon />
-				</Button>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{label}</Tooltip.Content>
-	</Tooltip.Root>
-{/snippet}
-
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li
 	{@attach sortable.attach}
 	class={cn(
 		'group relative grid min-h-12 grid-cols-[18px_16px_minmax(0,1fr)_64px_88px] items-center gap-x-3 rounded-md px-3 transition-colors duration-120 hover:bg-fill-1',
-		selected && 'bg-pink-tint hover:bg-pink-tint-2',
+		isSelected && 'bg-pink-tint hover:bg-pink-tint-2',
 		sortable.isDragging && 'bg-surface-1'
 	)}
 	onclick={(event) => selection.select(group.id, event)}
 >
 	<Checkbox
-		checked={selected}
+		checked={isSelected}
 		aria-label={t('common.selectItem', { name: group.name })}
 		onclick={(event) => event.stopPropagation()}
 		onCheckedChange={() => selection.toggle(group.id)}
@@ -172,7 +145,16 @@
 		class="absolute inset-y-1.5 right-2 flex items-center gap-0.5 rounded-md bg-surface-1 px-1 opacity-0 shadow-pop transition-opacity duration-120 group-hover:opacity-100"
 		onclick={(event) => event.stopPropagation()}
 	>
-		{@render action(t('common.rename'), PencilIcon, startRename)}
-		{@render action(t('common.deleteEllipsis'), Trash2Icon, ondelete, true)}
+		<IconAction
+			label={t('common.rename')}
+			icon={PencilIcon}
+			onclick={startRename}
+		/>
+		<IconAction
+			label={t('common.deleteEllipsis')}
+			icon={Trash2Icon}
+			onclick={ondelete}
+			isDanger
+		/>
 	</span>
 </li>

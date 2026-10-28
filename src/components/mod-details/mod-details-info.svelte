@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { toast } from 'svelte-sonner';
 	import type { LucideIcon } from '@lucide/svelte';
 	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -9,44 +8,19 @@
 	import HashIcon from '@lucide/svelte/icons/hash';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 
-	import { Button } from '@/components/ui/button';
-	import * as Tooltip from '@/components/ui/tooltip';
+	import IconAction from '@/components/icon-action.svelte';
 
 	import { formatDate, t, timeAgo } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
 	import { LibraryStore } from '@/lib/store';
-	import { cn } from '@/lib/utils';
+	import { cn, copyToClipboard } from '@/lib/utils';
 
 	type FactKind = 'date' | 'code' | 'folder';
 
 	let { mod }: { mod: Mod } = $props();
 
 	const libraryStore = LibraryStore.get();
-
-	async function copy(value: string): Promise<void> {
-		await navigator.clipboard.writeText(value);
-		toast.success(t('modDetails.info.copied'));
-	}
 </script>
-
-{#snippet action(label: string, Icon: LucideIcon, onclick: () => void)}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<Button
-					{...props}
-					variant="ghost"
-					size="icon-sm"
-					aria-label={label}
-					{onclick}
-				>
-					<Icon />
-				</Button>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{label}</Tooltip.Content>
-	</Tooltip.Root>
-{/snippet}
 
 {#snippet fact(Icon: LucideIcon, label: string, value: string, kind: FactKind)}
 	<div class="group flex items-center gap-3 px-4 py-2.5 hover:bg-fill-1">
@@ -71,15 +45,18 @@
 				class="flex shrink-0 gap-0.5 opacity-0 transition-opacity duration-120 group-hover:opacity-100"
 			>
 				{#if kind === 'folder' && !mod.isMissing}
-					{@render action(
-						t('modDetails.actions.openFolder'),
-						FolderOpenIcon,
-						() => libraryStore.openFolder(mod)
-					)}
+					<IconAction
+						label={t('modDetails.actions.openFolder')}
+						icon={FolderOpenIcon}
+						onclick={() => libraryStore.openFolder(mod)}
+					/>
 				{/if}
-				{@render action(t('modDetails.info.copy'), CopyIcon, () =>
-					copy(value)
-				)}
+				<IconAction
+					label={t('modDetails.info.copy')}
+					icon={CopyIcon}
+					onclick={() =>
+						copyToClipboard(value, t('modDetails.info.copied'))}
+				/>
 			</span>
 		{/if}
 	</div>
