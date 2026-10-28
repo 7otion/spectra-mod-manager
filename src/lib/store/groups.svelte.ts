@@ -9,7 +9,6 @@ import {
 import {
 	Group,
 	GroupEntry,
-	ProfileEntry,
 	Separator,
 	type Mod,
 	type Profile,
@@ -66,13 +65,6 @@ export class GroupsStore extends ConnectionStore {
 			this.#entries.rows.flatMap((entry) => entry.separator_id ?? [])
 		)
 	);
-	readonly #links = this.query(() =>
-		ProfileEntry.query().whereIn(
-			'group_id',
-			this.#groups.rows.map((group) => group.id)
-		)
-	);
-
 	#selectedId = $state<number | null>(null);
 
 	isPicking = $state(false);
@@ -103,12 +95,6 @@ export class GroupsStore extends ConnectionStore {
 	);
 	readonly #separatorsById = $derived(
 		this.#separators.collection.keyBy('id')
-	);
-	readonly #linksByGroup = $derived(
-		Map.groupBy(
-			this.#links.rows.filter((entry) => entry.group_id !== null),
-			(entry) => entry.group_id!
-		)
 	);
 	readonly #rowsByGroup = $derived.by(() => {
 		const rows: Record<number, GroupListRow[]> = {};
@@ -173,9 +159,9 @@ export class GroupsStore extends ConnectionStore {
 	}
 
 	linkedProfiles(group: Group): Profile[] {
-		const ids = (this.#linksByGroup.get(group.id) ?? []).map(
-			(entry) => entry.profile_id
-		);
+		const ids = this.#libraryStore
+			.linksOf(group)
+			.map((entry) => entry.profile_id);
 		return this.#profilesStore.list.filter((profile) =>
 			ids.includes(profile.id)
 		);

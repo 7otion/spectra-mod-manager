@@ -238,6 +238,10 @@ export class LibraryStore extends ConnectionStore {
 		return this.#ordersByProfileId[profile.id]?.sorted ?? NO_ENTRIES;
 	}
 
+	linksOf(group: Group): readonly ProfileEntry[] {
+		return this.#groupLinksByGroupId.get(group.id) ?? NO_ENTRIES;
+	}
+
 	contentsOf(profile: Profile): ProfileContents {
 		const entries = this.#entriesByProfileId.get(profile.id) ?? NO_ENTRIES;
 		const mods = entries.filter((entry) => entry.mod_id !== null);
@@ -459,7 +463,7 @@ export class LibraryStore extends ConnectionStore {
 		const groups = this.#groupsStore()
 			.groupsOf(mod)
 			.flatMap((group) => {
-				const links = this.#groupLinksByGroupId.get(group.id) ?? [];
+				const links = this.linksOf(group);
 				if (!links.length) return [];
 				return [
 					{
