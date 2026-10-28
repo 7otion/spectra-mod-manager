@@ -272,8 +272,16 @@
 				{/if}
 			</div>
 			<Dialog.Footer>
-				<Button variant="secondary" onclick={() => importer.reset()}>
-					{t('common.back')}
+				<Button variant="secondary" onclick={close}>
+					{t('common.cancel')}
+				</Button>
+				<Button
+					variant="secondary"
+					disabled={importer.isLoading}
+					onclick={() => importer.pickFolder()}
+				>
+					<FolderOpenIcon />
+					{t('settings.import.v1.otherFolder')}
 				</Button>
 				<Button onclick={() => (isConfirming = true)}>
 					{t('settings.import.v1.confirm')}

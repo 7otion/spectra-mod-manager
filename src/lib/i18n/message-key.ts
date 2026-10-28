@@ -17,7 +17,6 @@ export type MessageKey =
 	| 'colorPicker.lightness'
 	| 'common.add'
 	| 'common.all'
-	| 'common.back'
 	| 'common.cancel'
 	| 'common.changeEllipsis'
 	| 'common.clear'

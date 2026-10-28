@@ -19,7 +19,6 @@ missing = "The language file for \"{id}\" is missing. English is used instead."
 
 # Shared words used in many places.
 [common]
-back = "Back"
 retry = "Retry"
 pin = "Pin"
 unpin = "Unpin"
