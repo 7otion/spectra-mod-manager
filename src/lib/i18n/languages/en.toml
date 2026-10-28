@@ -37,7 +37,6 @@ selectItem = "Select {name}"
 clearSelection = "Clear selection"
 selectedCount = "{count} selected"
 changeEllipsis = "Change"
-chooseEllipsis = "Choose"
 close = "Close"
 error = "Error"
 clear = "Clear"
@@ -1006,12 +1005,6 @@ updating = "Downloading…"
 remove = "Remove the table schema"
 
 # RPFM is Rusted PackFile Manager, a tool for editing .pack files.
-[settings.accounts.rpfm]
-description = "Rusted PackFile Manager, used by “Open in RPFM” in mod details"
-notSet = "Not set"
-clear = "Forget the RPFM path"
-fileFilter = "Programs"
-
 [settings.import]
 import = "Import"
 
@@ -1492,9 +1485,6 @@ inNoProfile = "in no profile"
 [modDetails.actions]
 openFolder = "Open folder"
 openInSteam = "Open in Steam"
-openIn = "Open in"
-rpfm = "Open in RPFM"
-rpfmMissing = "Set the RPFM path in Settings"
 browser = "Open in browser"
 
 [modDetails.menu]

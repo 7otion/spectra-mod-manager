@@ -1,20 +1,18 @@
 <script lang="ts">
 	import { openUrl } from '@tauri-apps/plugin-opener';
-	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
+	import GlobeIcon from '@lucide/svelte/icons/globe';
 
 	import { Button } from '@/components/ui/button';
-	import * as DropdownMenu from '@/components/ui/dropdown-menu';
 
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
-	import { LibraryStore, SettingsStore } from '@/lib/store';
+	import { LibraryStore } from '@/lib/store';
 
 	let { mod }: { mod: Mod } = $props();
 
 	const libraryStore = LibraryStore.get();
-	const settingsStore = SettingsStore.get();
 </script>
 
 <div class="flex flex-wrap gap-1.5 pt-2">
@@ -37,35 +35,13 @@
 			{t('modDetails.actions.openInSteam')}
 		</Button>
 	{/if}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Button {...props} variant="secondary" size="sm">
-					{t('modDetails.actions.openIn')}
-					<ChevronDownIcon />
-				</Button>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="start" class="min-w-56">
-			<DropdownMenu.Item
-				disabled={!libraryStore.canOpenInRpfm(mod)}
-				onSelect={() => libraryStore.openInRpfm(mod)}
-			>
-				<span class="flex flex-col">
-					{t('modDetails.actions.rpfm')}
-					{#if !settingsStore.hasRpfm}
-						<span class="text-xs text-muted-foreground">
-							{t('modDetails.actions.rpfmMissing')}
-						</span>
-					{/if}
-				</span>
-			</DropdownMenu.Item>
-			<DropdownMenu.Item
-				disabled={!mod.webPageUrl}
-				onSelect={() => mod.webPageUrl && openUrl(mod.webPageUrl)}
-			>
-				{t('modDetails.actions.browser')}
-			</DropdownMenu.Item>
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+	<Button
+		variant="secondary"
+		size="sm"
+		disabled={!mod.webPageUrl}
+		onclick={() => mod.webPageUrl && openUrl(mod.webPageUrl)}
+	>
+		<GlobeIcon />
+		{t('modDetails.actions.browser')}
+	</Button>
 </div>

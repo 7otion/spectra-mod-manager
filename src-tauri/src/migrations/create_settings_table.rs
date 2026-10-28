@@ -11,7 +11,6 @@ impl Migration for CreateSettingsTable {
             table.primary(&["id"]);
             table.text("mods_dir");
             table.text("downloads_dir");
-            table.text("rpfm_path").nullable();
             table.text("nexus_api_key").nullable();
             table.text("nexus_user_name").nullable();
             table.text("date_format").default("system");

@@ -10,8 +10,6 @@ use crate::error::AppError;
 pub mod move_folder;
 pub mod system_date_pattern;
 
-const RPFM_PATH_COLUMN: &str = "rpfm_path";
-
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FolderColumn {
@@ -66,10 +64,6 @@ pub async fn read_folder(app: &AppHandle, column: FolderColumn) -> Result<PathBu
         .await?
         .map(PathBuf::from)
         .ok_or_else(|| AppError::Custom(format!("The settings hold no {}.", column.name())))
-}
-
-pub async fn rpfm_path(app: &AppHandle) -> Result<Option<PathBuf>, AppError> {
-    Ok(read_column(app, RPFM_PATH_COLUMN).await?.map(PathBuf::from))
 }
 
 async fn read_column(app: &AppHandle, column: &str) -> Result<Option<String>, AppError> {

@@ -41,14 +41,6 @@
 		{t('modDetails.actions.openInSteam')}
 	</ContextMenu.Item>
 {/if}
-{#if mod}
-	<ContextMenu.Item
-		disabled={!libraryStore.canOpenInRpfm(mod)}
-		onSelect={() => libraryStore.openInRpfm(mod!)}
-	>
-		{t('modDetails.actions.rpfm')}
-	</ContextMenu.Item>
-{/if}
 <ContextMenu.Item
 	disabled={!pageUrl}
 	onSelect={() => pageUrl && openUrl(pageUrl)}

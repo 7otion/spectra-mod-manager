@@ -24,7 +24,6 @@ export class SettingsStore extends ConnectionStore {
 
 	readonly current = $derived(this.#row.first);
 	readonly isLoaded = $derived(this.#row.loaded);
-	readonly hasRpfm = $derived(Boolean(this.current?.rpfm_path));
 	folderMove = $state.raw<FolderMove | null>(null);
 	steamStatus = $state.raw<SteamStatus | null>(null);
 
@@ -66,10 +65,6 @@ export class SettingsStore extends ConnectionStore {
 			unlisten();
 			this.folderMove = null;
 		}
-	}
-
-	async setRpfmPath(path: string | null): Promise<void> {
-		await this.current!.update({ rpfm_path: path });
 	}
 
 	async refreshSteamStatus(): Promise<void> {

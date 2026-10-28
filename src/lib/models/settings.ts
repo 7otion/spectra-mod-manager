@@ -20,7 +20,6 @@ export class Settings extends Model<typeof Settings.schema> {
 			id: Column.integer().primary(),
 			mods_dir: Column.text(),
 			downloads_dir: Column.text(),
-			rpfm_path: Column.text().nullable(),
 			nexus_api_key: Column.text().nullable(),
 			nexus_user_name: Column.text().nullable(),
 			date_format: Column.text<DateFormat>(),

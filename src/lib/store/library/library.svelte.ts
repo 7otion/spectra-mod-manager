@@ -21,7 +21,6 @@ import {
 	GamesStore,
 	LibraryScanStore,
 	ProfilesStore,
-	SettingsStore,
 	TagsStore,
 } from '@/lib/store';
 
@@ -73,7 +72,6 @@ export class LibraryStore extends ConnectionStore {
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #tagsStore = TagsStore.get();
 	readonly #scanStore = LibraryScanStore.get();
-	readonly #settingsStore = SettingsStore.get();
 	readonly #mods = this.query(() =>
 		Mod.query().where('game_id', this.#gamesStore.currentId)
 	);
@@ -445,21 +443,6 @@ export class LibraryStore extends ConnectionStore {
 
 	async openFolder(mod: Mod): Promise<void> {
 		await invoke('open_mod_folder', { folder: mod.folder });
-	}
-
-	canOpenInRpfm(mod: Mod): boolean {
-		return (
-			this.#settingsStore.hasRpfm &&
-			mod.folder !== null &&
-			mod.game_ref !== null &&
-			!mod.isMissing
-		);
-	}
-
-	async openInRpfm(mod: Mod): Promise<void> {
-		await invoke('open_in_rpfm', {
-			pack: `${mod.folder}\\${mod.game_ref}`,
-		});
 	}
 
 	private findPlacement(mod: Mod): ModPlacement {
