@@ -1,20 +1,24 @@
 import { ConnectionStore, Model } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import { onOpenUrl } from '@tauri-apps/plugin-deep-link';
+import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link';
 import { untrack } from 'svelte';
 import { toast } from 'svelte-sonner';
 
 import { t } from '@/lib/i18n';
+import { listenWhileAlive, subscribeWhileAlive } from '@/lib/listen.svelte';
 import { Download } from '@/lib/models';
-import { keyBetween } from '@/lib/position';
-import { toastError, unixNow } from '@/lib/utils';
-
-import { AppStore } from './app.svelte';
-import { GamesStore } from './games.svelte';
-import { LibraryScanStore, LibraryStore } from './library';
-import { NexusStore } from './nexus.svelte';
-import { SettingsStore } from './settings.svelte';
+import { keyAfter } from '@/lib/position';
+import {
+	AppStore,
+	GamesStore,
+	LibraryScanStore,
+	LibraryStore,
+	NexusStore,
+	SettingsStore,
+} from '@/lib/store';
+import { TransferRate } from '@/lib/transfer-rate.svelte';
+import { toastError } from '@/lib/utils';
+import { toUnix, unixNow } from '@/lib/values';
 
 export const DOWNLOAD_FILTERS = [
 	'all',
@@ -48,9 +52,26 @@ type ResolvedLink = {
 	total_bytes: number | null;
 };
 
-type Sample = {
-	at: number;
-	bytes: number;
+type DownloadProgressed = {
+	id: number;
+	received: number;
+	total: number | null;
+};
+
+type DownloadDone = {
+	id: number;
+	path: string;
+	received: number;
+};
+
+type DownloadFailed = {
+	id: number;
+	error: string;
+};
+
+type DownloadPaused = {
+	id: number;
+	received: number;
 };
 
 const SAMPLE_WINDOW_MS = 5000;
@@ -63,15 +84,17 @@ export class NexusDownloadsStore extends ConnectionStore {
 	readonly #scanStore = LibraryScanStore.get();
 	readonly #nexusStore = NexusStore.get();
 	readonly #settingsStore = SettingsStore.get();
-	readonly #gameId = $derived(this.#gamesStore.current?.app_id ?? 0);
 	readonly #rows = this.query(() =>
-		Download.query().where('game_id', this.#gameId).orderBy('position')
+		Download.query()
+			.where('game_id', this.#gamesStore.currentId)
+			.orderBy('position')
 	);
+	readonly #rate = new TransferRate(SAMPLE_WINDOW_MS);
 
 	#activeId: number | null = null;
 	#isPumping = false;
 	#isReconciled = false;
-	#samples = $state.raw<readonly Sample[]>([]);
+	#isLaunchLinkRead = false;
 	filter = $state<DownloadFilter>('all');
 	transfers = $state.raw<Record<number, Transfer>>({});
 
@@ -95,56 +118,38 @@ export class NexusDownloadsStore extends ConnectionStore {
 	readonly shown = $derived(
 		this.all.filter((download) => this.matches(download, this.filter))
 	);
-	readonly speed = $derived.by((): number | null => {
-		const [first] = this.#samples;
-		const last = this.#samples.at(-1);
-		if (!first || !last || last.at === first.at) return null;
-		const rate = ((last.bytes - first.bytes) * 1000) / (last.at - first.at);
-		return rate > 0 ? rate : null;
-	});
+	readonly speed = $derived(this.#rate.bytesPerSecond);
 
 	constructor() {
 		super();
-		$effect(() => {
-			const unlisten = listen<{
-				id: number;
-				received: number;
-				total: number | null;
-			}>('download-progress', (event) => this.onProgress(event.payload));
-			return () => void unlisten.then((off) => off());
-		});
-		$effect(() => {
-			const unlisten = listen<{
-				id: number;
-				path: string;
-				received: number;
-			}>('download-done', (event) => void this.onDone(event.payload));
-			return () => void unlisten.then((off) => off());
-		});
-		$effect(() => {
-			const unlisten = listen<{ id: number; error: string }>(
-				'download-failed',
-				(event) => void this.onFailed(event.payload)
-			);
-			return () => void unlisten.then((off) => off());
-		});
-		$effect(() => {
-			const unlisten = listen<{ id: number; received: number }>(
-				'download-paused',
-				(event) => void this.onPaused(event.payload)
-			);
-			return () => void unlisten.then((off) => off());
-		});
-		$effect(() => {
-			const unlisten = onOpenUrl((urls) => {
+		listenWhileAlive<DownloadProgressed>('download-progress', (payload) =>
+			this.onProgress(payload)
+		);
+		listenWhileAlive<DownloadDone>(
+			'download-done',
+			(payload) => void this.onDone(payload)
+		);
+		listenWhileAlive<DownloadFailed>(
+			'download-failed',
+			(payload) => void this.onFailed(payload)
+		);
+		listenWhileAlive<DownloadPaused>(
+			'download-paused',
+			(payload) => void this.onPaused(payload)
+		);
+		subscribeWhileAlive(() =>
+			onOpenUrl((urls) => {
 				for (const url of urls)
 					if (url.startsWith(NXM_PREFIX)) void this.enqueue(url);
-			});
-			return () => void unlisten.then((off) => off());
-		});
+			})
+		);
 		$effect(() => {
 			if (!this.isLoaded || !this.all.length) return;
 			untrack(() => void this.reconcile());
+		});
+		$effect(() => {
+			if (!this.#gamesStore.isReady) return;
+			untrack(() => void this.enqueueLaunchLinks());
 		});
 	}
 
@@ -191,9 +196,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 			toastError(error);
 			return;
 		}
-		const game = this.#gamesStore.list.find(
-			(candidate) => candidate.nexus_domain === resolved.link.domain
-		);
+		const game = this.#gamesStore.byNexusDomain(resolved.link.domain);
 		if (!game) {
 			toast.error(t('downloads.errors.unsupportedGame'));
 			return;
@@ -208,7 +211,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 				nexus_mod_id: resolved.link.mod_id,
 				file_name: resolved.file_name,
 				title: resolved.title,
-				position: keyBetween(last?.position ?? null, null),
+				position: keyAfter(last?.position ?? null),
 				version: resolved.version,
 				author_name: resolved.author_name,
 				page_url: resolved.page_url,
@@ -226,7 +229,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 			}
 		);
 		toast.success(
-			game.app_id === this.#gameId
+			game.app_id === this.#gamesStore.currentId
 				? t('downloads.toasts.queued', { title: resolved.title })
 				: t('downloads.toasts.queuedFor', {
 						title: resolved.title,
@@ -276,9 +279,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 			(mod) => mod.folder !== null && folders.includes(mod.folder)
 		);
 		if (!mods.length) return;
-		const game = this.#gamesStore.list.find(
-			(candidate) => candidate.app_id === download.game_id
-		);
+		const game = this.#gamesStore.byAppId(download.game_id);
 		const details = game
 			? await this.#nexusStore
 					.modDetails(game.nexus_domain, download.nexus_mod_id)
@@ -352,35 +353,49 @@ export class NexusDownloadsStore extends ConnectionStore {
 	private async reconcile(): Promise<void> {
 		if (!this.#isReconciled) {
 			this.#isReconciled = true;
-			const interrupted = this.all.filter(
-				(download) => download.status === 'downloading'
-			);
+			const interrupted = (
+				await Download.query().where('status', 'downloading').toArray()
+			).filter((download) => download.id !== this.#activeId);
 			for (const download of interrupted)
 				download.draft().status = 'paused';
-			if (interrupted.length) await Download.updateMany(interrupted);
+			await Download.updateMany(interrupted);
 		}
 		await this.pump();
 	}
 
+	private async enqueueLaunchLinks(): Promise<void> {
+		if (this.#isLaunchLinkRead) return;
+		this.#isLaunchLinkRead = true;
+		for (const url of (await getCurrent()) ?? [])
+			if (url.startsWith(NXM_PREFIX)) await this.enqueue(url);
+	}
+
 	private async pump(): Promise<void> {
-		if (this.#isPumping || this.#activeId !== null) return;
-		const next = this.all.find((download) => download.status === 'queued');
-		if (!next) return;
+		if (this.#isPumping) return;
 		this.#isPumping = true;
 		try {
-			await this.start(next);
-		} catch (error) {
-			this.#activeId = null;
-			await next.update({ status: 'failed', error: String(error) });
+			while (this.#activeId === null) {
+				const next = this.all.find(
+					(download) => download.status === 'queued'
+				);
+				if (!next) return;
+				try {
+					await this.start(next);
+				} catch (error) {
+					this.#activeId = null;
+					await next.update({
+						status: 'failed',
+						error: String(error),
+					});
+				}
+			}
 		} finally {
 			this.#isPumping = false;
 		}
 	}
 
 	private async start(download: Download): Promise<void> {
-		const game = this.#gamesStore.list.find(
-			(candidate) => candidate.app_id === download.game_id
-		);
+		const game = this.#gamesStore.byAppId(download.game_id);
 		const apiKey = this.#nexusStore.apiKey;
 		if (!game || !apiKey) {
 			await download.update({
@@ -390,7 +405,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 			return;
 		}
 		const expiresAt = download.nxm_expires_at;
-		if (expiresAt && expiresAt.getTime() / 1000 < unixNow()) {
+		if (expiresAt && toUnix(expiresAt) < unixNow()) {
 			await download.update({
 				status: 'failed',
 				error: t('downloads.errors.expired'),
@@ -403,10 +418,10 @@ export class NexusDownloadsStore extends ConnectionStore {
 			mod_id: download.nexus_mod_id,
 			file_id: download.nexus_file_id,
 			key: download.nxm_key,
-			expires: expiresAt ? Math.floor(expiresAt.getTime() / 1000) : null,
+			expires: toUnix(expiresAt),
 		});
 		this.#activeId = download.id;
-		this.#samples = [];
+		this.#rate.reset();
 		await download.update({ status: 'downloading', error: null });
 		await invoke('start_download', {
 			id: download.id,
@@ -416,32 +431,18 @@ export class NexusDownloadsStore extends ConnectionStore {
 		});
 	}
 
-	private onProgress(payload: {
-		id: number;
-		received: number;
-		total: number | null;
-	}): void {
+	private onProgress(payload: DownloadProgressed): void {
 		this.transfers = {
 			...this.transfers,
 			[payload.id]: { received: payload.received, total: payload.total },
 		};
-		const at = Date.now();
-		this.#samples = [
-			...this.#samples.filter(
-				(sample) => at - sample.at <= SAMPLE_WINDOW_MS
-			),
-			{ at, bytes: payload.received },
-		];
+		this.#rate.sample(payload.received);
 	}
 
-	private async onDone(payload: {
-		id: number;
-		path: string;
-		received: number;
-	}): Promise<void> {
+	private async onDone(payload: DownloadDone): Promise<void> {
 		this.#activeId = null;
 		this.forget(payload.id);
-		const download = this.all.find((item) => item.id === payload.id);
+		const download = await Download.find(payload.id);
 		if (download) {
 			await download.update({
 				status: 'completed',
@@ -458,25 +459,19 @@ export class NexusDownloadsStore extends ConnectionStore {
 		await this.pump();
 	}
 
-	private async onFailed(payload: {
-		id: number;
-		error: string;
-	}): Promise<void> {
+	private async onFailed(payload: DownloadFailed): Promise<void> {
 		this.#activeId = null;
 		this.forget(payload.id);
-		const download = this.all.find((item) => item.id === payload.id);
+		const download = await Download.find(payload.id);
 		if (download)
 			await download.update({ status: 'failed', error: payload.error });
 		await this.pump();
 	}
 
-	private async onPaused(payload: {
-		id: number;
-		received: number;
-	}): Promise<void> {
+	private async onPaused(payload: DownloadPaused): Promise<void> {
 		this.#activeId = null;
 		this.forget(payload.id);
-		const download = this.all.find((item) => item.id === payload.id);
+		const download = await Download.find(payload.id);
 		if (download)
 			await download.update({
 				status: 'paused',
@@ -489,6 +484,6 @@ export class NexusDownloadsStore extends ConnectionStore {
 		const rest = { ...this.transfers };
 		delete rest[id];
 		this.transfers = rest;
-		this.#samples = [];
+		this.#rate.reset();
 	}
 }
