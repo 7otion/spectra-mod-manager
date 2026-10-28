@@ -154,7 +154,7 @@
 							</span>
 							{#if notes}
 								<span
-									class="text-foreground-3 truncate text-xs italic"
+									class="truncate text-xs text-muted-foreground italic"
 								>
 									{notes}
 								</span>
@@ -249,7 +249,7 @@
 								</span>
 								{#if requirement.dependency.notes}
 									<span
-										class="text-foreground-3 truncate text-xs italic"
+										class="truncate text-xs text-muted-foreground italic"
 									>
 										{requirement.dependency.notes}
 									</span>

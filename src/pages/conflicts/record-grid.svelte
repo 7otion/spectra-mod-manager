@@ -88,7 +88,7 @@
 <div class="flex h-full min-h-0 flex-col rounded-lg bg-card">
 	<div class="flex items-center gap-3 border-b border-white/6 px-3 py-2">
 		<span class="min-w-0 flex-1 truncate">
-			<span class="text-foreground-3 font-mono text-xs">{table}</span>
+			<span class="font-mono text-xs text-muted-foreground">{table}</span>
 			<span class="mx-1.5 text-foreground-4">/</span>
 			<span class="font-mono text-sm font-semibold text-foreground"
 				>{keyText}</span
@@ -131,7 +131,7 @@
 				<thead class="sticky top-0 z-10 bg-card">
 					<tr>
 						<th
-							class="text-foreground-3 sticky left-0 z-20 border-r border-b border-white/6 bg-card px-3 py-2 text-left font-semibold"
+							class="sticky left-0 z-20 border-r border-b border-white/6 bg-card px-3 py-2 text-left font-semibold text-muted-foreground"
 						>
 							{t('conflictsPage.grid.column')}
 						</th>
@@ -167,7 +167,7 @@
 								</span>
 								<span class="flex items-center gap-2">
 									<code
-										class="text-foreground-3 truncate font-mono text-2xs"
+										class="truncate font-mono text-2xs text-muted-foreground"
 									>
 										{row.fragment}
 									</code>
