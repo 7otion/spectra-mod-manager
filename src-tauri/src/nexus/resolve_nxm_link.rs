@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::NexusApiKey;
 use super::client::Nexus;
 use super::link::NxmLink;
 use crate::error::AppError;
@@ -34,11 +33,8 @@ struct FileDetails {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn resolve_nxm_link(
-    api_key: NexusApiKey,
-    link: NxmLink,
-) -> Result<ResolvedLink, AppError> {
-    let nexus = Nexus::new(api_key)?;
+pub async fn resolve_nxm_link(link: NxmLink) -> Result<ResolvedLink, AppError> {
+    let nexus = Nexus::connected().await?;
     let details: LinkedModDetails = nexus.mod_details(&link.domain, link.mod_id).await?;
     let file: FileDetails = nexus.file_details(&link).await?;
     Ok(ResolvedLink {

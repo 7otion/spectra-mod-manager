@@ -182,17 +182,13 @@ export class NexusDownloadsStore extends ConnectionStore {
 	}
 
 	async enqueue(link: string): Promise<void> {
-		const apiKey = this.#nexusStore.apiKey;
-		if (!apiKey) {
+		if (!this.#nexusStore.isConnected) {
 			toast.error(t('downloads.errors.notConnected'));
 			return;
 		}
 		let resolved: ResolvedLink;
 		try {
-			resolved = await invoke<ResolvedLink>('resolve_nxm_link', {
-				api_key: apiKey,
-				link,
-			});
+			resolved = await invoke<ResolvedLink>('resolve_nxm_link', { link });
 		} catch (error) {
 			toastError(error);
 			return;
@@ -398,8 +394,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 
 	private async start(download: Download): Promise<void> {
 		const game = this.#gamesStore.byAppId(download.game_id);
-		const apiKey = this.#nexusStore.apiKey;
-		if (!game || !apiKey) {
+		if (!game || !this.#nexusStore.isConnected) {
 			await download.update({
 				status: 'failed',
 				error: t('downloads.errors.notConnected'),
@@ -415,7 +410,6 @@ export class NexusDownloadsStore extends ConnectionStore {
 			return;
 		}
 		const url = await invoke<string>('nexus_download_url', {
-			api_key: apiKey,
 			domain: game.nexus_domain,
 			mod_id: download.nexus_mod_id,
 			file_id: download.nexus_file_id,

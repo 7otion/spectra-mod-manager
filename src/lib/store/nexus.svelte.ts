@@ -15,7 +15,6 @@ import { UiStateField } from '@/lib/ui-state-field';
 import { logError } from '@/lib/utils';
 
 type NexusAccount = {
-	api_key: string;
 	user_name: string;
 	is_premium: boolean;
 };
@@ -59,21 +58,24 @@ export class NexusStore extends ConnectionStore {
 	readonly #uiStateStore = UiStateStore.get();
 
 	#attempt = 0;
+	#isKeyChecked = false;
 	isChecking = $state(false);
 	isConnecting = $state(false);
 	ssoUrl = $state<string | null>(null);
 
-	readonly apiKey = $derived(
-		this.#settingsStore.current?.nexus_api_key ?? null
-	);
 	readonly userName = $derived(
 		this.#settingsStore.current?.nexus_user_name ?? null
 	);
-	readonly isConnected = $derived(this.apiKey !== null);
+	readonly isConnected = $derived(this.userName !== null);
 
 	constructor() {
 		super();
 		listenWhileAlive<string>('nexus-sso-url', (url) => (this.ssoUrl = url));
+		$effect(() => {
+			if (this.#isKeyChecked || !this.isConnected) return;
+			this.#isKeyChecked = true;
+			untrack(() => void this.forgetIfKeyMissing());
+		});
 		$effect(() => {
 			if (
 				!this.isConnected ||
@@ -87,9 +89,8 @@ export class NexusStore extends ConnectionStore {
 	}
 
 	async checkUpdates(force = false): Promise<void> {
-		const apiKey = this.apiKey;
 		const game = this.#gamesStore.current!;
-		if (!apiKey || this.isChecking) return;
+		if (!this.isConnected || this.isChecking) return;
 		const now = Date.now();
 		const field = NexusStore.checkedAtField(game.app_id);
 		if (!force && now - this.#uiStateStore.get(field) < CHECK_EVERY_MS)
@@ -149,10 +150,8 @@ export class NexusStore extends ConnectionStore {
 		domain: string,
 		modId: number
 	): Promise<NexusModDetails | null> {
-		const apiKey = this.apiKey;
-		if (!apiKey) return null;
+		if (!this.isConnected) return null;
 		return invoke<NexusModDetails>('nexus_mod_details', {
-			api_key: apiKey,
 			domain,
 			mod_id: modId,
 		});
@@ -164,10 +163,12 @@ export class NexusStore extends ConnectionStore {
 		this.ssoUrl = null;
 		try {
 			const account = await invoke<NexusAccount>('connect_nexus');
-			if (attempt !== this.#attempt) return false;
+			if (attempt !== this.#attempt) {
+				await invoke('disconnect_nexus');
+				return false;
+			}
 			await invoke('set_nxm_handler', { enabled: true });
 			await this.#settingsStore.current!.update({
-				nexus_api_key: account.api_key,
 				nexus_user_name: account.user_name,
 			});
 			return true;
@@ -182,7 +183,7 @@ export class NexusStore extends ConnectionStore {
 	async adopt(apiKey: string): Promise<KeyAdoption> {
 		let account: NexusAccount | null;
 		try {
-			account = await invoke<NexusAccount | null>('validate_nexus_key', {
+			account = await invoke<NexusAccount | null>('adopt_nexus_key', {
 				api_key: apiKey,
 			});
 		} catch (error) {
@@ -192,7 +193,6 @@ export class NexusStore extends ConnectionStore {
 		if (!account) return 'rejected';
 		await invoke('set_nxm_handler', { enabled: true });
 		await this.#settingsStore.current!.update({
-			nexus_api_key: account.api_key,
 			nexus_user_name: account.user_name,
 		});
 		return 'connected';
@@ -205,11 +205,20 @@ export class NexusStore extends ConnectionStore {
 	}
 
 	async disconnect(): Promise<void> {
+		await invoke('disconnect_nexus');
 		await invoke('set_nxm_handler', { enabled: false });
-		await this.#settingsStore.current!.update({
-			nexus_api_key: null,
-			nexus_user_name: null,
-		});
+		await this.#settingsStore.current!.update({ nexus_user_name: null });
+	}
+
+	private async forgetIfKeyMissing(): Promise<void> {
+		try {
+			if (await invoke<boolean>('has_nexus_key')) return;
+		} catch (error) {
+			logError(error);
+			return;
+		}
+		await invoke('set_nxm_handler', { enabled: false });
+		await this.#settingsStore.current!.update({ nexus_user_name: null });
 	}
 
 	private static checkedAtField(appId: number): UiStateField<number> {

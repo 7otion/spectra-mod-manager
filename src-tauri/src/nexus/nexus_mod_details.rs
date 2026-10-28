@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::NexusApiKey;
 use super::client::Nexus;
 use crate::error::AppError;
 
@@ -116,12 +115,8 @@ impl RequirementNode {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn nexus_mod_details(
-    api_key: NexusApiKey,
-    domain: String,
-    mod_id: u32,
-) -> Result<NexusModDetails, AppError> {
-    let nexus = Nexus::new(api_key)?;
+pub async fn nexus_mod_details(domain: String, mod_id: u32) -> Result<NexusModDetails, AppError> {
+    let nexus = Nexus::connected().await?;
     let mut details: NexusModDetails = nexus.mod_details(&domain, mod_id).await?;
     match graph_of(&nexus, details.game_id, mod_id).await {
         Ok(Some(node)) => {

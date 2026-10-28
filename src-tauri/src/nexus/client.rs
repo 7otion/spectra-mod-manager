@@ -3,8 +3,10 @@ use reqwest::{Response, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::key_store::NexusKeyStore;
 use super::link::NxmLink;
 use super::{NexusAccount, NexusApiKey};
+use crate::blocking;
 use crate::error::AppError;
 
 const API: &str = "https://api.nexusmods.com/v1";
@@ -12,7 +14,6 @@ const GRAPHQL: &str = "https://api.nexusmods.com/v2/graphql";
 
 pub struct Nexus {
     http: reqwest::Client,
-    api_key: NexusApiKey,
 }
 
 #[derive(Deserialize)]
@@ -33,7 +34,7 @@ struct Failure {
 }
 
 impl Nexus {
-    pub fn new(api_key: NexusApiKey) -> Result<Self, AppError> {
+    pub fn new(api_key: &NexusApiKey) -> Result<Self, AppError> {
         let mut headers = HeaderMap::new();
         headers.insert("apikey", api_key.header.clone());
         headers.insert("accept", HeaderValue::from_static("application/json"));
@@ -41,7 +42,14 @@ impl Nexus {
             .default_headers(headers)
             .user_agent(concat!("SpectraModManager/", env!("CARGO_PKG_VERSION")))
             .build()?;
-        Ok(Self { http, api_key })
+        Ok(Self { http })
+    }
+
+    pub async fn connected() -> Result<Self, AppError> {
+        let api_key = blocking::run(NexusKeyStore::load)
+            .await?
+            .ok_or_else(|| AppError::Custom("Nexus Mods isn't connected.".to_owned()))?;
+        Self::new(&api_key)
     }
 
     pub async fn validate(self) -> Result<Option<NexusAccount>, AppError> {
@@ -58,7 +66,6 @@ impl Nexus {
         }
         let user: ValidatedUser = Self::read_json(response).await?;
         Ok(Some(NexusAccount {
-            api_key: self.api_key.text,
             user_name: user.name,
             is_premium: user.is_premium,
         }))
