@@ -57,21 +57,23 @@ export function hslToHex({ hue, saturation, lightness }: Hsl): Hex {
 	const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
 	const second = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
 	const match = lightness - chroma / 2;
-	const [red, green, blue] =
-		hue < 60
-			? [chroma, second, 0]
-			: hue < 120
-				? [second, chroma, 0]
-				: hue < 180
-					? [0, chroma, second]
-					: hue < 240
-						? [0, second, chroma]
-						: hue < 300
-							? [second, 0, chroma]
-							: [chroma, 0, second];
+	const [red, green, blue] = hueSector(hue, chroma, second);
 	const channel = (value: number) =>
 		Math.round((value + match) * 255)
 			.toString(16)
 			.padStart(2, '0');
 	return `#${channel(red)}${channel(green)}${channel(blue)}`;
+}
+
+function hueSector(
+	hue: number,
+	chroma: number,
+	second: number
+): [number, number, number] {
+	if (hue < 60) return [chroma, second, 0];
+	if (hue < 120) return [second, chroma, 0];
+	if (hue < 180) return [0, chroma, second];
+	if (hue < 240) return [0, second, chroma];
+	if (hue < 300) return [second, 0, chroma];
+	return [chroma, 0, second];
 }
