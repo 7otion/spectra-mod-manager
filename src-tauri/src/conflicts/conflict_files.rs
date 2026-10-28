@@ -9,7 +9,8 @@ use crate::error::AppError;
 use crate::games;
 use crate::schemas::SchemaFiles;
 
-use super::{KeyTexts, ModIndexes, ProfileMod, RecordIndex, Supersession};
+use super::library::{Profile, Supersession};
+use super::{KeyTexts, ModIndexes, ProfileMod};
 
 #[derive(Serialize)]
 pub struct SupersededBy {
@@ -36,8 +37,9 @@ pub async fn conflict_files(
     tauri::async_runtime::spawn_blocking(move || {
         let indexes = app.state::<ModIndexes>();
         let (shared, superseded): (Vec<String>, HashMap<String, Supersession>) =
-            indexes.read(&app, app_id, |index| {
-                let (Some(own_entry), Some(rival_entry)) = (index.get(&folder), index.get(&rival))
+            indexes.read(&app, app_id, |library| {
+                let (Some(own_entry), Some(rival_entry)) =
+                    (library.entry(&folder), library.entry(&rival))
                 else {
                     return (Vec::new(), HashMap::new());
                 };
@@ -45,8 +47,12 @@ pub async fn conflict_files(
                 if shared.is_empty() {
                     return (Vec::new(), HashMap::new());
                 }
-                let paths: HashSet<&str> = shared.iter().copied().collect();
-                let superseded = RecordIndex::new(&mods, index).supersessions(&paths);
+                let profile = Profile::new(library, &mods);
+                let collisions: Vec<usize> = shared
+                    .iter()
+                    .filter_map(|path| library.shared_path(path))
+                    .collect();
+                let superseded = profile.supersessions(&collisions);
                 (shared.into_iter().map(str::to_owned).collect(), superseded)
             })?;
         let schema = SchemaFiles::installed_path(&app, app_id)?;

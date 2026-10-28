@@ -5,15 +5,26 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
 
-use super::{
-    ConflictTotals, IndexedMods, ModIndexes, ProfileMod, Ranked, RecordIndex, Standing, Standings,
-};
+use super::library::{LibraryIndex, Profile};
+use super::{ConflictTotals, ModIndexes, ProfileMod, Ranked, Standing, Standings};
+
+#[derive(Serialize)]
+pub struct ProfileConflicts {
+    files: Vec<Standing<Rival>>,
+    records: Vec<Standing<RecordRival>>,
+}
 
 #[derive(Serialize)]
 pub struct Rival {
     mod_id: i64,
     files: u32,
     superseded: u32,
+}
+
+#[derive(Serialize)]
+pub struct RecordRival {
+    mod_id: i64,
+    rows: u32,
 }
 
 #[derive(Default)]
@@ -27,10 +38,16 @@ pub async fn profile_conflicts(
     app: AppHandle,
     app_id: u32,
     mods: Vec<ProfileMod>,
-) -> Result<Vec<Standing<Rival>>, AppError> {
+) -> Result<ProfileConflicts, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let indexes = app.state::<ModIndexes>();
-        indexes.read(&app, app_id, |index| conflicts_of(&mods, index))
+        indexes.read(&app, app_id, |library| {
+            let profile = Profile::new(library, &mods);
+            ProfileConflicts {
+                files: file_standings(&profile, library),
+                records: record_standings(&profile, library),
+            }
+        })
     })
     .await
     .map_err(|error| AppError::Custom(error.to_string()))?
@@ -44,64 +61,39 @@ impl Ranked for Rival {
     }
 }
 
-fn conflicts_of(mods: &[ProfileMod], index: &IndexedMods) -> Vec<Standing<Rival>> {
-    let entries: Vec<_> = mods.iter().map(|item| index.get(&item.folder)).collect();
-    let mut owners: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (position, entry) in entries.iter().enumerate() {
-        let Some(entry) = entry else { continue };
-        for path in &entry.index.files {
-            owners.entry(path.as_str()).or_default().push(position);
-        }
+impl Ranked for RecordRival {
+    type Weight = u32;
+
+    fn weight(&self) -> Self::Weight {
+        self.rows
     }
-    let mut colliding: Vec<(&str, Vec<(usize, usize)>)> = Vec::new();
-    for (path, positions) in owners {
-        if positions.len() < 2 {
-            continue;
-        }
-        let mut pairs = Vec::new();
-        for (i, loser) in positions.iter().enumerate() {
-            for winner in &positions[i + 1..] {
-                let (Some(losing), Some(winning)) = (entries[*loser], entries[*winner]) else {
-                    continue;
-                };
-                if mods[*loser].folder != mods[*winner].folder
-                    && !losing.is_identical(winning, path)
-                {
-                    pairs.push((*loser, *winner));
-                }
-            }
-        }
-        if !pairs.is_empty() {
-            colliding.push((path, pairs));
-        }
-    }
-    let paths: HashSet<&str> = colliding.iter().map(|(path, _)| *path).collect();
-    let superseded = if paths.is_empty() {
-        HashMap::new()
-    } else {
-        RecordIndex::new(mods, index).supersessions(&paths)
-    };
+}
+
+fn file_standings(profile: &Profile, _library: &LibraryIndex) -> Vec<Standing<Rival>> {
+    let collisions = profile.file_collisions();
+    let indices: Vec<usize> = collisions.iter().map(|collision| collision.index).collect();
+    let superseded = profile.supersessions(&indices);
 
     let mut pairs: HashMap<(usize, usize), PairCount> = HashMap::new();
-    let mut lost: Vec<HashSet<&str>> = vec![HashSet::new(); mods.len()];
-    let mut won: Vec<HashSet<&str>> = vec![HashSet::new(); mods.len()];
-    let mut moot: Vec<HashSet<&str>> = vec![HashSet::new(); mods.len()];
-    for (path, owners) in colliding {
-        let is_superseded = superseded.contains_key(path);
-        for (loser, winner) in owners {
-            let count = pairs.entry((loser, winner)).or_default();
+    let mut lost: Vec<HashSet<&str>> = vec![HashSet::new(); profile.len()];
+    let mut won: Vec<HashSet<&str>> = vec![HashSet::new(); profile.len()];
+    let mut moot: Vec<HashSet<&str>> = vec![HashSet::new(); profile.len()];
+    for collision in &collisions {
+        let is_superseded = superseded.contains_key(collision.path);
+        for (loser, winner) in &collision.pairs {
+            let count = pairs.entry((*loser, *winner)).or_default();
             if is_superseded {
                 count.superseded += 1;
-                moot[loser].insert(path);
-                moot[winner].insert(path);
+                moot[*loser].insert(collision.path);
+                moot[*winner].insert(collision.path);
             } else {
                 count.files += 1;
-                lost[loser].insert(path);
-                won[winner].insert(path);
+                lost[*loser].insert(collision.path);
+                won[*winner].insert(collision.path);
             }
         }
     }
-    let mut standings = Standings::new(mods);
+    let mut standings = Standings::new(profile.mods());
     for ((loser, winner), count) in pairs {
         standings.add(winner, loser, |mod_id| Rival {
             mod_id,
@@ -109,13 +101,41 @@ fn conflicts_of(mods: &[ProfileMod], index: &IndexedMods) -> Vec<Standing<Rival>
             superseded: count.superseded,
         });
     }
-    for position in 0..mods.len() {
+    for position in 0..profile.len() {
         standings.set_totals(
             position,
             ConflictTotals {
                 loses: lost[position].len() as u32,
                 beats: won[position].len() as u32,
                 superseded: moot[position].len() as u32,
+            },
+        );
+    }
+    standings.into_standings()
+}
+
+fn record_standings(profile: &Profile, library: &LibraryIndex) -> Vec<Standing<RecordRival>> {
+    let mut pairs: HashMap<(usize, usize), u32> = HashMap::new();
+    let mut lost: Vec<HashSet<(&str, u64)>> = vec![HashSet::new(); profile.len()];
+    let mut won: Vec<HashSet<(&str, u64)>> = vec![HashSet::new(); profile.len()];
+    for loss in profile.record_losses(library.shared_keys()) {
+        *pairs
+            .entry((loss.winner.position, loss.loser.position))
+            .or_default() += 1;
+        lost[loss.loser.position].insert((loss.table, loss.key_hash));
+        won[loss.winner.position].insert((loss.table, loss.key_hash));
+    }
+    let mut standings = Standings::new(profile.mods());
+    for ((winner, loser), rows) in pairs {
+        standings.add(winner, loser, |mod_id| RecordRival { mod_id, rows });
+    }
+    for position in 0..profile.len() {
+        standings.set_totals(
+            position,
+            ConflictTotals {
+                loses: lost[position].len() as u32,
+                beats: won[position].len() as u32,
+                superseded: 0,
             },
         );
     }

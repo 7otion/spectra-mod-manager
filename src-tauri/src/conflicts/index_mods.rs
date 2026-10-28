@@ -12,6 +12,7 @@ use crate::error::AppError;
 use crate::games::{self, GameSupport, ModIndex, RequiredMod};
 use crate::schemas::SchemaFiles;
 
+use super::library::LibraryIndex;
 use super::{IndexedMod, IndexedMods, ModIndexes, folder_signature};
 
 const PROGRESS_EVENT: &str = "index-progress";
@@ -68,7 +69,7 @@ impl Indexing {
     fn run(&self, folders: Vec<PathBuf>) -> Result<IndexReport, AppError> {
         let started = Instant::now();
         let indexes = self.app.state::<ModIndexes>();
-        let known: IndexedMods = indexes.read(&self.app, self.app_id, IndexedMods::clone)?;
+        let known: IndexedMods = indexes.read(&self.app, self.app_id, LibraryIndex::mods)?;
         let schema = SchemaFiles::for_game(&self.app, self.app_id)?.and_then(|files| {
             files
                 .installed()

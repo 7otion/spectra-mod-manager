@@ -47,7 +47,16 @@ export type TablePair = {
 export type RecordRival = {
 	mod_id: number;
 	rows: number;
-	tables: TablePair[];
+};
+
+export type RivalTables = {
+	won: TablePair[];
+	lost: TablePair[];
+};
+
+type ProfileConflicts = {
+	files: Standing<Rival>[];
+	records: Standing<RecordRival>[];
 };
 
 export type KeyCarrier = {
@@ -149,6 +158,7 @@ export class ConflictsStore extends ConnectionStore {
 	#pairFiles = $state.raw<Readonly<Record<string, readonly ConflictFile[]>>>(
 		{}
 	);
+	#rivalTables = $state.raw<Readonly<Record<string, RivalTables>>>({});
 	#inFlight: Record<string, number> = {};
 	#request = 0;
 
@@ -264,6 +274,21 @@ export class ConflictsStore extends ConnectionStore {
 		if (files) this.#pairFiles = { ...this.#pairFiles, [key]: files };
 	}
 
+	rivalTables(mod: Mod, rival: Mod): RivalTables | null {
+		return this.#rivalTables[ConflictsStore.orderedKey(mod, rival)] ?? null;
+	}
+
+	async loadRivalTables(mod: Mod, rival: Mod): Promise<void> {
+		const key = ConflictsStore.orderedKey(mod, rival);
+		if (key in this.#rivalTables || !mod.folder || !rival.folder) return;
+		const tables = await this.load<RivalTables>(
+			`tables:${key}`,
+			'rival_tables',
+			{ folder: mod.folder, rival: rival.folder }
+		);
+		if (tables) this.#rivalTables = { ...this.#rivalTables, [key]: tables };
+	}
+
 	async locate(mod: Mod): Promise<void> {
 		this.opened = null;
 		await tick();
@@ -281,18 +306,16 @@ export class ConflictsStore extends ConnectionStore {
 			mods: this.#profileMods,
 		};
 		try {
-			const [files, records] = await Promise.all([
-				invoke<Standing<Rival>[]>('profile_conflicts', args),
-				invoke<Standing<RecordRival>[]>(
-					'profile_record_conflicts',
-					args
-				),
-			]);
+			const { files, records } = await invoke<ProfileConflicts>(
+				'profile_conflicts',
+				args
+			);
 			if (request !== this.#request) return;
 			this.#standings = { files, records };
 			this.#trees = {};
 			this.#rows = {};
 			this.#pairFiles = {};
+			this.#rivalTables = {};
 			this.isLoaded = true;
 		} catch (error) {
 			console.debug('Conflicts unavailable', error);
@@ -342,6 +365,10 @@ export class ConflictsStore extends ConnectionStore {
 				})),
 			})),
 		};
+	}
+
+	private static orderedKey(mod: Mod, rival: Mod): string {
+		return `${mod.id}>${rival.id}`;
 	}
 
 	private static pairKey(mod: Mod, rival: Mod): string {

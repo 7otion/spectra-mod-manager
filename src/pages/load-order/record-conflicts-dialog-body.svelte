@@ -81,11 +81,17 @@
 		beats: conflicts.beats.length,
 		superseded: 0,
 	});
+	const pairs = $derived.by((): readonly TablePair[] | null => {
+		if (!selected) return null;
+		const tables = conflictsStore.rivalTables(mod, selected.mod);
+		if (!tables) return null;
+		return selected.side === 'beats' ? tables.won : tables.lost;
+	});
 	const tables = $derived.by((): TableGroup[] => {
-		if (!selected) return [];
+		if (!pairs) return [];
 		const groups: Record<string, TableGroup> = {};
 		const list: TableGroup[] = [];
-		for (const pair of selected.rival.tables) {
+		for (const pair of pairs) {
 			let group = groups[pair.table];
 			if (!group) {
 				group = { table: pair.table, rows: 0, pairs: [] };
@@ -104,6 +110,12 @@
 	$effect(() => {
 		if (selected || !rows.length) return;
 		selectedKey = rivalKey(rows[0]);
+	});
+
+	$effect(() => {
+		const current = selected;
+		if (current && !conflictsStore.rivalTables(mod, current.mod))
+			void conflictsStore.loadRivalTables(mod, current.mod);
 	});
 
 	function ownFragment(pair: TablePair): string {
@@ -153,6 +165,18 @@
 					<span class="text-right">{t('loadOrder.records.rows')}</span
 					>
 				</div>
+				{#if pairs === null}
+					<p
+						class={cn(
+							'px-3 py-4 text-sm',
+							conflictsStore.error
+								? 'text-status-missing'
+								: 'text-muted-foreground'
+						)}
+					>
+						{conflictsStore.error ?? t('conflictsPage.reading')}
+					</p>
+				{/if}
 				{#each tables as group (group.table)}
 					<div class="border-b last:border-b-0">
 						<div

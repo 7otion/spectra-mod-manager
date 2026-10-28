@@ -228,12 +228,6 @@ impl FragmentRecords {
     pub fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
     }
-
-    pub fn refs_of(&self, row: u32) -> &[(u32, String)] {
-        let start = self.refs.partition_point(|(at, _)| *at < row);
-        let length = self.refs[start..].partition_point(|(at, _)| *at == row);
-        &self.refs[start..start + length]
-    }
 }
 
 impl From<&DecodedFragment> for FragmentRecords {

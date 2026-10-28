@@ -9,7 +9,8 @@ use crate::error::AppError;
 use crate::games::{self, DecodedFragment};
 use crate::schemas::SchemaFiles;
 
-use super::{ModIndexes, ProfileMod, RecordIndex};
+use super::library::Profile;
+use super::{ModIndexes, ProfileMod};
 
 #[derive(Serialize)]
 pub struct RecordRow {
@@ -67,14 +68,18 @@ pub async fn record_rows(
         .map_err(|_| AppError::Custom(format!("{key_hash} is not a record key hash")))?;
     tauri::async_runtime::spawn_blocking(move || {
         let indexes = app.state::<ModIndexes>();
-        let sources: Vec<RowSource> = indexes.read(&app, app_id, |index| {
-            RecordIndex::of_key(&mods, index, &table, key_hash)
-                .carriers(&table, key_hash)
+        let sources: Vec<RowSource> = indexes.read(&app, app_id, |library| {
+            let profile = Profile::new(library, &mods);
+            let Some(key) = library.shared_key(&table, key_hash) else {
+                return Vec::new();
+            };
+            profile
+                .carriers(key)
                 .iter()
                 .enumerate()
                 .map(|(at, carrier)| RowSource {
-                    mod_id: mods[carrier.position].mod_id,
-                    folder: mods[carrier.position].folder.clone(),
+                    mod_id: profile.mod_id(carrier.position),
+                    folder: profile.folder_of(carrier.position).to_path_buf(),
                     path: carrier.fragment.path.clone(),
                     fragment: carrier.fragment.name().to_owned(),
                     row: carrier.row as usize,
