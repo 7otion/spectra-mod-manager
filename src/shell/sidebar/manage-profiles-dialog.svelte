@@ -40,6 +40,7 @@
 	let isCreating = $state(false);
 	let deleting = $state<Profile | null>(null);
 	let deletingMany = $state<Profile[]>([]);
+	let isDeletingMany = false;
 	let list = $state<HTMLUListElement | null>(null);
 
 	const isFiltering = $derived(query.trim() !== '');
@@ -65,9 +66,15 @@
 	}
 
 	async function removeMany(): Promise<void> {
-		await profilesStore.deleteMany(deletingMany);
-		selection.clear();
-		deletingMany = [];
+		if (isDeletingMany) return;
+		isDeletingMany = true;
+		try {
+			await profilesStore.deleteMany(deletingMany);
+			selection.clear();
+			deletingMany = [];
+		} finally {
+			isDeletingMany = false;
+		}
 	}
 
 	function reset(): void {

@@ -15,9 +15,17 @@
 		ModTag.query().where('tag_id', tag?.id ?? 0)
 	);
 
+	let isDeleting = false;
+
 	async function remove(): Promise<void> {
-		await tagsStore.delete(tag!);
-		tag = null;
+		if (isDeleting) return;
+		isDeleting = true;
+		try {
+			await tagsStore.delete(tag!);
+			tag = null;
+		} finally {
+			isDeleting = false;
+		}
 	}
 </script>
 

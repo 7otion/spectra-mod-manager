@@ -8,7 +8,7 @@
 	type Props = {
 		open: boolean;
 		mods: readonly Mod[];
-		onremoved: () => void;
+		onremoved?: () => void;
 	};
 
 	let { open = $bindable(false), mods, onremoved }: Props = $props();
@@ -22,17 +22,24 @@
 		mods.filter((mod) => !mod.isMissing && mod.source !== 'steam').length
 	);
 	const missingCount = $derived(mods.filter((mod) => mod.isMissing).length);
-	const kind = $derived(
-		steamCount && !localCount && !missingCount
-			? 'unsubscribe'
-			: steamCount
-				? 'mixed'
-				: 'remove'
-	);
+	const kind = $derived.by(() => {
+		if (!steamCount) return 'remove';
+		if (!localCount && !missingCount) return 'unsubscribe';
+		return 'mixed';
+	});
+
+	let isRemoving = false;
 
 	async function remove(): Promise<void> {
-		await libraryStore.remove(mods);
-		onremoved();
+		if (isRemoving) return;
+		isRemoving = true;
+		try {
+			await libraryStore.remove(mods);
+			open = false;
+			onremoved?.();
+		} finally {
+			isRemoving = false;
+		}
 	}
 </script>
 

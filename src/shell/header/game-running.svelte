@@ -6,7 +6,6 @@
 
 	import { t } from '@/lib/i18n';
 	import { GamesStore, LaunchStore } from '@/lib/store';
-	import { toastError } from '@/lib/utils';
 
 	const gamesStore = GamesStore.get();
 	const launchStore = LaunchStore.get();
@@ -18,11 +17,8 @@
 	);
 
 	async function forceQuit(): Promise<void> {
-		try {
-			await launchStore.forceQuit();
-		} catch (error) {
-			toastError(error);
-		}
+		isConfirmingQuit = false;
+		await launchStore.forceQuit();
 	}
 </script>
 
@@ -49,7 +45,7 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>
 				{t('header.game.quitConfirm.title', {
-					title: gamesStore.current?.title ?? '',
+					title: gamesStore.current!.title,
 				})}
 			</AlertDialog.Title>
 			<AlertDialog.Description>
