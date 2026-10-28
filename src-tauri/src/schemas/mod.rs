@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
 use crate::games;
+use crate::time::unix_seconds;
 
 pub mod check_schema_update;
 pub mod install_schema;
@@ -97,8 +98,5 @@ pub fn client() -> Result<reqwest::Client, AppError> {
 }
 
 pub fn now_unix() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs())
-        .unwrap_or_default()
+    unix_seconds(SystemTime::now()).unwrap_or_default()
 }

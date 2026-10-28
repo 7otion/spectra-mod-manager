@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use tauri::{AppHandle, Manager};
 use tracing_appender::rolling::{RollingFileAppender, RollingWriter, Rotation};
@@ -10,6 +10,7 @@ use tracing_subscriber::fmt::{self, MakeWriter};
 use tracing_subscriber::prelude::*;
 
 use crate::error::AppError;
+use crate::time::unix_seconds;
 
 pub mod log_frontend_error;
 pub mod open_logs_folder;
@@ -102,9 +103,7 @@ fn header(app: &AppHandle) -> String {
 }
 
 fn utc_day() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() / SECONDS_PER_DAY)
+    unix_seconds(SystemTime::now()).map_or(0, |seconds| seconds / SECONDS_PER_DAY)
 }
 
 fn trash_old_files(folder: &Path) {
