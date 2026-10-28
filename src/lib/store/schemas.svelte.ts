@@ -28,6 +28,7 @@ const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 export class SchemasStore extends Store {
 	readonly #gamesStore = GamesStore.get();
 	readonly #uiStateStore = UiStateStore.get();
+	readonly #libraryScanStore = LibraryScanStore.lazy();
 
 	#statusAppId = $state<number | null>(null);
 	status = $state.raw<SchemaStatus | null>(null);
@@ -111,7 +112,7 @@ export class SchemasStore extends Store {
 			if (this.game?.app_id !== game.app_id) return false;
 			this.status = { supported: true, installed };
 			await this.markOffered();
-			void LibraryScanStore.get().scan();
+			void this.#libraryScanStore().scan();
 			return true;
 		} finally {
 			unlisten();
@@ -130,7 +131,7 @@ export class SchemasStore extends Store {
 		);
 		await this.refresh(game.app_id);
 		if (this.game?.app_id === game.app_id)
-			void LibraryScanStore.get().scan();
+			void this.#libraryScanStore().scan();
 	}
 
 	async checkUpdate(force = false): Promise<void> {
