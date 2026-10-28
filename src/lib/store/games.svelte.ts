@@ -1,4 +1,4 @@
-import { ConnectionStore, Model, type Patch } from '@7otion-tauri/orm';
+import { ConnectionStore, type Patch } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 
 import { Game, Profile } from '@/lib/models';
@@ -159,22 +159,19 @@ export class GamesStore extends ConnectionStore {
 		appId: number,
 		values: Patch<Game>
 	): Promise<Game> {
-		return Model.database.transaction(async (tx) => {
-			const row = await Game.firstOrCreate(
-				{ app_id: appId },
-				{
-					active_profile_id: null,
-					install_path: null,
-					pin_position: null,
-					last_opened_at: null,
-					scanned_at: null,
-					steam_synced_at: null,
-					schema_offered_at: null,
-				},
-				tx
-			);
-			await row.update(values, tx);
-			return row;
-		});
+		const row = await Game.firstOrCreate(
+			{ app_id: appId },
+			{
+				active_profile_id: null,
+				install_path: null,
+				pin_position: null,
+				last_opened_at: null,
+				scanned_at: null,
+				steam_synced_at: null,
+				schema_offered_at: null,
+			}
+		);
+		await row.update(values);
+		return row;
 	}
 }
