@@ -5,15 +5,14 @@ use serde::Serialize;
 
 use crate::archive;
 use crate::error::AppError;
-use crate::games::{self, Candidate, InstallInputs, Selection, SourceEntry};
-use crate::paths::extension_of;
+use crate::games::{self, InstallInputs, Installable, SourceEntry};
+use crate::paths::{extension_of, file_name_string};
 
 #[derive(Serialize)]
 pub struct Inspection {
     source: Source,
-    candidates: Vec<Candidate>,
-    selection: Selection,
-    identities_can_coexist: bool,
+    #[serde(flatten)]
+    installable: Installable,
     nothing_installable_reason: &'static str,
 }
 
@@ -37,22 +36,15 @@ pub enum SourceKind {
 pub async fn inspect_install_source(app_id: u32, path: PathBuf) -> Result<Inspection, AppError> {
     let game = games::find(app_id)?;
     let size_bytes = fs::metadata(&path)?.len();
-    let name = file_name(&path);
-    let folder = path.parent().map(file_name);
+    let name = file_name_string(&path);
+    let folder = path.parent().map(file_name_string);
     let is_archive = archive::is_archive(&path);
     let entries = if is_archive {
         tauri::async_runtime::spawn_blocking({
             let path = path.clone();
             move || archive::open(&path)?.entries()
         })
-        .await
-        .map_err(|error| AppError::Custom(error.to_string()))??
-        .into_iter()
-        .map(|entry| SourceEntry {
-            path: entry.path,
-            size: entry.size,
-        })
-        .collect()
+        .await??
     } else if accepts(&game.install_inputs(), &path) {
         vec![SourceEntry {
             path: path.to_string_lossy().into_owned(),
@@ -63,7 +55,6 @@ pub async fn inspect_install_source(app_id: u32, path: PathBuf) -> Result<Inspec
             "{name} is not a file this game accepts"
         )));
     };
-    let installable = game.find_installable(&entries);
     Ok(Inspection {
         source: Source {
             path,
@@ -76,19 +67,11 @@ pub async fn inspect_install_source(app_id: u32, path: PathBuf) -> Result<Inspec
             },
             size_bytes,
         },
-        candidates: installable.candidates,
-        selection: installable.selection,
-        identities_can_coexist: installable.identities_can_coexist,
+        installable: game.find_installable(&entries),
         nothing_installable_reason: game.nothing_installable_reason(),
     })
 }
 
 fn accepts(inputs: &InstallInputs, path: &Path) -> bool {
     extension_of(path).is_some_and(|extension| inputs.extensions.contains(&extension.as_str()))
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }
