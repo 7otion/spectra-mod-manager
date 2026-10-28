@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { openUrl } from '@tauri-apps/plugin-opener';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import ImageOffIcon from '@lucide/svelte/icons/image-off';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
-	import { openUrl } from '@tauri-apps/plugin-opener';
 
 	import ModContextMenuItems from '@/components/mod-context-menu-items.svelte';
 	import SubscribeRequirementsDialog from '@/components/subscribe-requirements-dialog.svelte';
@@ -14,7 +14,6 @@
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
 	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
 	import type { Mod, ModDependency } from '@/lib/models';
-	import { nexusModPageUrl } from '@/lib/nexus-links';
 	import {
 		GamesStore,
 		LibraryStore,
@@ -37,7 +36,7 @@
 	const gamesStore = GamesStore.get();
 	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
-	const downloadsStore = WorkshopDownloadsStore.get();
+	const workshopDownloadsStore = WorkshopDownloadsStore.get();
 
 	let isSubscribing = $state(false);
 	let confirming = $state.raw<readonly Requirement[]>([]);
@@ -64,7 +63,7 @@
 	);
 
 	function kindOf(dependency: ModDependency): Kind {
-		if (LibraryStore.isExternal(dependency)) return 'external';
+		if (dependency.isExternal) return 'external';
 		return dependency.origin;
 	}
 
@@ -73,10 +72,7 @@
 			case 'external':
 				return dependency.required_ref;
 			case 'nexus':
-				return nexusModPageUrl(
-					gamesStore.current?.nexus_domain ?? '',
-					dependency.required_ref
-				);
+				return gamesStore.nexusPageUrl(dependency.required_ref);
 			default:
 				return null;
 		}
@@ -115,7 +111,7 @@
 	): Promise<void> {
 		isSubscribing = true;
 		try {
-			await downloadsStore.subscribe(
+			await workshopDownloadsStore.subscribe(
 				requirements.map(({ dependency }) => ({
 					source_ref: dependency.required_ref,
 					title: dependency.required_title ?? dependency.required_ref,
