@@ -31,5 +31,5 @@
 	submitLabel={t('library.newTag.create')}
 	isTaken={(name) => tagsStore.isNameTaken(name)}
 	hasColor
-	oncreate={create}
+	onsubmit={create}
 />

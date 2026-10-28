@@ -23,7 +23,7 @@
 		hasColor?: boolean;
 		initialName?: string;
 		initialColor?: TagColor;
-		oncreate: (name: string, color: TagColor) => Promise<void>;
+		onsubmit: (name: string, color: TagColor) => Promise<void>;
 		onreset?: () => void;
 		children?: Snippet;
 	};
@@ -40,7 +40,7 @@
 		hasColor = false,
 		initialName = '',
 		initialColor = 'ash',
-		oncreate,
+		onsubmit,
 		onreset,
 		children,
 	}: Props = $props();
@@ -48,6 +48,7 @@
 	let name = $state('');
 	let color = $state<TagColor>('ash');
 	let isTouched = $state(false);
+	let isSubmitting = false;
 
 	$effect(() => {
 		if (open) untrack(reset);
@@ -65,10 +66,15 @@
 	async function submit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		isTouched = true;
-		if (error) return;
-		await oncreate(name, color);
-		open = false;
-		reset();
+		if (error || isSubmitting) return;
+		isSubmitting = true;
+		try {
+			await onsubmit(name, color);
+			open = false;
+			reset();
+		} finally {
+			isSubmitting = false;
+		}
 	}
 </script>
 

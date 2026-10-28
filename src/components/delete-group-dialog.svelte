@@ -12,9 +12,17 @@
 	const memberCount = $derived(group ? groupsStore.memberCount(group) : 0);
 	const linked = $derived(group ? groupsStore.linkedProfiles(group) : []);
 
+	let isDeleting = false;
+
 	async function remove(): Promise<void> {
-		await groupsStore.delete(group!);
-		group = null;
+		if (isDeleting) return;
+		isDeleting = true;
+		try {
+			await groupsStore.delete(group!);
+			group = null;
+		} finally {
+			isDeleting = false;
+		}
 	}
 </script>
 

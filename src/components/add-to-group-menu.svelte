@@ -9,11 +9,10 @@
 		type ButtonVariant,
 	} from '@/components/ui/button';
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
-
-	import NewGroupDialog from '@/shell/sidebar/new-group-dialog.svelte';
+	import NewGroupDialog from '@/components/new-group-dialog.svelte';
 
 	import { t } from '@/lib/i18n';
-	import type { Mod } from '@/lib/models';
+	import type { Group, Mod } from '@/lib/models';
 	import { GroupsStore } from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 
@@ -21,22 +20,15 @@
 		mods: readonly Mod[];
 		variant?: ButtonVariant;
 		size?: ButtonSize;
-		class?: string;
 	};
 
-	let {
-		mods,
-		variant = 'ghost',
-		size = 'sm',
-		class: className,
-	}: Props = $props();
+	let { mods, variant = 'ghost', size = 'sm' }: Props = $props();
 
 	const groupsStore = GroupsStore.get();
 
 	let isCreating = $state(false);
 
-	function countIn(groupId: number): number {
-		const group = groupsStore.list.find((group) => group.id === groupId)!;
+	function countIn(group: Group): number {
 		return mods.filter((mod) => groupsStore.isMember(group, mod)).length;
 	}
 </script>
@@ -44,7 +36,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} {variant} {size} class={className}>
+			<Button {...props} {variant} {size}>
 				<Layers2Icon />
 				{t('library.bulk.addToGroup')}
 				<ChevronDownIcon />
@@ -53,7 +45,7 @@
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content side="top" class="min-w-52">
 		{#each groupsStore.list as group (group.id)}
-			{@const count = countIn(group.id)}
+			{@const count = countIn(group)}
 			<DropdownMenu.CheckboxItem
 				checked={count > 0 && count === mods.length}
 				indeterminate={count > 0 && count < mods.length}

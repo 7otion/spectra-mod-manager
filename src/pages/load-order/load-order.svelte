@@ -9,6 +9,7 @@
 	import LinkGroupMenu from '@/components/link-group-menu.svelte';
 	import ModDetailsPanel from '@/components/mod-details/mod-details-panel.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
+	import SeparatorDialog from '@/components/separator-dialog.svelte';
 	import TagFilterItems from '@/components/tag-filter-items.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
@@ -36,17 +37,16 @@
 	} from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 
+	import ConflictsDialog from './conflicts-dialog.svelte';
+	import CopyProfileMenu from './copy-profile-menu.svelte';
+	import LastSave from './last-save.svelte';
 	import LoadOrderBand from './load-order-band.svelte';
 	import LoadOrderBulkActions from './load-order-bulk-actions.svelte';
 	import { LOAD_ORDER_LAYOUT } from './load-order-layout';
 	import LoadOrderRowMenu from './load-order-row-menu.svelte';
 	import MoveToPriorityDialog from './move-to-priority-dialog.svelte';
-	import ConflictsDialog from './conflicts-dialog.svelte';
-	import RecordConflictsDialog from './record-conflicts-dialog.svelte';
-	import CopyProfileMenu from './copy-profile-menu.svelte';
-	import LastSave from './last-save.svelte';
 	import PlayButton from './play-button.svelte';
-	import SeparatorDialog from './separator-dialog.svelte';
+	import RecordConflictsDialog from './record-conflicts-dialog.svelte';
 	import SortDialog from './sort-dialog.svelte';
 
 	type EnabledFilter = 'all' | 'on' | 'off';
@@ -101,6 +101,7 @@
 	);
 
 	const picker = new ModPicker({
+		isOpen: () => loadOrderStore.isPicking,
 		excludeIds: () => loadOrderStore.modIds,
 		openDetails: (mod) => table.openDetails(mod),
 	});

@@ -46,7 +46,7 @@
 	nameLabel={t('profiles.new.name')}
 	submitLabel={t('profiles.new.create')}
 	isTaken={(name) => profilesStore.isNameTaken(name)}
-	oncreate={create}
+	onsubmit={create}
 	onreset={reset}
 >
 	<Field.Set>

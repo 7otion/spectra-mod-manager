@@ -21,6 +21,7 @@ export type PickerRow = {
 };
 
 export type ModPickerOptions = {
+	isOpen: () => boolean;
 	excludeIds: () => readonly number[];
 	openDetails: (mod: Mod) => void;
 };
@@ -46,7 +47,7 @@ export class ModPicker {
 		this.table = new ModTable<PickerRow>({
 			layout: TableLayoutStore.get().layoutOf(PICKER_LAYOUT),
 			settingsTitleKey: 'modPicker.title',
-			rows: () => this.rows,
+			rows: () => (options.isOpen() ? this.rows : []),
 			keyOf: (row) => row.mod.id,
 			modOf: (row) => row.mod,
 			inset: 'drawer',

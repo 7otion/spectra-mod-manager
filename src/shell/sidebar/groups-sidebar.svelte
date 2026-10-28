@@ -1,14 +1,15 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
+	import DeleteGroupDialog from '@/components/delete-group-dialog.svelte';
+	import NewGroupDialog from '@/components/new-group-dialog.svelte';
+
 	import { t } from '@/lib/i18n';
 	import type { Group } from '@/lib/models';
 	import { GroupsStore } from '@/lib/store';
 
-	import DeleteGroupDialog from './delete-group-dialog.svelte';
 	import GroupItem from './group-item.svelte';
 	import LinkProfileMenu from './link-profile-menu.svelte';
-	import NewGroupDialog from './new-group-dialog.svelte';
 	import SidebarCount from './sidebar-count.svelte';
 	import SidebarDivider from './sidebar-divider.svelte';
 	import SidebarHeadingAction from './sidebar-heading-action.svelte';

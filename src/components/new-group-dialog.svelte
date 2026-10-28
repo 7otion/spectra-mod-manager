@@ -38,5 +38,5 @@
 	submitLabel={t('groups.new.create')}
 	hasColor
 	isTaken={(name) => groupsStore.isNameTaken(name)}
-	oncreate={create}
+	onsubmit={create}
 />

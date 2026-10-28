@@ -8,6 +8,8 @@
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 
+	import DeleteGroupDialog from '@/components/delete-group-dialog.svelte';
+	import NewGroupDialog from '@/components/new-group-dialog.svelte';
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
 	import { Checkbox } from '@/components/ui/checkbox';
@@ -20,9 +22,7 @@
 	import { Selection } from '@/lib/selection.svelte';
 	import { GamesStore, GroupsStore } from '@/lib/store';
 
-	import DeleteGroupDialog from './delete-group-dialog.svelte';
 	import GroupRow from './group-row.svelte';
-	import NewGroupDialog from './new-group-dialog.svelte';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
@@ -39,6 +39,7 @@
 	let isCreating = $state(false);
 	let deleting = $state<Group | null>(null);
 	let deletingMany = $state<Group[]>([]);
+	let isDeletingMany = false;
 	let list = $state<HTMLUListElement | null>(null);
 
 	const isFiltering = $derived(query.trim() !== '');
@@ -68,9 +69,15 @@
 	);
 
 	async function removeMany(): Promise<void> {
-		await groupsStore.deleteMany(deletingMany);
-		selection.clear();
-		deletingMany = [];
+		if (isDeletingMany) return;
+		isDeletingMany = true;
+		try {
+			await groupsStore.deleteMany(deletingMany);
+			selection.clear();
+			deletingMany = [];
+		} finally {
+			isDeletingMany = false;
+		}
 	}
 
 	function reset(): void {

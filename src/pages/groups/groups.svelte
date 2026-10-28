@@ -18,8 +18,12 @@
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 
+	import DeleteGroupDialog from '@/components/delete-group-dialog.svelte';
 	import ModDetailsPanel from '@/components/mod-details/mod-details-panel.svelte';
+	import NewGroupDialog from '@/components/new-group-dialog.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
+	import RenameGroupDialog from '@/components/rename-group-dialog.svelte';
+	import SeparatorDialog from '@/components/separator-dialog.svelte';
 	import TagColorPicker from '@/components/tag-color-picker.svelte';
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
@@ -27,10 +31,6 @@
 	import * as InputGroup from '@/components/ui/input-group';
 	import { Kbd } from '@/components/ui/kbd';
 	import * as Popover from '@/components/ui/popover';
-
-	import DeleteGroupDialog from '@/shell/sidebar/delete-group-dialog.svelte';
-	import NewGroupDialog from '@/shell/sidebar/new-group-dialog.svelte';
-	import RenameGroupDialog from '@/shell/sidebar/rename-group-dialog.svelte';
 
 	import { t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
@@ -40,7 +40,7 @@
 	import { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
 	import ModTableView from '@/lib/mod-table/mod-table.svelte';
 	import { X, icon } from '@/lib/mod-table/row-icons.svelte';
-	import type { Group, Mod, Separator, TagColor } from '@/lib/models';
+	import type { Group, Mod, Separator } from '@/lib/models';
 	import {
 		GroupsStore,
 		LibraryStore,
@@ -50,7 +50,6 @@
 	} from '@/lib/store';
 	import { tagColor } from '@/lib/tag-swatches';
 
-	import GroupSeparatorDialog from './group-separator-dialog.svelte';
 	import { GROUPS_LAYOUT } from './groups-layout';
 
 	const groupsStore = GroupsStore.get();
@@ -80,6 +79,7 @@
 	});
 
 	const picker = new ModPicker({
+		isOpen: () => groupsStore.isPicking,
 		excludeIds: () => entries.map((entry) => entry.mod.id),
 		openDetails: (mod) => table.openDetails(mod),
 	});
@@ -196,7 +196,7 @@
 				</Popover.Trigger>
 				<Popover.Content align="start" class="w-80 p-3">
 					<TagColorPicker
-						color={(group.color as TagColor | null) ?? 'ash'}
+						color={group.color ?? 'ash'}
 						onpick={(picked) => groupsStore.recolor(group, picked)}
 					/>
 				</Popover.Content>
@@ -397,8 +397,8 @@
 		{/if}
 	</div>
 
-	<GroupSeparatorDialog bind:open={groupsStore.isCreatingSeparator} {group} />
-	<GroupSeparatorDialog
+	<SeparatorDialog bind:open={groupsStore.isCreatingSeparator} {group} />
+	<SeparatorDialog
 		bind:open={
 			() => editingSeparator !== null,
 			(isOpen) => {
