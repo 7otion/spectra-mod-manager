@@ -248,7 +248,7 @@
 	<div
 		class="sticky top-0 z-10 flex h-8 items-center gap-2 border-b border-l-2 border-l-transparent bg-card px-2 font-semibold text-muted-foreground uppercase"
 	>
-		<span class="w-8 text-right">{t('modTable.columns.number')}</span>
+		<span class="w-7.5 shrink-0">{t('modTable.columns.number')}</span>
 		<span class="min-w-0 flex-1">{t('modTable.columns.mod')}</span>
 		<span>
 			{t(
@@ -276,7 +276,7 @@
 			onclick={() => toggle(key)}
 		>
 			<span
-				class="w-8 shrink-0 text-right font-mono text-xs text-foreground-4 italic tabular-nums"
+				class="w-7.5 shrink-0 font-mono text-xs text-foreground-4 italic tabular-nums"
 			>
 				{number ?? ''}
 			</span>
@@ -295,14 +295,14 @@
 		{#if isOpen}
 			{#if tab === 'records'}
 				{#if !conflictsStore.treeOf(mod)}
-					{@render reading('pl-10')}
+					{@render reading('pl-22.5')}
 				{:else}
 					{#each tablesOf(mod) as table (table.table)}
 						{@const tableKey = `${key}:t:${table.table}`}
 						{@const isTableOpen = expanded.has(tableKey)}
 						<button
 							type="button"
-							class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-7 text-left hover:bg-fill-1"
+							class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-17 text-left hover:bg-fill-1"
 							onclick={() => toggle(tableKey)}
 						>
 							{@render chevron(isTableOpen)}
@@ -323,7 +323,7 @@
 								<button
 									type="button"
 									class={cn(
-										'flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-12 text-left hover:bg-fill-1',
+										'flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-22.5 text-left hover:bg-fill-1',
 										isSelectedRecord(mod, node, table) &&
 											'bg-fill-2'
 									)}
@@ -363,7 +363,7 @@
 					)}
 					<button
 						type="button"
-						class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-7 text-left hover:bg-fill-1"
+						class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-17 text-left hover:bg-fill-1"
 						onclick={() => toggle(entryKey)}
 					>
 						{@render chevron(isRivalOpen)}
@@ -391,14 +391,14 @@
 					</button>
 					{#if isRivalOpen}
 						{#if !pairFiles}
-							{@render reading('pl-12')}
+							{@render reading('pl-28')}
 						{:else}
 							{#each groupByFolder(pairFiles) as group (group.folder)}
 								{@const folderKey = `${entryKey}:f:${group.folder}`}
 								{@const isFolderOpen = expanded.has(folderKey)}
 								<button
 									type="button"
-									class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-12 text-left hover:bg-fill-1"
+									class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-22.5 text-left hover:bg-fill-1"
 									onclick={() => toggle(folderKey)}
 								>
 									{@render chevron(isFolderOpen)}
@@ -419,7 +419,7 @@
 										<button
 											type="button"
 											class={cn(
-												'flex w-full cursor-pointer items-center py-0.5 pr-2 pl-[4.25rem] text-left hover:bg-fill-1',
+												'flex w-full cursor-pointer items-center py-0.5 pr-2 pl-28 text-left hover:bg-fill-1',
 												isSelectedFile(
 													mod,
 													entry.mod,
