@@ -1,7 +1,12 @@
+use std::pin::pin;
+use std::time::Duration;
+
+use futures_util::future::{Either, select};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_opener::OpenerExt;
+use tokio::time::{Instant, interval_at};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
@@ -12,7 +17,8 @@ const SSO_SOCKET: &str = "wss://sso.nexusmods.com";
 const SSO_PAGE: &str = "https://www.nexusmods.com/sso";
 const APPLICATION: &str = "tww";
 const PROTOCOL: u8 = 2;
-pub const URL_EVENT: &str = "nexus-sso-url";
+const URL_EVENT: &str = "nexus-sso-url";
+const PING_EVERY: Duration = Duration::from_secs(30);
 
 #[derive(Serialize)]
 struct Request<'a> {
@@ -57,14 +63,21 @@ impl SsoSession {
             token: None,
             protocol: PROTOCOL,
         })?;
-        write
-            .send(Message::Text(request.into()))
-            .await
-            .map_err(|error| AppError::Custom(error.to_string()))?;
+        write.send(Message::Text(request.into())).await?;
         let mut is_browser_open = false;
-        while let Some(message) = read.next().await {
-            let message = message.map_err(|error| AppError::Custom(error.to_string()))?;
-            let Message::Text(text) = message else {
+        let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
+        loop {
+            let message = match select(read.next(), pin!(ping.tick())).await {
+                Either::Left((message, _)) => message,
+                Either::Right(_) => {
+                    write.send(Message::Ping(Default::default())).await?;
+                    continue;
+                }
+            };
+            let Some(message) = message else {
+                break;
+            };
+            let Message::Text(text) = message? else {
                 continue;
             };
             let reply: Reply = serde_json::from_str(&text)?;
@@ -95,9 +108,7 @@ impl SsoSession {
     fn open_browser(&self) -> Result<(), AppError> {
         let url = format!("{SSO_PAGE}?id={}&application={APPLICATION}", self.id);
         self.app.emit(URL_EVENT, &url)?;
-        self.app
-            .opener()
-            .open_url(&url, None::<&str>)
-            .map_err(|error| AppError::Custom(error.to_string()))
+        self.app.opener().open_url(&url, None::<&str>)?;
+        Ok(())
     }
 }
