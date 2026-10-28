@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { LucideIcon } from '@lucide/svelte';
 	import ArrowDownWideNarrowIcon from '@lucide/svelte/icons/arrow-down-wide-narrow';
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import ComponentIcon from '@lucide/svelte/icons/component';
 	import Layers2Icon from '@lucide/svelte/icons/layers-2';
 	import LayersIcon from '@lucide/svelte/icons/layers';
@@ -9,6 +11,7 @@
 	import PanelTopIcon from '@lucide/svelte/icons/panel-top';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
+	import ZapIcon from '@lucide/svelte/icons/zap';
 
 	import LinkGroupMenu from '@/components/link-group-menu.svelte';
 	import { Button } from '@/components/ui/button';
@@ -65,6 +68,11 @@
 
 	const LOAD_ORDER_TAIL: HeaderAction[] = [
 		{
+			labelKey: 'header.loadOrder.conflicts',
+			icon: ZapIcon,
+			onclick: () => void goto('/load-order/conflicts'),
+		},
+		{
 			labelKey: 'header.loadOrder.sort',
 			icon: ArrowDownWideNarrowIcon,
 			opensDialog: true,
@@ -99,6 +107,14 @@
 		},
 	];
 
+	const CONFLICTS_ACTIONS: HeaderAction[] = [
+		{
+			labelKey: 'header.conflicts.back',
+			icon: ArrowLeftIcon,
+			onclick: () => void goto('/load-order'),
+		},
+	];
+
 	const LIBRARY_ACTIONS: HeaderAction[] = [
 		{
 			labelKey: 'header.library.installMod',
@@ -122,7 +138,12 @@
 	];
 
 	const isLibrary = $derived(page.url.pathname.startsWith('/library'));
-	const isLoadOrder = $derived(page.url.pathname.startsWith('/load-order'));
+	const isConflicts = $derived(
+		page.url.pathname.startsWith('/load-order/conflicts')
+	);
+	const isLoadOrder = $derived(
+		page.url.pathname.startsWith('/load-order') && !isConflicts
+	);
 	const isGroups = $derived(
 		page.url.pathname.startsWith('/groups') && groupsStore.selected !== null
 	);
@@ -146,6 +167,10 @@
 <div class="clickable-content flex items-center gap-1.5 self-center">
 	{#if isLibrary}
 		{#each LIBRARY_ACTIONS as action (action.labelKey)}
+			{@render actionButton(action)}
+		{/each}
+	{:else if isConflicts}
+		{#each CONFLICTS_ACTIONS as action (action.labelKey)}
 			{@render actionButton(action)}
 		{/each}
 	{:else if isLoadOrder}

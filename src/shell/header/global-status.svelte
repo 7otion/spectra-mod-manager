@@ -7,6 +7,7 @@
 	} from '@/lib/store';
 
 	import AnimatedEllipsis from './animated-ellipsis.svelte';
+	import { enrichmentLabel } from './enrichment-label';
 	import GameRunning from './game-running.svelte';
 
 	const launchStore = LaunchStore.get();
@@ -18,17 +19,7 @@
 
 	const scanLabel = $derived.by(() => {
 		const enrichment = libraryScanStore.enrichment;
-		if (enrichment?.step === 'times') return t('header.enrich.times');
-		if (enrichment?.step === 'index' || enrichment?.step === 'hash')
-			return t(`header.enrich.${enrichment.step}`, {
-				done: enrichment.done,
-				total: enrichment.total,
-			});
-		if (enrichment)
-			return t('header.enrich.progress', {
-				done: enrichment.done,
-				total: enrichment.total,
-			});
+		if (enrichment) return enrichmentLabel(enrichment);
 		const progress = libraryScanStore.scanProgress;
 		if (!progress?.total) return t('header.scan.starting');
 		return t('header.scan.progress', {

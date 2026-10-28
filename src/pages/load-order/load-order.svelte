@@ -42,6 +42,7 @@
 	import LoadOrderRowMenu from './load-order-row-menu.svelte';
 	import MoveToPriorityDialog from './move-to-priority-dialog.svelte';
 	import ConflictsDialog from './conflicts-dialog.svelte';
+	import RecordConflictsDialog from './record-conflicts-dialog.svelte';
 	import CopyProfileMenu from './copy-profile-menu.svelte';
 	import LastSave from './last-save.svelte';
 	import PlayButton from './play-button.svelte';
@@ -158,7 +159,7 @@
 	function matches(row: ModRow): boolean {
 		if (enabledFilter === 'on' && !row.isEnabled) return false;
 		if (enabledFilter === 'off' && row.isEnabled) return false;
-		if (conflictsOnly && !conflictsStore.hasConflicts(row.mod))
+		if (conflictsOnly && !conflictsStore.hasConflicts(row.mod, 'files'))
 			return false;
 		if (
 			tagIds.size &&
@@ -310,14 +311,15 @@
 			<Toggle
 				variant="filter"
 				size="lg"
-				disabled={!conflictsOnly && !conflictsStore.involvedCount}
+				disabled={!conflictsOnly &&
+					!conflictsStore.involvedCount('files')}
 				bind:pressed={conflictsOnly}
 			>
 				{t('loadOrder.filter.conflicts')}
 				<b
 					class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
 				>
-					{conflictsStore.involvedCount}
+					{conflictsStore.involvedCount('files')}
 				</b>
 			</Toggle>
 			<DropdownMenu.Root>
@@ -470,6 +472,7 @@
 
 <MoveToPriorityDialog bind:rows={movingRows} />
 <ConflictsDialog />
+<RecordConflictsDialog />
 <SeparatorDialog bind:open={loadOrderStore.isCreatingSeparator} />
 <SortDialog bind:open={loadOrderStore.isSorting} />
 <SeparatorDialog

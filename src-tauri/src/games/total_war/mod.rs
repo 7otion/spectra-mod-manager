@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -6,15 +6,21 @@ use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
 
-use rpfm_lib::files::Container;
 use rpfm_lib::files::pack::Pack;
+use rpfm_lib::files::table::DecodedData;
+use rpfm_lib::files::{
+    Container, ContainerPath, DecodeableExtraData, FileType, RFile, RFileDecoded,
+};
 use rpfm_lib::games::GameInfo as RpfmGameInfo;
+use rpfm_lib::schema::{Definition, FieldType, Schema};
 
 use super::{
-    Candidate, Fact, GameInfo, GameSupport, InstallInputs, Installable, LaunchMod, ModIndex,
-    ModInfo, Selection, SourceEntry,
+    Candidate, DecodedFragment, Fact, GameInfo, GameSupport, InstallInputs, Installable, LaunchMod,
+    ModContents, ModInfo, RequiredMod, SchemaSource, Selection, SourceEntry,
 };
+use crate::conflicts::hash_bytes;
 use crate::error::AppError;
 use crate::load_order::{self, SortItem};
 use crate::paths::{extension_of, file_name_of, stem_of};
@@ -33,6 +39,8 @@ const PACK_EXTENSION: &str = "pack";
 const CONFLICT_IGNORED_FILES: [&str; 3] = ["version.txt", "update.txt", "changelog.txt"];
 const RECORD_FOLDER: &str = "db/";
 const LOC_EXTENSION: &str = ".loc";
+const LOC_TABLE: &str = "loc";
+const SCHEMA_SOURCE: &str = "https://raw.githubusercontent.com/Frodo45127/rpfm-schemas/master/";
 const INSTALL_INPUTS: InstallInputs = InstallInputs {
     extensions: &[PACK_EXTENSION],
     folders: false,
@@ -44,6 +52,8 @@ const SAVES_FOLDER: &str = "save_games";
 const SAVE_EXTENSION: &str = "save";
 #[cfg(windows)]
 const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+
+type SchemaCache = Mutex<HashMap<PathBuf, (u64, Option<Arc<Schema>>)>>;
 
 pub struct TotalWar {
     info: GameInfo,
@@ -58,6 +68,11 @@ struct FolderContents {
     pack_files: Vec<PathBuf>,
     image_files: Vec<PathBuf>,
     size_bytes: u64,
+}
+
+struct FragmentDecoder {
+    game: Arc<RpfmGameInfo>,
+    schema: Option<Arc<Schema>>,
 }
 
 impl GameSupport for TotalWar {
@@ -138,13 +153,16 @@ impl GameSupport for TotalWar {
         Ok(FolderContents::read(folder)?.into_mod_info())
     }
 
-    fn index_mod(&self, folder: &Path) -> Result<ModIndex, AppError> {
-        let pack = self.open_pack(folder)?;
+    fn index_mod(&self, folder: &Path, schema: Option<&Path>) -> Result<ModContents, AppError> {
+        let mut pack = self.open_pack(folder)?;
         let dependencies = pack
             .dependencies()
             .iter()
             .filter(|(is_hard, _)| *is_hard)
-            .map(|(_, name)| name.clone())
+            .map(|(_, name)| RequiredMod {
+                game_ref: name.clone(),
+                title: pack_title(name).to_owned(),
+            })
             .collect();
         let mut files: Vec<String> = pack
             .paths_raw()
@@ -154,10 +172,51 @@ impl GameSupport for TotalWar {
             .collect();
         files.sort();
         files.dedup();
-        Ok(ModIndex {
+        let fragments = self.decode_pack(&mut pack, schema)?;
+        Ok(ModContents {
             files,
             dependencies,
+            fragments,
         })
+    }
+
+    fn decode_records(
+        &self,
+        folder: &Path,
+        schema: Option<&Path>,
+    ) -> Result<Vec<DecodedFragment>, AppError> {
+        let mut pack = self.open_pack(folder)?;
+        self.decode_pack(&mut pack, schema)
+    }
+
+    fn decode_fragment(
+        &self,
+        folder: &Path,
+        path: &str,
+        schema: Option<&Path>,
+    ) -> Result<Option<DecodedFragment>, AppError> {
+        let mut pack = self.open_pack(folder)?;
+        let decoder = FragmentDecoder::new(self.info.app_id, schema)?;
+        let extra = decoder.extra();
+        Ok(pack
+            .file_mut(path, true)
+            .and_then(|file| decoder.decode(file, &extra)))
+    }
+
+    fn schema_source(&self) -> Option<SchemaSource> {
+        rpfm_game(self.info.app_id).ok().map(|game| {
+            let file = game.schema_file_name().clone();
+            SchemaSource {
+                url: format!("{SCHEMA_SOURCE}{file}"),
+                file,
+            }
+        })
+    }
+
+    fn validate_schema(&self, path: &Path) -> Result<usize, AppError> {
+        Schema::load(path, None)
+            .map(|schema| schema.definitions().len())
+            .map_err(|error| AppError::Custom(error.to_string()))
     }
 
     fn hash_mod_files(
@@ -165,20 +224,17 @@ impl GameSupport for TotalWar {
         folder: &Path,
         paths: &[String],
     ) -> Result<HashMap<String, u64>, AppError> {
-        let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
         let mut pack = self.open_pack(folder)?;
         let mut hashes = HashMap::new();
-        for (path, file) in pack.files_mut() {
-            let lower = path.to_lowercase();
-            if !wanted.contains(lower.as_str()) {
+        for path in paths {
+            let Some(file) = pack.file_mut(path, true) else {
                 continue;
+            };
+            let stored = file.path_in_container_raw().to_owned();
+            if let Ok(data) = file.load().and_then(|()| file.cached()) {
+                hashes.insert(path.clone(), hash_bytes(data));
             }
-            if file.load().is_err() {
-                continue;
-            }
-            if let Ok(data) = file.cached() {
-                hashes.insert(lower, crate::conflicts::hash_bytes(data));
-            }
+            pack.remove(&ContainerPath::File(stored));
         }
         Ok(hashes)
     }
@@ -252,6 +308,20 @@ impl GameSupport for TotalWar {
 }
 
 impl TotalWar {
+    fn decode_pack(
+        &self,
+        pack: &mut Pack,
+        schema: Option<&Path>,
+    ) -> Result<Vec<DecodedFragment>, AppError> {
+        let decoder = FragmentDecoder::new(self.info.app_id, schema)?;
+        let extra = decoder.extra();
+        Ok(pack
+            .files_by_type_mut(decoder.file_types())
+            .into_iter()
+            .filter_map(|file| decoder.decode(file, &extra))
+            .collect())
+    }
+
     fn open_pack(&self, folder: &Path) -> Result<Pack, AppError> {
         let contents = FolderContents::read(folder)?;
         let [pack] = contents.pack_files.as_slice() else {
@@ -281,6 +351,186 @@ impl TotalWar {
             list.push_str(&format!("mod \"{}\";\n", item.game_ref));
         }
         list
+    }
+}
+
+impl FragmentDecoder {
+    fn new(app_id: u32, schema: Option<&Path>) -> Result<Self, AppError> {
+        Ok(Self {
+            game: rpfm_game(app_id)?,
+            schema: schema.and_then(load_schema),
+        })
+    }
+
+    fn file_types(&self) -> &'static [FileType] {
+        if self.schema.is_some() {
+            &[FileType::DB, FileType::Loc]
+        } else {
+            &[FileType::Loc]
+        }
+    }
+
+    fn extra(&self) -> Option<DecodeableExtraData<'_>> {
+        let mut extra = DecodeableExtraData::default();
+        extra.set_game_info(Some(&self.game));
+        extra.set_schema(self.schema.as_deref());
+        Some(extra)
+    }
+
+    fn decode(
+        &self,
+        file: &mut RFile,
+        extra: &Option<DecodeableExtraData>,
+    ) -> Option<DecodedFragment> {
+        if !self.file_types().contains(&file.file_type()) {
+            return None;
+        }
+        let path = file.path_in_container_raw().to_lowercase();
+        match file.decode(extra, false, true) {
+            Ok(Some(RFileDecoded::DB(db))) => Some(decoded_fragment(
+                path,
+                db.table_name().to_lowercase(),
+                db.definition(),
+                &db.definition().key_column_positions(),
+                &db.data(),
+            )),
+            Ok(Some(RFileDecoded::Loc(loc))) => Some(decoded_fragment(
+                path,
+                LOC_TABLE.to_owned(),
+                loc.definition(),
+                &[0],
+                &loc.data(),
+            )),
+            _ => None,
+        }
+    }
+}
+
+fn load_schema(path: &Path) -> Option<Arc<Schema>> {
+    static SCHEMAS: OnceLock<SchemaCache> = OnceLock::new();
+    let modified = fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default();
+    let Ok(mut schemas) = SCHEMAS.get_or_init(Default::default).lock() else {
+        tracing::warn!("schema lock poisoned, decoding loc only");
+        return None;
+    };
+    if let Some((_, schema)) = schemas.get(path).filter(|(stamp, _)| *stamp == modified) {
+        return schema.clone();
+    }
+    let schema = match Schema::load(path, None) {
+        Ok(schema) => Some(Arc::new(schema)),
+        Err(error) => {
+            tracing::warn!(path = %path.display(), %error, "schema not loaded, decoding loc only");
+            None
+        }
+    };
+    schemas.insert(path.to_path_buf(), (modified, schema.clone()));
+    schema
+}
+
+fn decoded_fragment(
+    path: String,
+    table: String,
+    definition: &Definition,
+    key_columns: &[usize],
+    rows: &[Vec<DecodedData>],
+) -> DecodedFragment {
+    let patches = Some(definition.patches());
+    let fields = definition.fields_processed();
+    let filename_fields: Vec<(usize, Vec<String>)> = fields
+        .iter()
+        .enumerate()
+        .filter(|(_, field)| field.is_filename(patches))
+        .map(|(index, field)| {
+            (
+                index,
+                field
+                    .filename_relative_path(patches)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|pattern| pattern.trim().to_lowercase())
+                    .filter(|pattern| !pattern.is_empty())
+                    .collect(),
+            )
+        })
+        .collect();
+    let rows: Vec<Vec<String>> = rows
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| cell.data_to_string().into_owned())
+                .collect()
+        })
+        .collect();
+    let refs = rows
+        .iter()
+        .map(|row| {
+            let mut refs = Vec::new();
+            for (index, patterns) in &filename_fields {
+                let Some(value) = row.get(*index) else {
+                    continue;
+                };
+                let value = value.trim().replace('\\', "/").to_lowercase();
+                if value.is_empty() {
+                    continue;
+                }
+                if patterns.is_empty() {
+                    refs.push(value.clone());
+                }
+                for pattern in patterns {
+                    refs.push(if pattern.contains('%') {
+                        pattern.replace('%', &value)
+                    } else {
+                        value.clone()
+                    });
+                }
+            }
+            refs.sort();
+            refs.dedup();
+            refs
+        })
+        .collect();
+    DecodedFragment {
+        path,
+        table,
+        columns: fields.iter().map(|field| field.name().to_owned()).collect(),
+        defaults: fields
+            .iter()
+            .map(|field| field.default_value(patches))
+            .collect(),
+        numeric: fields
+            .iter()
+            .map(|field| is_numeric(field.field_type()))
+            .collect(),
+        key_columns: key_columns.to_vec(),
+        rows,
+        refs,
+    }
+}
+
+fn is_numeric(field_type: &FieldType) -> bool {
+    matches!(
+        field_type,
+        FieldType::F32
+            | FieldType::F64
+            | FieldType::I16
+            | FieldType::I32
+            | FieldType::I64
+            | FieldType::OptionalI16
+            | FieldType::OptionalI32
+            | FieldType::OptionalI64
+    )
+}
+
+fn pack_title(file_name: &str) -> &str {
+    if extension_of(file_name).as_deref() == Some(PACK_EXTENSION) {
+        stem_of(file_name)
+    } else {
+        file_name
     }
 }
 

@@ -11,13 +11,19 @@
 	import * as Card from '@/components/ui/card';
 	import { Progress } from '@/components/ui/progress';
 
-	import { t } from '@/lib/i18n';
-	import { NexusStore, S7forgeStore, SettingsStore } from '@/lib/store';
+	import { formatDate, formatSize, t } from '@/lib/i18n';
+	import {
+		NexusStore,
+		S7forgeStore,
+		SchemasStore,
+		SettingsStore,
+	} from '@/lib/store';
 
 	import SettingRow from './setting-row.svelte';
 
 	const nexusStore = NexusStore.get();
 	const s7forgeStore = S7forgeStore.get();
+	const schemasStore = SchemasStore.get();
 	const settingsStore = SettingsStore.get();
 
 	let isConnectingNexus = $state(false);
@@ -138,6 +144,77 @@
 							})}
 						</Button>
 					{/if}
+				{/if}
+			</div>
+		</SettingRow>
+		<SettingRow
+			title={t('settings.accounts.schemas.title')}
+			description={t('settings.accounts.schemas.description')}
+		>
+			<div class="flex items-center gap-3">
+				{#if !schemasStore.isSupported}
+					<span class="text-xs text-muted-foreground">
+						{t('settings.accounts.schemas.unavailable')}
+					</span>
+				{:else if schemasStore.isInstalling}
+					<Progress
+						value={schemasStore.downloadPercent}
+						class="w-32"
+					/>
+					<span
+						class="text-xs whitespace-nowrap text-muted-foreground"
+					>
+						{t('settings.accounts.schemas.updating')}
+					</span>
+				{:else if schemasStore.installed}
+					<span
+						class="text-xs whitespace-nowrap text-muted-foreground"
+					>
+						{t('settings.accounts.schemas.downloaded', {
+							date: formatDate(
+								new Date(
+									schemasStore.installed.downloaded_at * 1000
+								)
+							),
+							size: formatSize(schemasStore.installed.size_bytes),
+						})}
+					</span>
+					{#if schemasStore.hasUpdate}
+						<Button
+							variant="secondary"
+							size="sm"
+							onclick={() => schemasStore.install()}
+						>
+							<DownloadIcon />
+							{t('settings.accounts.schemas.update')}
+						</Button>
+					{:else}
+						<Button
+							variant="ghost"
+							size="sm"
+							disabled={schemasStore.isChecking}
+							onclick={() => schemasStore.checkUpdate(true)}
+						>
+							{t('settings.accounts.schemas.check')}
+						</Button>
+					{/if}
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={t('settings.accounts.schemas.remove')}
+						onclick={() => schemasStore.remove()}
+					>
+						<XIcon />
+					</Button>
+				{:else}
+					<Button
+						variant="secondary"
+						size="sm"
+						onclick={() => schemasStore.install()}
+					>
+						<DownloadIcon />
+						{t('settings.accounts.schemas.download')}
+					</Button>
 				{/if}
 			</div>
 		</SettingRow>

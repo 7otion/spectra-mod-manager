@@ -13,6 +13,7 @@ export * from './nexus.svelte';
 export * from './notices.svelte';
 export * from './s7forge.svelte';
 export * from './saves.svelte';
+export * from './schemas.svelte';
 export * from './settings.svelte';
 export * from './table-layout.svelte';
 export * from './tags.svelte';

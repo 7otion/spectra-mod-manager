@@ -1,4 +1,6 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +13,9 @@ pub mod detect_games;
 mod detection;
 pub mod list_games;
 mod total_war;
+
+const KEY_TEXT_SEPARATOR: &str = " · ";
+const CANONICAL_FLOAT_LIMIT: f64 = 1e15;
 
 #[derive(Clone, Copy, Serialize)]
 pub struct GameInfo {
@@ -35,10 +40,54 @@ pub struct ModInfo {
     pub problem: Option<&'static str>,
 }
 
-#[derive(Default)]
+#[derive(Serialize, Deserialize, Clone)]
+pub struct RequiredMod {
+    pub game_ref: String,
+    pub title: String,
+}
+
+pub struct ModContents {
+    pub files: Vec<String>,
+    pub dependencies: Vec<RequiredMod>,
+    pub fragments: Vec<DecodedFragment>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 pub struct ModIndex {
     pub files: Vec<String>,
-    pub dependencies: Vec<String>,
+    pub dependencies: Vec<RequiredMod>,
+    pub records: Vec<FragmentRecords>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct FragmentRecords {
+    pub path: String,
+    pub table: String,
+    pub keys: Vec<u64>,
+    pub rows: Vec<u64>,
+    pub refs: Vec<(u32, String)>,
+}
+
+pub struct DecodedFragment {
+    pub path: String,
+    pub table: String,
+    pub columns: Vec<String>,
+    pub defaults: Vec<Option<String>>,
+    pub numeric: Vec<bool>,
+    pub key_columns: Vec<usize>,
+    pub rows: Vec<Vec<String>>,
+    pub refs: Vec<Vec<String>>,
+}
+
+pub struct SchemaSource {
+    pub file: String,
+    pub url: String,
+}
+
+struct RowHasher<'a> {
+    fragment: &'a DecodedFragment,
+    order: Vec<usize>,
+    defaults: Vec<Option<Cow<'a, str>>>,
 }
 
 #[derive(Serialize)]
@@ -99,7 +148,24 @@ pub trait GameSupport: Sync {
 
     fn mod_info(&self, folder: &Path) -> Result<ModInfo, AppError>;
 
-    fn index_mod(&self, folder: &Path) -> Result<ModIndex, AppError>;
+    fn index_mod(&self, folder: &Path, schema: Option<&Path>) -> Result<ModContents, AppError>;
+
+    fn decode_records(
+        &self,
+        folder: &Path,
+        schema: Option<&Path>,
+    ) -> Result<Vec<DecodedFragment>, AppError>;
+
+    fn decode_fragment(
+        &self,
+        folder: &Path,
+        path: &str,
+        schema: Option<&Path>,
+    ) -> Result<Option<DecodedFragment>, AppError>;
+
+    fn schema_source(&self) -> Option<SchemaSource>;
+
+    fn validate_schema(&self, path: &Path) -> Result<usize, AppError>;
 
     fn hash_mod_files(
         &self,
@@ -142,4 +208,175 @@ pub fn find(app_id: u32) -> Result<&'static dyn GameSupport, AppError> {
     Err(AppError::Custom(format!(
         "App {app_id} isn't a supported game."
     )))
+}
+
+impl From<ModContents> for ModIndex {
+    fn from(contents: ModContents) -> Self {
+        Self {
+            files: contents.files,
+            dependencies: contents.dependencies,
+            records: contents
+                .fragments
+                .iter()
+                .map(FragmentRecords::from)
+                .collect(),
+        }
+    }
+}
+
+impl FragmentRecords {
+    pub fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+
+    pub fn refs_of(&self, row: u32) -> &[(u32, String)] {
+        let start = self.refs.partition_point(|(at, _)| *at < row);
+        let length = self.refs[start..].partition_point(|(at, _)| *at == row);
+        &self.refs[start..start + length]
+    }
+}
+
+impl From<&DecodedFragment> for FragmentRecords {
+    fn from(fragment: &DecodedFragment) -> Self {
+        let hasher = RowHasher::new(fragment);
+        let rows = 0..fragment.rows.len();
+        Self {
+            path: fragment.path.clone(),
+            table: fragment.table.clone(),
+            keys: rows.clone().map(|row| fragment.key_hash(row)).collect(),
+            rows: rows.map(|row| hasher.hash(row)).collect(),
+            refs: fragment
+                .refs
+                .iter()
+                .enumerate()
+                .flat_map(|(row, refs)| refs.iter().map(move |path| (row as u32, path.clone())))
+                .collect(),
+        }
+    }
+}
+
+impl DecodedFragment {
+    pub fn key_cells(&self, row: usize) -> impl Iterator<Item = &str> {
+        let cells = &self.rows[row];
+        let is_whole_row = self.key_columns.is_empty();
+        let count = if is_whole_row {
+            cells.len()
+        } else {
+            self.key_columns.len()
+        };
+        (0..count).filter_map(move |at| {
+            let column = if is_whole_row {
+                at
+            } else {
+                self.key_columns[at]
+            };
+            cells.get(column).map(String::as_str)
+        })
+    }
+
+    pub fn key_hash(&self, row: usize) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        for cell in self.key_cells(row) {
+            cell.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    pub fn key_text(&self, row: usize) -> String {
+        self.key_cells(row)
+            .collect::<Vec<_>>()
+            .join(KEY_TEXT_SEPARATOR)
+    }
+
+    pub fn find_row(&self, row: usize, key_hash: u64) -> Option<usize> {
+        if row < self.rows.len() && self.key_hash(row) == key_hash {
+            return Some(row);
+        }
+        (0..self.rows.len()).find(|at| self.key_hash(*at) == key_hash)
+    }
+
+    pub fn canonical_cell(value: &str, is_numeric: bool) -> Cow<'_, str> {
+        if !is_numeric {
+            return Cow::Borrowed(value);
+        }
+        let trimmed = value.trim();
+        if is_canonical_integer(trimmed) {
+            return Cow::Borrowed(trimmed);
+        }
+        if let Ok(integer) = trimmed.parse::<i64>() {
+            return Cow::Owned(integer.to_string());
+        }
+        match trimmed.parse::<f64>() {
+            Ok(number) if number.is_finite() => {
+                if number.fract() == 0.0 && number.abs() < CANONICAL_FLOAT_LIMIT {
+                    Cow::Owned(format!("{}", number as i64))
+                } else {
+                    let text = format!("{number:.6}");
+                    Cow::Owned(text.trim_end_matches('0').trim_end_matches('.').to_owned())
+                }
+            }
+            _ => Cow::Borrowed(trimmed),
+        }
+    }
+
+    fn canonical<'v>(&self, column: usize, value: &'v str) -> Cow<'v, str> {
+        Self::canonical_cell(value, self.numeric.get(column).copied().unwrap_or(false))
+    }
+}
+
+impl<'a> RowHasher<'a> {
+    fn new(fragment: &'a DecodedFragment) -> Self {
+        let mut order: Vec<usize> = (0..fragment.columns.len()).collect();
+        order.sort_by(|a, b| fragment.columns[*a].cmp(&fragment.columns[*b]));
+        let defaults = fragment
+            .defaults
+            .iter()
+            .enumerate()
+            .map(|(column, default)| {
+                default
+                    .as_deref()
+                    .map(|default| fragment.canonical(column, default))
+            })
+            .collect();
+        Self {
+            fragment,
+            order,
+            defaults,
+        }
+    }
+
+    fn hash(&self, row: usize) -> u64 {
+        let cells = &self.fragment.rows[row];
+        let mut hasher = DefaultHasher::new();
+        for column in &self.order {
+            let Some(value) = cells.get(*column) else {
+                continue;
+            };
+            let value = self.fragment.canonical(*column, value);
+            if self.is_default(*column, &value) {
+                continue;
+            }
+            self.fragment.columns[*column].hash(&mut hasher);
+            value.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    fn is_default(&self, column: usize, value: &str) -> bool {
+        match self.defaults.get(column).and_then(Option::as_deref) {
+            Some(default) => default == value,
+            None => value.is_empty(),
+        }
+    }
+}
+
+fn is_canonical_integer(text: &str) -> bool {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    if digits == "0" {
+        return digits.len() == text.len();
+    }
+    !digits.starts_with('0') && digits.len() < 19
 }

@@ -11,6 +11,7 @@ export class Game extends Model<typeof Game.schema> {
 			last_opened_at: Column.date('unix').nullable(),
 			scanned_at: Column.date('unix').nullable(),
 			steam_synced_at: Column.date('unix').nullable(),
+			schema_offered_at: Column.date('unix').nullable(),
 			created_at: Column.date('unix'),
 		},
 	});

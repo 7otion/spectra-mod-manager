@@ -1,19 +1,129 @@
 import { ConnectionStore } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 
 import type { Mod } from '@/lib/models';
-import { GamesStore, LibraryScanStore, LoadOrderStore } from '@/lib/store';
+import {
+	GamesStore,
+	LibraryScanStore,
+	LoadOrderStore,
+	NoticesStore,
+} from '@/lib/store';
+
+export type ConflictKind = 'files' | 'records';
+
+export type Standing<R> = {
+	mod_id: number;
+	loses: R[];
+	beats: R[];
+};
 
 export type Rival = {
 	mod_id: number;
 	files: number;
+	superseded: number;
 };
 
-export type ModConflicts = {
+export type SupersededBy = {
 	mod_id: number;
-	loses: Rival[];
-	beats: Rival[];
+	table: string;
+	key: string;
+	key_hash: string;
+};
+
+export type ConflictFile = {
+	path: string;
+	superseded_by: SupersededBy | null;
+};
+
+export type TablePair = {
+	table: string;
+	winner_fragment: string;
+	loser_fragment: string;
+	rows: number;
+};
+
+export type RecordRival = {
+	mod_id: number;
+	rows: number;
+	tables: TablePair[];
+};
+
+export type KeyCarrier = {
+	mod_id: number;
+	fragment: string;
+	is_winner: boolean;
+	is_identical: boolean;
+};
+
+export type KeyNode = {
+	key: string;
+	key_hash: string;
+	is_winner: boolean;
+	carriers: KeyCarrier[];
+};
+
+export type TableNode = {
+	table: string;
+	keys: KeyNode[];
+};
+
+export type RecordTree = {
+	tables: TableNode[];
+};
+
+export type SearchableKey = KeyNode & { search: string };
+
+export type SearchableTable = {
+	table: string;
+	keys: SearchableKey[];
+};
+
+export type SearchableTree = {
+	tables: SearchableTable[];
+};
+
+export type RecordRow = {
+	mod_id: number;
+	fragment: string;
+	cells: string[];
+	agrees: boolean[];
+	is_winner: boolean;
+	is_same_as_winner: boolean;
+};
+
+export type MissingRow = {
+	mod_id: number;
+	fragment: string;
+};
+
+export type RecordRows = {
+	columns: string[];
+	key_columns: number[];
+	uniform: boolean[];
+	rows: RecordRow[];
+	missing: MissingRow[];
+};
+
+export type ConflictTotals = {
+	loses: number;
+	beats: number;
+	superseded: number;
+};
+
+type RivalOf = {
+	files: Rival;
+	records: RecordRival;
+};
+
+type Standings = {
+	[K in ConflictKind]: readonly Standing<RivalOf[K]>[];
+};
+
+type StandingsByModId = {
+	[K in ConflictKind]: Readonly<
+		Record<number, Standing<RivalOf[K]> | undefined>
+	>;
 };
 
 type ProfileMod = {
@@ -22,105 +132,264 @@ type ProfileMod = {
 };
 
 const DEBOUNCE_MS = 150;
+const NO_TOTALS: ConflictTotals = { loses: 0, beats: 0, superseded: 0 };
 
 export const CONFLICT_HIGHLIGHT_COLOR = 'var(--st-warn)';
 
 export class ConflictsStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #loadOrderStore = LoadOrderStore.get();
+	readonly #noticesStore = NoticesStore.get();
 	readonly #scanStore = LibraryScanStore.get();
 
-	#conflicts = $state.raw<readonly ModConflicts[]>([]);
-	#pairFiles = $state.raw<Readonly<Record<string, readonly string[]>>>({});
+	#standings = $state.raw<Standings>({ files: [], records: [] });
+	#trees = $state.raw<Readonly<Record<number, SearchableTree>>>({});
+	#rows = $state.raw<Readonly<Record<string, RecordRows>>>({});
+	#pairFiles = $state.raw<Readonly<Record<string, readonly ConflictFile[]>>>(
+		{}
+	);
+	#inFlight: Record<string, number> = {};
 	#request = 0;
 
-	opened = $state.raw<Mod | null>(null);
+	opened = $state.raw<{ mod: Mod; kind: ConflictKind } | null>(null);
+	isLoaded = $state(false);
+	error = $state<string | null>(null);
 
-	readonly #mods = $derived.by((): ProfileMod[] =>
-		this.#loadOrderStore.modRows.flatMap((row) =>
-			row.mod.folder !== null && !row.mod.isMissing
-				? [{ mod_id: row.mod.id, folder: row.mod.folder }]
-				: []
-		)
-	);
-	readonly #byModId = $derived(
-		Object.fromEntries(
-			this.#conflicts.map((item) => [item.mod_id, item])
-		) as Record<number, ModConflicts | undefined>
-	);
-
-	readonly involvedCount = $derived(this.#conflicts.length);
+	readonly #profileMods = $derived.by((): ProfileMod[] => {
+		const seen: Record<number, true> = {};
+		return this.#loadOrderStore.modRows.flatMap(({ mod }) => {
+			if (mod.folder === null || mod.isMissing || mod.id in seen)
+				return [];
+			seen[mod.id] = true;
+			return [{ mod_id: mod.id, folder: mod.folder }];
+		});
+	});
+	readonly #signature = $derived.by((): string | null => {
+		const appId = this.#gamesStore.current?.app_id;
+		const version = this.#scanStore.indexVersion;
+		if (!appId || !version) return null;
+		return [
+			appId,
+			version,
+			...this.#profileMods.map((item) => `${item.mod_id}:${item.folder}`),
+		].join('\n');
+	});
+	readonly #byModId: StandingsByModId = $derived({
+		files: ConflictsStore.byModId(this.#standings.files),
+		records: ConflictsStore.byModId(this.#standings.records),
+	});
+	readonly #totals = $derived({
+		files: Object.fromEntries(
+			this.#standings.files.map((standing) => [
+				standing.mod_id,
+				{
+					loses: ConflictsStore.sum(
+						standing.loses,
+						(rival) => rival.files
+					),
+					beats: ConflictsStore.sum(
+						standing.beats,
+						(rival) => rival.files
+					),
+					superseded: ConflictsStore.sum(
+						[...standing.loses, ...standing.beats],
+						(rival) => rival.superseded
+					),
+				},
+			])
+		) as Record<number, ConflictTotals | undefined>,
+		records: Object.fromEntries(
+			this.#standings.records.map((standing) => [
+				standing.mod_id,
+				{
+					loses: ConflictsStore.sum(
+						standing.loses,
+						(rival) => rival.rows
+					),
+					beats: ConflictsStore.sum(
+						standing.beats,
+						(rival) => rival.rows
+					),
+					superseded: 0,
+				},
+			])
+		) as Record<number, ConflictTotals | undefined>,
+	});
 
 	constructor() {
 		super();
 		$effect(() => {
-			const mods = this.#mods;
-			const appId = this.#gamesStore.current?.app_id;
-			if (!appId || !this.#scanStore.indexVersion) return;
+			if (this.#signature === null) return;
 			const timer = setTimeout(
-				() => void untrack(() => this.refresh(appId, mods)),
+				() => void untrack(() => this.refresh()),
 				DEBOUNCE_MS
 			);
 			return () => clearTimeout(timer);
 		});
 	}
 
-	conflictsOf(mod: Mod): ModConflicts | null {
-		return this.#byModId[mod.id] ?? null;
+	involvedCount(kind: ConflictKind): number {
+		return this.#standings[kind].length;
 	}
 
-	hasConflicts(mod: Mod): boolean {
-		return mod.id in this.#byModId;
+	conflictsOf<K extends ConflictKind>(
+		mod: Mod,
+		kind: K
+	): Standing<RivalOf[K]> | null {
+		return this.#byModId[kind][mod.id] ?? null;
 	}
 
-	filesOf(mod: Mod): { loses: number; beats: number } {
-		const conflicts = this.conflictsOf(mod);
-		return {
-			loses: ConflictsStore.sum(conflicts?.loses ?? []),
-			beats: ConflictsStore.sum(conflicts?.beats ?? []),
-		};
+	hasConflicts(mod: Mod, kind: ConflictKind): boolean {
+		return mod.id in this.#byModId[kind];
 	}
 
-	pairFiles(mod: Mod, other: Mod): readonly string[] | null {
-		return this.#pairFiles[ConflictsStore.pairKey(mod, other)] ?? null;
+	totalsOf(mod: Mod, kind: ConflictKind): ConflictTotals {
+		return this.#totals[kind][mod.id] ?? NO_TOTALS;
 	}
 
-	async loadPairFiles(mod: Mod, other: Mod): Promise<void> {
-		const key = ConflictsStore.pairKey(mod, other);
-		if (key in this.#pairFiles || !mod.folder || !other.folder) return;
-		const files = await invoke<string[]>('conflict_files', {
-			app_id: this.#gamesStore.current!.app_id,
-			folder: mod.folder,
-			other: other.folder,
+	treeOf(mod: Mod): SearchableTree | null {
+		return this.#trees[mod.id] ?? null;
+	}
+
+	async loadTree(mod: Mod): Promise<void> {
+		if (mod.id in this.#trees || !mod.folder) return;
+		const tree = await this.load<RecordTree>(
+			`tree:${mod.id}`,
+			'record_tree',
+			{
+				folder: mod.folder,
+			}
+		);
+		if (tree)
+			this.#trees = {
+				...this.#trees,
+				[mod.id]: ConflictsStore.searchable(tree),
+			};
+	}
+
+	recordRows(table: string, keyHash: string): RecordRows | null {
+		return this.#rows[ConflictsStore.rowKey(table, keyHash)] ?? null;
+	}
+
+	async loadRecordRows(table: string, keyHash: string): Promise<void> {
+		const key = ConflictsStore.rowKey(table, keyHash);
+		if (key in this.#rows) return;
+		const rows = await this.load<RecordRows>(`rows:${key}`, 'record_rows', {
+			table,
+			key_hash: keyHash,
 		});
-		this.#pairFiles = { ...this.#pairFiles, [key]: files };
+		if (rows) this.#rows = { ...this.#rows, [key]: rows };
 	}
 
-	private async refresh(appId: number, mods: ProfileMod[]): Promise<void> {
+	pairFiles(mod: Mod, rival: Mod): readonly ConflictFile[] | null {
+		return this.#pairFiles[ConflictsStore.pairKey(mod, rival)] ?? null;
+	}
+
+	async loadPairFiles(mod: Mod, rival: Mod): Promise<void> {
+		const key = ConflictsStore.pairKey(mod, rival);
+		if (key in this.#pairFiles || !mod.folder || !rival.folder) return;
+		const files = await this.load<ConflictFile[]>(
+			`pair:${key}`,
+			'conflict_files',
+			{ folder: mod.folder, rival: rival.folder }
+		);
+		if (files) this.#pairFiles = { ...this.#pairFiles, [key]: files };
+	}
+
+	async locate(mod: Mod): Promise<void> {
+		this.opened = null;
+		await tick();
+		await this.#noticesStore.locateMod(
+			mod.id,
+			CONFLICT_HIGHLIGHT_COLOR,
+			'/load-order'
+		);
+	}
+
+	private async refresh(): Promise<void> {
 		const request = ++this.#request;
+		const args = {
+			app_id: this.#gamesStore.current!.app_id,
+			mods: this.#profileMods,
+		};
 		try {
-			const conflicts = await invoke<ModConflicts[]>(
-				'profile_conflicts',
-				{
-					app_id: appId,
-					mods,
-				}
-			);
+			const [files, records] = await Promise.all([
+				invoke<Standing<Rival>[]>('profile_conflicts', args),
+				invoke<Standing<RecordRival>[]>(
+					'profile_record_conflicts',
+					args
+				),
+			]);
 			if (request !== this.#request) return;
-			this.#conflicts = conflicts;
+			this.#standings = { files, records };
+			this.#trees = {};
+			this.#rows = {};
 			this.#pairFiles = {};
+			this.isLoaded = true;
 		} catch (error) {
 			console.debug('Conflicts unavailable', error);
 		}
 	}
 
-	private static pairKey(mod: Mod, other: Mod): string {
-		return mod.id < other.id
-			? `${mod.id}:${other.id}`
-			: `${other.id}:${mod.id}`;
+	private async load<T>(
+		key: string,
+		command: string,
+		args: Record<string, unknown>
+	): Promise<T | null> {
+		const request = this.#request;
+		if (this.#inFlight[key] === request) return null;
+		this.#inFlight[key] = request;
+		const profile = untrack(() => ({
+			app_id: this.#gamesStore.current!.app_id,
+			mods: this.#profileMods,
+		}));
+		try {
+			const result = await invoke<T>(command, { ...profile, ...args });
+			if (request !== this.#request) return null;
+			this.error = null;
+			return result;
+		} catch (error) {
+			if (request === this.#request) this.error = String(error);
+			return null;
+		} finally {
+			if (this.#inFlight[key] === request) delete this.#inFlight[key];
+		}
 	}
 
-	private static sum(rivals: readonly Rival[]): number {
-		return rivals.reduce((total, rival) => total + rival.files, 0);
+	private static byModId<R>(
+		standings: readonly Standing<R>[]
+	): Record<number, Standing<R> | undefined> {
+		return Object.fromEntries(
+			standings.map((standing) => [standing.mod_id, standing])
+		);
+	}
+
+	private static searchable(tree: RecordTree): SearchableTree {
+		return {
+			tables: tree.tables.map((table) => ({
+				table: table.table,
+				keys: table.keys.map((key) => ({
+					...key,
+					search: key.key.toLowerCase(),
+				})),
+			})),
+		};
+	}
+
+	private static pairKey(mod: Mod, rival: Mod): string {
+		return mod.id < rival.id
+			? `${mod.id}:${rival.id}`
+			: `${rival.id}:${mod.id}`;
+	}
+
+	private static rowKey(table: string, keyHash: string): string {
+		return `${table}:${keyHash}`;
+	}
+
+	private static sum<R>(
+		rivals: readonly R[],
+		countOf: (rival: R) => number
+	): number {
+		return rivals.reduce((total, rival) => total + countOf(rival), 0);
 	}
 }

@@ -13,6 +13,7 @@
 <script lang="ts" generics="Row, ScrollKey">
 	import type { Snippet } from 'svelte';
 
+	import { COUNT_SIDES, SIDE_TONE } from '@/lib/conflict-sides';
 	import { formatDate, formatSize, t } from '@/lib/i18n';
 	import { selectCellText } from '@/lib/select-cell-text';
 	import {
@@ -20,6 +21,7 @@
 		LibraryScanStore,
 		LibraryStore,
 		NoticesStore,
+		type ConflictKind,
 	} from '@/lib/store';
 	import { tagTextColor } from '@/lib/tag-swatches';
 	import { cn } from '@/lib/utils';
@@ -264,32 +266,38 @@
 			>{mod.version ?? '—'}</span
 		>
 	{:else if column === 'conflicts'}
-		{@const conflictFiles = conflictsStore.filesOf(mod)}
-		<span data-cell class="flex justify-center">
-			{#if conflictFiles.loses || conflictFiles.beats}
-				<button
-					type="button"
-					class="flex cursor-pointer items-center gap-1 font-mono text-md tabular-nums hover:opacity-80"
-					aria-label={t('loadOrder.conflicts.title')}
-					onclick={(event) => {
-						event.stopPropagation();
-						conflictsStore.opened = mod;
-					}}
-					ondblclick={(event) => event.stopPropagation()}
-				>
-					{#if conflictFiles.beats}
-						<span class="text-status-ok">{conflictFiles.beats}</span
-						>
-					{/if}
-					{#if conflictFiles.loses}
-						<span class="text-status-missing"
-							>{conflictFiles.loses}</span
-						>
-					{/if}
-				</button>
-			{/if}
-		</span>
+		{@render conflictCell('files')}
+	{:else if column === 'records'}
+		{@render conflictCell('records')}
 	{/if}
+{/snippet}
+
+{#snippet conflictCell(kind: ConflictKind)}
+	{@const totals = conflictsStore.totalsOf(mod, kind)}
+	<span data-cell class="flex justify-center">
+		{#if totals.loses || totals.beats || totals.superseded}
+			<button
+				type="button"
+				class="flex cursor-pointer items-center gap-1 font-mono text-md tabular-nums hover:opacity-80"
+				aria-label={t(
+					kind === 'files'
+						? 'loadOrder.conflicts.title'
+						: 'loadOrder.records.title'
+				)}
+				onclick={(event) => {
+					event.stopPropagation();
+					conflictsStore.opened = { mod, kind };
+				}}
+				ondblclick={(event) => event.stopPropagation()}
+			>
+				{#each COUNT_SIDES as side (side)}
+					{#if totals[side]}
+						<span class={SIDE_TONE[side]}>{totals[side]}</span>
+					{/if}
+				{/each}
+			</button>
+		{/if}
+	</span>
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

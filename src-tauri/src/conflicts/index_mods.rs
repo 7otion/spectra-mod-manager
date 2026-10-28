@@ -1,5 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -8,9 +9,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::error::AppError;
-use crate::games::{self, GameSupport};
+use crate::games::{self, GameSupport, ModIndex, RequiredMod};
+use crate::schemas::SchemaFiles;
 
-use super::{IndexedMod, PackIndexes, folder_signature};
+use super::{IndexedMod, IndexedMods, ModIndexes, folder_signature};
 
 const PROGRESS_EVENT: &str = "index-progress";
 const PROGRESS_EVERY: usize = 25;
@@ -33,13 +35,14 @@ struct IndexProgress {
 #[derive(Serialize)]
 pub struct FolderDependencies {
     folder: PathBuf,
-    requires: Vec<String>,
+    requires: Vec<RequiredMod>,
 }
 
 #[derive(Serialize)]
 pub struct IndexReport {
     failed: Vec<PathBuf>,
     dependencies: Vec<FolderDependencies>,
+    is_changed: bool,
 }
 
 struct Indexing {
@@ -64,19 +67,25 @@ pub async fn index_mods(
 impl Indexing {
     fn run(&self, folders: Vec<PathBuf>) -> Result<IndexReport, AppError> {
         let started = Instant::now();
-        let indexes = self.app.state::<PackIndexes>();
-        let known: HashMap<PathBuf, IndexedMod> =
-            indexes.read(&self.app, self.app_id, |index| index.mods.clone())?;
+        let indexes = self.app.state::<ModIndexes>();
+        let known: IndexedMods = indexes.read(&self.app, self.app_id, IndexedMods::clone)?;
+        let schema = SchemaFiles::for_game(&self.app, self.app_id)?.and_then(|files| {
+            files
+                .installed()
+                .map(|installed| (files.path(), installed.downloaded_at))
+        });
+        let schema_stamp = schema.as_ref().map(|(_, stamp)| *stamp);
+        let schema_path = schema.as_ref().map(|(path, _)| path.as_path());
         let signatures: Vec<(PathBuf, u64)> = folders
-            .iter()
+            .par_iter()
             .filter_map(|folder| Some((folder.clone(), folder_signature(folder).ok()?)))
             .collect();
         let stale: Vec<&(PathBuf, u64)> = signatures
             .iter()
             .filter(|(folder, signature)| {
-                known
-                    .get(folder)
-                    .is_none_or(|entry| entry.signature != *signature)
+                known.get(folder).is_none_or(|entry| {
+                    entry.signature != *signature || entry.schema_stamp != schema_stamp
+                })
             })
             .collect();
 
@@ -85,12 +94,15 @@ impl Indexing {
         let indexed: Vec<(PathBuf, Result<IndexedMod, AppError>)> = stale
             .par_iter()
             .map(|(folder, signature)| {
-                let result = self.game.index_mod(folder).map(|index| IndexedMod {
-                    signature: *signature,
-                    files: index.files,
-                    hashes: HashMap::new(),
-                    dependencies: index.dependencies,
-                });
+                let result = self
+                    .game
+                    .index_mod(folder, schema_path)
+                    .map(|contents| IndexedMod {
+                        signature: *signature,
+                        hashes: HashMap::new(),
+                        schema_stamp,
+                        index: ModIndex::from(contents),
+                    });
                 self.report(
                     IndexStep::Index,
                     done.fetch_add(1, Ordering::SeqCst) + 1,
@@ -100,53 +112,58 @@ impl Indexing {
             })
             .collect();
 
-        let mut mods: HashMap<PathBuf, IndexedMod> = signatures
+        let mut mods: IndexedMods = signatures
             .iter()
             .filter_map(|(folder, _)| Some((folder.clone(), known.get(folder)?.clone())))
             .collect();
+        let removed = known.len() - mods.len();
+        drop(known);
         let mut failed = Vec::new();
         let mut indexed_count = 0;
         for (folder, result) in indexed {
             match result {
                 Ok(entry) => {
-                    mods.insert(folder, entry);
+                    mods.insert(folder, Arc::new(entry));
                     indexed_count += 1;
                 }
                 Err(error) => {
                     tracing::warn!(folder = %folder.display(), %error, "mod not indexed");
-                    mods.remove(&folder);
                     failed.push(folder);
                 }
             }
         }
 
-        let hashed = self.hash_shared(&mut mods)?;
+        let hashed = self.hash_shared(&mut mods);
         let dependencies = mods
             .iter()
             .map(|(folder, entry)| FolderDependencies {
                 folder: folder.clone(),
-                requires: entry.dependencies.clone(),
+                requires: entry.index.dependencies.clone(),
             })
             .collect();
-        indexes.replace(&self.app, self.app_id, mods)?;
+        let is_changed = indexed_count > 0 || removed > 0 || hashed > 0;
+        indexes.replace(&self.app, self.app_id, mods, is_changed)?;
         tracing::info!(
             app_id = self.app_id,
             indexed = indexed_count,
             hashed,
+            removed,
             failed = failed.len(),
+            is_changed,
             elapsed_ms = started.elapsed().as_millis() as u64,
-            "packs indexed"
+            "mods indexed"
         );
         Ok(IndexReport {
             failed,
             dependencies,
+            is_changed,
         })
     }
 
-    fn hash_shared(&self, mods: &mut HashMap<PathBuf, IndexedMod>) -> Result<usize, AppError> {
+    fn hash_shared(&self, mods: &mut IndexedMods) -> usize {
         let mut owners: HashMap<&str, Vec<&PathBuf>> = HashMap::new();
         for (folder, entry) in mods.iter() {
-            for path in &entry.files {
+            for path in &entry.index.files {
                 owners.entry(path.as_str()).or_default().push(folder);
             }
         }
@@ -165,7 +182,7 @@ impl Indexing {
             }
         }
         if wanted.is_empty() {
-            return Ok(0);
+            return 0;
         }
         let done = AtomicUsize::new(0);
         let total = wanted.len();
@@ -187,17 +204,21 @@ impl Indexing {
             .collect();
         let mut count = 0;
         for (folder, hashes) in hashed {
-            if let Some(entry) = mods.get_mut(&folder) {
-                let known: HashSet<String> = entry.files.iter().cloned().collect();
-                for (path, hash) in hashes {
-                    if known.contains(&path) {
-                        entry.hashes.insert(path, hash);
-                        count += 1;
-                    }
+            if hashes.is_empty() {
+                continue;
+            }
+            let Some(entry) = mods.get_mut(&folder) else {
+                continue;
+            };
+            let entry = Arc::make_mut(entry);
+            for (path, hash) in hashes {
+                if entry.index.files.binary_search(&path).is_ok() {
+                    entry.hashes.insert(path, hash);
+                    count += 1;
                 }
             }
         }
-        Ok(count)
+        count
     }
 
     fn report(&self, step: IndexStep, done: usize, total: usize) {

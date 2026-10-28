@@ -38,9 +38,15 @@ type LibraryMod = {
 	download_pending: boolean;
 };
 
+type RequiredMod = {
+	game_ref: string;
+	title: string;
+};
+
 type IndexReport = {
 	failed: string[];
-	dependencies: { folder: string; requires: string[] }[];
+	dependencies: { folder: string; requires: RequiredMod[] }[];
+	is_changed: boolean;
 };
 
 type LibraryScan = {
@@ -333,11 +339,11 @@ export class LibraryScanStore extends ConnectionStore {
 				folders: mods.map((mod) => mod.folder),
 			});
 			if (report.failed.length)
-				console.debug('Packs not indexed', report.failed);
+				console.debug('Mods not indexed', report.failed);
 			await LibraryScanStore.applyGameDependencies(mods, report);
-			this.indexVersion++;
+			if (report.is_changed || !this.indexVersion) this.indexVersion++;
 		} catch (error) {
-			console.debug('Pack indexing failed', error);
+			console.debug('Mod indexing failed', error);
 		} finally {
 			this.#enrichment = null;
 		}
@@ -583,18 +589,18 @@ export class LibraryScanStore extends ConnectionStore {
 				folder,
 				requires,
 			])
-		);
-		const pairs = mods.map((mod) => ({
-			mod,
-			dependencies: requiresByFolder[mod.folder!] ?? [],
-		}));
+		) as Record<string, RequiredMod[] | undefined>;
+		const pairs = mods.flatMap((mod) => {
+			const requires = requiresByFolder[mod.folder!];
+			return requires ? [{ mod, requires }] : [];
+		});
 		await Model.database.transaction((tx) =>
 			LibraryScanStore.saveGameDependencies(pairs, tx)
 		);
 	}
 
 	private static async saveGameDependencies(
-		mods: readonly { mod: Mod; dependencies: string[] }[],
+		mods: readonly { mod: Mod; requires: RequiredMod[] }[],
 		tx: Transaction
 	): Promise<void> {
 		if (!mods.length) return;
@@ -605,13 +611,46 @@ export class LibraryScanStore extends ConnectionStore {
 			)
 			.where('origin', 'game')
 			.toArray(tx);
-		await ModDependency.deleteMany(previous, tx);
+		const previousByModId = Map.groupBy(
+			previous,
+			(dependency) => dependency.mod_id
+		);
+		const changes = mods.map(({ mod, requires }) => {
+			const known = previousByModId.get(mod.id) ?? [];
+			const wanted = requires.filter(
+				(required, index) =>
+					requires.findIndex(
+						(other) => other.game_ref === required.game_ref
+					) === index
+			);
+			return {
+				mod,
+				stale: known.filter(
+					(dependency) =>
+						!wanted.some(
+							(required) =>
+								required.game_ref === dependency.required_ref
+						)
+				),
+				missing: wanted.filter(
+					(required) =>
+						!known.some(
+							(dependency) =>
+								dependency.required_ref === required.game_ref
+						)
+				),
+			};
+		});
+		await ModDependency.deleteMany(
+			changes.flatMap(({ stale }) => stale),
+			tx
+		);
 		await ModDependency.createMany(
-			mods.flatMap(({ mod, dependencies }) =>
-				LibraryScanStore.unique(dependencies).map((name) => ({
+			changes.flatMap(({ mod, missing }) =>
+				missing.map((required) => ({
 					mod_id: mod.id,
-					required_ref: name,
-					required_title: name.replace(/\.pack$/i, ''),
+					required_ref: required.game_ref,
+					required_title: required.title,
 					optional: true,
 					origin: 'game' as const,
 					notes: null,

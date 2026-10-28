@@ -366,10 +366,17 @@ export class NoticesStore extends ConnectionStore {
 	}
 
 	async locate(notice: Notice): Promise<void> {
-		const color = NOTICE_CATEGORY_SPECS[notice.category].color;
-		if (await this.#pageTable?.locate(notice.mod.id, color)) return;
-		this.#pendingLocate = { modId: notice.mod.id, color };
-		void goto('/library');
+		await this.locateMod(
+			notice.mod.id,
+			NOTICE_CATEGORY_SPECS[notice.category].color,
+			'/library'
+		);
+	}
+
+	async locateMod(modId: number, color: string, path: string): Promise<void> {
+		if (await this.#pageTable?.locate(modId, color)) return;
+		this.#pendingLocate = { modId, color };
+		void goto(path);
 	}
 
 	isWorking(notice: MissingNotice): boolean {

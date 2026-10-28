@@ -541,6 +541,7 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 			added: '72px',
 			version: '64px',
 			conflicts: '56px',
+			records: '56px',
 		};
 	}
 

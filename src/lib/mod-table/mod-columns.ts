@@ -20,6 +20,7 @@ export const MOD_COLUMNS = [
 	'added',
 	'version',
 	'conflicts',
+	'records',
 ] as const;
 export type ModColumn = (typeof MOD_COLUMNS)[number];
 
@@ -64,6 +65,12 @@ export const MOD_COLUMN_SPECS: Record<ModColumn, ColumnSpec<ModSort>> = {
 	conflicts: {
 		labelKey: 'modTable.columns.conflicts',
 		shortLabelKey: 'modTable.columns.conflictsShort',
+		align: 'center',
+		width: 'fixed',
+	},
+	records: {
+		labelKey: 'modTable.columns.records',
+		shortLabelKey: 'modTable.columns.recordsShort',
 		align: 'center',
 		width: 'fixed',
 	},

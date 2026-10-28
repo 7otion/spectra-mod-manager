@@ -1,0 +1,437 @@
+<script lang="ts" module>
+	export type RecordSelection = {
+		modId: number;
+		table: string;
+		key: string;
+		keyHash: string;
+	};
+
+	export type FileSelection = {
+		modId: number;
+		rivalId: number;
+		path: string | null;
+	};
+</script>
+
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+
+	import { groupByFolder, relativePath } from '@/lib/conflict-files';
+	import { COUNT_SIDES, SIDE_TONE, type Side } from '@/lib/conflict-sides';
+	import { t } from '@/lib/i18n';
+	import ModCover from '@/lib/mod-table/mod-cover.svelte';
+	import type { Mod } from '@/lib/models';
+	import {
+		ConflictsStore,
+		LibraryStore,
+		LoadOrderStore,
+		type ConflictKind,
+		type SearchableKey,
+		type SearchableTable,
+	} from '@/lib/store';
+	import { cn } from '@/lib/utils';
+
+	type Props = {
+		tab: ConflictKind;
+		filter: string;
+		focusMod: Mod | null;
+		selectedRecord: RecordSelection | null;
+		selectedFile: FileSelection | null;
+		onrecord: (selection: RecordSelection) => void;
+		onfile: (selection: FileSelection) => void;
+	};
+
+	type RivalEntry = {
+		mod: Mod;
+		side: Side;
+		files: number;
+		superseded: number;
+	};
+
+	let {
+		tab,
+		filter,
+		focusMod,
+		selectedRecord,
+		selectedFile,
+		onrecord,
+		onfile,
+	}: Props = $props();
+
+	const conflictsStore = ConflictsStore.get();
+	const libraryStore = LibraryStore.get();
+	const loadOrderStore = LoadOrderStore.get();
+
+	const expanded = new SvelteSet<string>();
+
+	export function collapseAll(): void {
+		expanded.clear();
+	}
+
+	const query = $derived(filter.trim().toLowerCase());
+	const focusModId = $derived(focusMod?.id ?? null);
+	const rows = $derived(
+		loadOrderStore.modRows.filter((row) => {
+			if (row.mod.folder === null || row.mod.isMissing) return false;
+			if (!conflictsStore.hasConflicts(row.mod, tab)) return false;
+			if (!query) return true;
+			return (
+				row.mod.displayTitle.toLowerCase().includes(query) ||
+				(tab === 'records' && treeMatches(row.mod))
+			);
+		})
+	);
+
+	$effect(() => {
+		const modId = focusModId;
+		if (modId === null) return;
+		untrack(() => expanded.add(modKey(modId)));
+	});
+
+	$effect(() => {
+		if (tab !== 'records') return;
+		for (const { mod } of rows)
+			if (expanded.has(modKey(mod.id)) && !conflictsStore.treeOf(mod))
+				void conflictsStore.loadTree(mod);
+	});
+
+	$effect(() => {
+		if (tab !== 'files') return;
+		for (const { mod } of rows) {
+			if (!expanded.has(modKey(mod.id))) continue;
+			for (const entry of rivalsOf(mod))
+				if (
+					expanded.has(rivalKey(mod, entry.mod)) &&
+					!conflictsStore.pairFiles(mod, entry.mod)
+				)
+					void conflictsStore.loadPairFiles(mod, entry.mod);
+		}
+	});
+
+	function treeMatches(mod: Mod): boolean {
+		const tree = conflictsStore.treeOf(mod);
+		return (
+			tree?.tables.some(
+				(table) =>
+					table.table.includes(query) ||
+					table.keys.some((key) => key.search.includes(query))
+			) ?? false
+		);
+	}
+
+	function modKey(modId: number): string {
+		return `m:${modId}`;
+	}
+
+	function rivalKey(mod: Mod, rival: Mod): string {
+		return `${modKey(mod.id)}:r:${rival.id}`;
+	}
+
+	function toggle(key: string): void {
+		if (expanded.has(key)) expanded.delete(key);
+		else expanded.add(key);
+	}
+
+	function numberOf(mod: Mod): number | null {
+		return loadOrderStore.slotsByModId[mod.id]?.number ?? null;
+	}
+
+	function tablesOf(mod: Mod): SearchableTable[] {
+		const tables = conflictsStore.treeOf(mod)?.tables ?? [];
+		if (!query || mod.displayTitle.toLowerCase().includes(query))
+			return tables;
+		return tables.flatMap((table) => {
+			if (table.table.includes(query)) return [table];
+			const keys = table.keys.filter((key) => key.search.includes(query));
+			return keys.length ? [{ ...table, keys }] : [];
+		});
+	}
+
+	function tableTone(table: SearchableTable): string {
+		const loses = table.keys.some((key) => !key.is_winner);
+		const wins = table.keys.some((key) => key.is_winner);
+		if (loses && wins) return 'text-status-warn';
+		return loses ? SIDE_TONE.loses : SIDE_TONE.beats;
+	}
+
+	function keyTone(key: SearchableKey): string {
+		return key.is_winner ? SIDE_TONE.beats : SIDE_TONE.loses;
+	}
+
+	function rivalsOf(mod: Mod): RivalEntry[] {
+		const conflicts = conflictsStore.conflictsOf(mod, 'files');
+		if (!conflicts) return [];
+		return (['loses', 'beats'] as const).flatMap((side) =>
+			conflicts[side].flatMap((rival) => {
+				const rivalMod = libraryStore.modById(rival.mod_id);
+				return rivalMod
+					? [
+							{
+								mod: rivalMod,
+								side,
+								files: rival.files,
+								superseded: rival.superseded,
+							},
+						]
+					: [];
+			})
+		);
+	}
+
+	function isSelectedRecord(
+		mod: Mod,
+		key: SearchableKey,
+		table: SearchableTable
+	): boolean {
+		return (
+			selectedRecord?.modId === mod.id &&
+			selectedRecord.table === table.table &&
+			selectedRecord.keyHash === key.key_hash
+		);
+	}
+
+	function isSelectedFile(
+		mod: Mod,
+		rival: Mod,
+		path: string | null
+	): boolean {
+		return (
+			selectedFile?.modId === mod.id &&
+			selectedFile.rivalId === rival.id &&
+			selectedFile.path === path
+		);
+	}
+</script>
+
+{#snippet chevron(isOpen: boolean)}
+	{#if isOpen}
+		<ChevronDownIcon class="size-3.5 shrink-0 text-muted-foreground" />
+	{:else}
+		<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground" />
+	{/if}
+{/snippet}
+
+{#snippet reading(inset: string)}
+	<p
+		class={cn(
+			'py-1 text-xs',
+			inset,
+			conflictsStore.error
+				? 'text-status-missing'
+				: 'text-muted-foreground'
+		)}
+	>
+		{conflictsStore.error ?? t('conflictsPage.reading')}
+	</p>
+{/snippet}
+
+<div class="h-full overflow-y-auto rounded-lg bg-card py-1 text-sm">
+	{#each rows as row (row.mod.id)}
+		{@const mod = row.mod}
+		{@const key = modKey(mod.id)}
+		{@const isOpen = expanded.has(key)}
+		{@const number = numberOf(mod)}
+		{@const totals = conflictsStore.totalsOf(mod, tab)}
+		<button
+			type="button"
+			class={cn(
+				'flex w-full cursor-pointer items-center gap-2 border-l-2 px-2 py-1 text-left hover:bg-fill-1',
+				(
+					tab === 'records'
+						? selectedRecord?.modId === mod.id
+						: selectedFile?.modId === mod.id
+				)
+					? 'border-pink bg-pink-tint'
+					: 'border-transparent'
+			)}
+			onclick={() => toggle(key)}
+		>
+			<ModCover {mod} size="compact" />
+			<span class="min-w-0 flex-1 truncate font-medium text-foreground">
+				{mod.displayTitle}
+			</span>
+			{#if number !== null}
+				<span class="font-mono text-xs text-foreground-4">
+					{t('loadOrder.conflicts.number', { number })}
+				</span>
+			{/if}
+			<span class="flex gap-1 font-mono text-xs tabular-nums">
+				{#each COUNT_SIDES as side (side)}
+					{#if side !== 'superseded' && totals[side]}
+						<span class={SIDE_TONE[side]}>{totals[side]}</span>
+					{/if}
+				{/each}
+			</span>
+		</button>
+		{#if isOpen}
+			{#if tab === 'records'}
+				{#if !conflictsStore.treeOf(mod)}
+					{@render reading('pl-10')}
+				{:else}
+					{#each tablesOf(mod) as table (table.table)}
+						{@const tableKey = `${key}:t:${table.table}`}
+						{@const isTableOpen = expanded.has(tableKey)}
+						<button
+							type="button"
+							class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-7 text-left hover:bg-fill-1"
+							onclick={() => toggle(tableKey)}
+						>
+							{@render chevron(isTableOpen)}
+							<span
+								class={cn(
+									'min-w-0 flex-1 truncate font-mono text-sm',
+									tableTone(table)
+								)}
+							>
+								{table.table}
+							</span>
+							<span class="font-mono text-xs text-foreground-4">
+								{table.keys.length}
+							</span>
+						</button>
+						{#if isTableOpen}
+							{#each table.keys as node (node.key_hash)}
+								<button
+									type="button"
+									class={cn(
+										'flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-12 text-left hover:bg-fill-1',
+										isSelectedRecord(mod, node, table) &&
+											'bg-fill-2'
+									)}
+									onclick={() =>
+										onrecord({
+											modId: mod.id,
+											table: table.table,
+											key: node.key,
+											keyHash: node.key_hash,
+										})}
+								>
+									<span
+										class={cn(
+											'min-w-0 flex-1 truncate font-mono text-sm',
+											keyTone(node)
+										)}
+									>
+										{node.key}
+									</span>
+									<span
+										class="font-mono text-xs text-foreground-4"
+									>
+										{node.carriers.length}
+									</span>
+								</button>
+							{/each}
+						{/if}
+					{/each}
+				{/if}
+			{:else}
+				{#each rivalsOf(mod) as entry (entry.mod.id)}
+					{@const entryKey = rivalKey(mod, entry.mod)}
+					{@const isRivalOpen = expanded.has(entryKey)}
+					{@const pairFiles = conflictsStore.pairFiles(
+						mod,
+						entry.mod
+					)}
+					<button
+						type="button"
+						class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-7 text-left hover:bg-fill-1"
+						onclick={() => toggle(entryKey)}
+					>
+						{@render chevron(isRivalOpen)}
+						<ModCover mod={entry.mod} size="compact" />
+						<span
+							class={cn(
+								'min-w-0 flex-1 truncate',
+								SIDE_TONE[entry.side]
+							)}
+						>
+							{entry.mod.displayTitle}
+						</span>
+						<span class="flex gap-1 font-mono text-xs tabular-nums">
+							{#if entry.files}
+								<span class={SIDE_TONE[entry.side]}>
+									{entry.files}
+								</span>
+							{/if}
+							{#if entry.superseded}
+								<span class={SIDE_TONE.superseded}>
+									{entry.superseded}
+								</span>
+							{/if}
+						</span>
+					</button>
+					{#if isRivalOpen}
+						{#if !pairFiles}
+							{@render reading('pl-12')}
+						{:else}
+							{#each groupByFolder(pairFiles) as group (group.folder)}
+								{@const folderKey = `${entryKey}:f:${group.folder}`}
+								{@const isFolderOpen = expanded.has(folderKey)}
+								<button
+									type="button"
+									class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-12 text-left hover:bg-fill-1"
+									onclick={() => toggle(folderKey)}
+								>
+									{@render chevron(isFolderOpen)}
+									<span
+										class="min-w-0 flex-1 truncate font-mono text-sm text-foreground-2"
+									>
+										{group.folder ||
+											t('loadOrder.conflicts.rootFolder')}
+									</span>
+									<span
+										class="font-mono text-xs text-foreground-4"
+									>
+										{group.files.length}
+									</span>
+								</button>
+								{#if isFolderOpen}
+									{#each group.files as file (file.path)}
+										<button
+											type="button"
+											class={cn(
+												'flex w-full cursor-pointer items-center py-0.5 pr-2 pl-[4.25rem] text-left hover:bg-fill-1',
+												isSelectedFile(
+													mod,
+													entry.mod,
+													file.path
+												) && 'bg-fill-2'
+											)}
+											onclick={() =>
+												onfile({
+													modId: mod.id,
+													rivalId: entry.mod.id,
+													path: file.path,
+												})}
+										>
+											<span
+												class={cn(
+													'min-w-0 flex-1 truncate font-mono text-sm',
+													file.superseded_by
+														? SIDE_TONE.superseded
+														: 'text-foreground-2'
+												)}
+											>
+												{relativePath(
+													group.folder,
+													file.path
+												)}
+											</span>
+										</button>
+									{/each}
+								{/if}
+							{/each}
+						{/if}
+					{/if}
+				{/each}
+			{/if}
+		{/if}
+	{:else}
+		<p class="px-3 py-2 text-sm text-muted-foreground">
+			{t('conflictsPage.noMods')}
+		</p>
+	{/each}
+</div>

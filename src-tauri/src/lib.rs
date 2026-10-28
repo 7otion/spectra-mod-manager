@@ -15,6 +15,7 @@ mod paths;
 mod process;
 mod s7forge;
 mod saves;
+mod schemas;
 mod settings;
 mod steam;
 
@@ -72,7 +73,7 @@ pub fn run() {
         .manage(library::request_thumbnails::ThumbnailRequests::default())
         .manage(library::scan_library::LibraryScans::default())
         .manage(library::install_mod::Installs::default())
-        .manage(conflicts::PackIndexes::default())
+        .manage(conflicts::ModIndexes::default())
         .setup(|app| {
             install_panic_hook(app.handle().clone());
             tauri::async_runtime::block_on(settings::ensure_folders(app.handle()))?;
@@ -83,6 +84,9 @@ pub fn run() {
             conflicts::conflict_files::conflict_files,
             conflicts::index_mods::index_mods,
             conflicts::profile_conflicts::profile_conflicts,
+            conflicts::profile_record_conflicts::profile_record_conflicts,
+            conflicts::record_rows::record_rows,
+            conflicts::record_tree::record_tree,
             games::check_game_folder::check_game_folder,
             games::detect_games::detect_games,
             downloads::discard_download_file::discard_download_file,
@@ -127,6 +131,10 @@ pub fn run() {
             s7forge::latest_s7forge_version::latest_s7forge_version,
             s7forge::s7forge_installed::s7forge_installed,
             s7forge::s7forge_version::s7forge_version,
+            schemas::check_schema_update::check_schema_update,
+            schemas::install_schema::install_schema,
+            schemas::remove_schema::remove_schema,
+            schemas::schema_status::schema_status,
             saves::delete_save::delete_save,
             saves::list_saves::list_saves,
             settings::move_folder::move_folder,

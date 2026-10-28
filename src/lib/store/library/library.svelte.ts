@@ -44,6 +44,16 @@ export type ModDependencies = {
 	requiredBy: Mod[];
 };
 
+export type PlacedMod = {
+	mod: Mod;
+	number: number;
+};
+
+export type GameRule = {
+	child: Mod;
+	parent: Mod;
+};
+
 const NO_PLACEMENT: ModPlacement = { profiles: [], groups: [], profileIds: [] };
 
 export class LibraryStore extends ConnectionStore {
@@ -337,6 +347,24 @@ export class LibraryStore extends ConnectionStore {
 			)
 			.filter((other, index, all) => all.indexOf(other) === index);
 		return { requires, requiredBy };
+	}
+
+	gameRuleBetween(a: PlacedMod, b: PlacedMod): GameRule | null {
+		const pairs: [PlacedMod, PlacedMod][] = [
+			[a, b],
+			[b, a],
+		];
+		for (const [child, parent] of pairs)
+			if (
+				parent.number > child.number &&
+				this.dependenciesOf(child.mod).requires.some(
+					(requirement) =>
+						requirement.dependency.origin === 'game' &&
+						requirement.mod === parent.mod
+				)
+			)
+				return { child: child.mod, parent: parent.mod };
+		return null;
 	}
 
 	requiredMod(dependency: ModDependency): Mod | null {

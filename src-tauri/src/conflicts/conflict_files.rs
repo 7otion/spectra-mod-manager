@@ -1,26 +1,95 @@
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use rayon::prelude::*;
+use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
+use crate::games;
+use crate::schemas::SchemaFiles;
 
-use super::{PackIndexes, shared_files};
+use super::{KeyTexts, ModIndexes, ProfileMod, RecordIndex, Supersession};
+
+#[derive(Serialize)]
+pub struct SupersededBy {
+    mod_id: i64,
+    table: String,
+    key: String,
+    key_hash: String,
+}
+
+#[derive(Serialize)]
+pub struct ConflictFile {
+    path: String,
+    superseded_by: Option<SupersededBy>,
+}
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn conflict_files(
     app: AppHandle,
     app_id: u32,
+    mods: Vec<ProfileMod>,
     folder: PathBuf,
-    other: PathBuf,
-) -> Result<Vec<String>, AppError> {
+    rival: PathBuf,
+) -> Result<Vec<ConflictFile>, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let indexes = app.state::<PackIndexes>();
-        indexes.read(&app, app_id, |index| {
-            match (index.mods.get(&folder), index.mods.get(&other)) {
-                (Some(a), Some(b)) => shared_files(a, b).into_iter().map(str::to_owned).collect(),
-                _ => Vec::new(),
+        let indexes = app.state::<ModIndexes>();
+        let (shared, superseded): (Vec<String>, HashMap<String, Supersession>) =
+            indexes.read(&app, app_id, |index| {
+                let (Some(own_entry), Some(rival_entry)) = (index.get(&folder), index.get(&rival))
+                else {
+                    return (Vec::new(), HashMap::new());
+                };
+                let shared: Vec<&str> = own_entry.shared_files(rival_entry);
+                if shared.is_empty() {
+                    return (Vec::new(), HashMap::new());
+                }
+                let paths: HashSet<&str> = shared.iter().copied().collect();
+                let superseded = RecordIndex::new(&mods, index).supersessions(&paths);
+                (shared.into_iter().map(str::to_owned).collect(), superseded)
+            })?;
+        let schema = SchemaFiles::installed_path(&app, app_id)?;
+        let game = games::find(app_id)?;
+        let mut rows: HashMap<(usize, &str), HashSet<(usize, u64)>> = HashMap::new();
+        for entry in superseded.values() {
+            rows.entry((entry.winner, entry.fragment.as_str()))
+                .or_default()
+                .insert((entry.row as usize, entry.key_hash));
+        }
+        let decoded: Vec<_> = rows
+            .into_par_iter()
+            .filter_map(|((winner, fragment), rows)| {
+                let decoded = game
+                    .decode_fragment(&mods[winner].folder, fragment, schema.as_deref())
+                    .ok()
+                    .flatten()?;
+                Some((decoded, rows))
+            })
+            .collect();
+        let mut texts = KeyTexts::default();
+        for (fragment, rows) in &decoded {
+            for (row, key_hash) in rows {
+                if let Some(row) = fragment.find_row(*row, *key_hash) {
+                    texts.insert(fragment, row);
+                }
             }
-        })
+        }
+        Ok(shared
+            .into_iter()
+            .map(|path| {
+                let superseded_by = superseded.get(&path).map(|entry| SupersededBy {
+                    mod_id: mods[entry.winner].mod_id,
+                    table: entry.table.clone(),
+                    key: texts.text(&entry.table, entry.key_hash),
+                    key_hash: entry.key_hash.to_string(),
+                });
+                ConflictFile {
+                    path,
+                    superseded_by,
+                }
+            })
+            .collect())
     })
     .await
     .map_err(|error| AppError::Custom(error.to_string()))?
