@@ -604,7 +604,7 @@ beats = { one = "This mod wins {count} row of {title}: its fragment sorts first 
 [conflictsPage]
 title = "Conflicts"
 kind = "Conflict kind"
-filter = "Filter mods, tables, keys"
+filter = "Filter mods, and the tables and keys of expanded mods"
 reading = "Reading…"
 noMods = "No mod to show."
 pickRecord = "Pick a key in the tree to compare every mod's row for it."
@@ -1015,16 +1015,16 @@ fileFilter = "Programs"
 import = "Import"
 
 [settings.import.tmoV1]
-title = "Import from TW Mod Organizer"
+title = "Import from Spectra Mod Manager"
 description = "Profiles, separators, local mods, tags and custom titles"
 
 [settings.import.v1]
-title = "Import from TW Mod Organizer"
+title = "Import from Spectra Mod Manager"
 forGame = "for {game}"
-found = "Found TW Mod Organizer data"
-notFound = "No TW Mod Organizer data in the usual place"
+found = "Found Spectra Mod Manager data"
+notFound = "No Spectra Mod Manager data in the usual place"
 otherFolder = "Other folder"
-loading = "Reading TW Mod Organizer data"
+loading = "Reading Spectra Mod Manager data"
 whatToImport = "What to import"
 renamed = "“{name}” exists here, so it comes in as “{finalName}”"
 entries = { one = "{count} entry", other = "{count} entries" }
