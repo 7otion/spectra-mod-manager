@@ -8,8 +8,11 @@ export type Keyed<Id> = {
 };
 
 export type Positioned = {
+	readonly position: string;
+};
+
+export type Rekeyable = Positioned & {
 	id: number;
-	position: string;
 	draft(): { position: string };
 };
 
@@ -99,7 +102,7 @@ export function rekeyOrder<Id>(ordered: readonly Keyed<Id>[]): Map<Id, string> {
 	return changes;
 }
 
-export function rekeyed<T extends Positioned>(ordered: readonly T[]): T[] {
+export function rekeyed<T extends Rekeyable>(ordered: readonly T[]): T[] {
 	const changes = rekeyOrder(
 		ordered.map((item) => ({ id: item.id, key: item.position }))
 	);

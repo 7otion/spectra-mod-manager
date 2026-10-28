@@ -1,8 +1,4 @@
-import { compareKeys } from '@/lib/position';
-
-type Positioned = {
-	readonly position: string;
-};
+import { compareKeys, type Positioned } from '@/lib/position';
 
 export class PositionOrder<T extends Positioned> {
 	readonly #items: () => readonly T[];
