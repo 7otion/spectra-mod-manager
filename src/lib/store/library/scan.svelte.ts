@@ -162,7 +162,10 @@ export class LibraryScanStore extends ConnectionStore {
 		$effect(() => {
 			const gameId = this.#gamesStore.currentId;
 			if (!gameId) return;
-			untrack(() => this.scan());
+			untrack(() => {
+				void this.requestThumbnails(gameId);
+				void this.scan();
+			});
 			return () => this.cancel(gameId);
 		});
 		listenWhileAlive<ScanProgress>(
@@ -242,6 +245,7 @@ export class LibraryScanStore extends ConnectionStore {
 			.where('game_id', gameId)
 			.select('id', 'preview_file', 'custom_preview_file', 'preview_url')
 			.toArray();
+		if (!mods.length) return;
 		await invoke('request_thumbnails', {
 			app_id: gameId,
 			sources: mods.map((mod) => ({
