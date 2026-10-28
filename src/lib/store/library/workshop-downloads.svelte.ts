@@ -5,6 +5,7 @@ import { t } from '@/lib/i18n';
 import { Mod } from '@/lib/models';
 import { GamesStore, LibraryScanStore, type RemovedMods } from '@/lib/store';
 import { TransferRate } from '@/lib/transfer-rate.svelte';
+import { logError } from '@/lib/utils';
 import { isOneOf, toUnix } from '@/lib/values';
 
 export type WorkshopDownloadKind = 'import' | 'resume' | 'update';
@@ -59,6 +60,7 @@ type ItemDownload = {
 };
 
 const POLL_EVERY_MS = 2000;
+const SILENT_POLLS = 3;
 const RATE_WINDOW_MS = 30_000;
 const PENDING = [
 	'queued',
@@ -86,6 +88,7 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 	#pollGeneration = 0;
 	#needsScan = false;
 	#isStopping = $state(false);
+	#failedPolls = $state(0);
 
 	readonly #rate = new TransferRate(RATE_WINDOW_MS, POLL_EVERY_MS);
 	readonly #isCurrentGame = $derived(
@@ -115,6 +118,9 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		this.pending.length - this.stoppable.length
 	);
 	readonly isActive = $derived(this.pending.length > 0);
+	readonly isSteamSilent = $derived(
+		this.#failedPolls >= SILENT_POLLS && this.isActive
+	);
 	readonly isFinished = $derived(this.total > 0 && !this.isActive);
 	readonly canStop = $derived(this.stoppable.length > 0);
 	readonly secondsLeft = $derived.by((): number | null => {
@@ -290,6 +296,7 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		this.#items = items;
 		this.#rate.reset();
 		this.#needsScan = false;
+		this.#failedPolls = 0;
 		if (poll) this.schedule(0);
 	}
 
@@ -318,11 +325,13 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 				item_ids: pending.map((item) => Number(item.source_ref)),
 			});
 		} catch (error) {
-			console.debug('download progress unavailable', error);
+			if (this.#failedPolls === 0) logError(error);
+			this.#failedPolls++;
 			if (this.#pollGeneration === generation)
 				this.schedule(POLL_EVERY_MS);
 			return;
 		}
+		this.#failedPolls = 0;
 		if (this.#pollGeneration !== generation) return;
 		const byRef = Map.groupBy(progress, (item) => item.source_ref);
 		let finished = 0;

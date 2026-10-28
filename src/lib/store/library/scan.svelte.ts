@@ -6,8 +6,10 @@ import {
 } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { untrack } from 'svelte';
+import { toast } from 'svelte-sonner';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
+import { t } from '@/lib/i18n';
 import { listenWhileAlive } from '@/lib/listen.svelte';
 import {
 	Mod,
@@ -24,6 +26,7 @@ import {
 	WorkshopDownloadsStore,
 	type GameEntry,
 } from '@/lib/store';
+import { logError } from '@/lib/utils';
 import { toUnix, unixNow } from '@/lib/values';
 
 type SteamDetails = {
@@ -402,11 +405,14 @@ export class LibraryScanStore extends ConnectionStore {
 				folders: mods.map((mod) => mod.folder),
 			});
 			if (report.failed.length)
-				console.debug('Mods not indexed', report.failed);
+				logError(`Mods not indexed: ${report.failed.join('; ')}`);
 			await LibraryScanStore.applyGameDependencies(mods, report);
 			if (report.is_changed || !this.indexVersion) this.indexVersion++;
 		} catch (error) {
-			console.debug('Mod indexing failed', error);
+			logError(error);
+			toast.error(t('conflictsPage.indexFailed'), {
+				description: String(error),
+			});
 		} finally {
 			this.report(game.app_id, scanId, null);
 		}
@@ -472,7 +478,7 @@ export class LibraryScanStore extends ConnectionStore {
 			enriched.isDone = true;
 			return enriched;
 		} catch (error) {
-			console.debug('Steam details unavailable', error);
+			logError(error);
 			return enriched;
 		} finally {
 			this.report(game.app_id, scanId, null);

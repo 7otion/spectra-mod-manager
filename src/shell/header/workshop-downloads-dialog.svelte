@@ -135,6 +135,11 @@
 				<span>· {timeLeft}</span>
 			{/if}
 		</p>
+		{#if workshopDownloadsStore.isSteamSilent}
+			<p class="text-sm text-status-warn">
+				{t('workshopDownloads.steamSilent')}
+			</p>
+		{/if}
 		<Progress
 			value={workshopDownloadsStore.done + workshopDownloadsStore.failed}
 			max={workshopDownloadsStore.total || 1}
