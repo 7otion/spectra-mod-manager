@@ -212,9 +212,9 @@
 	{#if drag?.ghost}
 		{@const ghost = drag.ghost}
 		<ul
-			class="pointer-events-none fixed z-50"
-			style:left="{drag.point.x - ghost.grabOffset.x}px"
-			style:top="{drag.point.y - ghost.grabOffset.y}px"
+			class="pointer-events-none fixed top-0 left-0 z-50"
+			style:transform="translate3d({drag.point.x - ghost.grabOffset.x}px, {drag
+				.point.y - ghost.grabOffset.y}px, 0)"
 			style:width="{ghost.width}px"
 			style:height="{ghost.height}px"
 		>
@@ -247,24 +247,18 @@
 
 {#if drag?.dropLine}
 	{@const line = drag.dropLine}
+	{@const position = table.dropPositionOf(line.index)}
 	<div
-		class="pointer-events-none fixed z-40 h-0.5 rounded-sm bg-pink shadow-[0_0_0_3px_rgba(0,0,0,0.35)] before:absolute before:-top-[3px] before:-left-1 before:size-2 before:rounded-full before:bg-pink"
-		style:top="{line.top}px"
-		style:left="{line.left}px"
+		class="pointer-events-none fixed top-0 left-0 z-40 h-0.5 rounded-sm bg-pink shadow-[0_0_0_3px_rgba(0,0,0,0.35)] before:absolute before:-top-[3px] before:-left-1 before:size-2 before:rounded-full before:bg-pink"
+		style:transform="translate3d({line.left}px, {line.top}px, 0)"
 		style:width="{line.width}px"
 	>
 		<span
 			class="absolute -top-6 right-0 rounded-sm bg-pink px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-pink-ink"
 		>
 			{line.index >= table.rows.length
-				? t('modTable.drop.end', {
-						count: line.count,
-						position: line.index + 1,
-					})
-				: t('modTable.drop.line', {
-						count: line.count,
-						position: line.index + 1,
-					})}
+				? t('modTable.drop.end', { count: line.count, position })
+				: t('modTable.drop.line', { count: line.count, position })}
 		</span>
 	</div>
 {/if}
