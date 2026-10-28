@@ -1,32 +1,18 @@
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-use sqlx::{Row, SqliteConnection};
-use tauri::{AppHandle, Emitter};
+use serde::Serialize;
+use sqlx::SqliteConnection;
+use tauri::AppHandle;
 
+use super::{FolderColumn, read_folder};
 use crate::error::AppError;
+use crate::files;
+use crate::progress::ProgressReporter;
 
 const PROGRESS_EVENT: &str = "folder-move-progress";
-const CHUNK: usize = 1024 * 1024;
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FolderColumn {
-    ModsDir,
-    DownloadsDir,
-}
-
-impl FolderColumn {
-    fn name(self) -> &'static str {
-        match self {
-            Self::ModsDir => "mods_dir",
-            Self::DownloadsDir => "downloads_dir",
-        }
-    }
-}
 
 #[derive(Clone, Serialize)]
 struct MoveProgress {
@@ -34,16 +20,15 @@ struct MoveProgress {
     total: u64,
 }
 
-enum Staged {
+enum StagedMove {
     Created,
     Renamed,
     MovedEntries(Vec<OsString>),
     Copied,
 }
 
-struct Copier<'a> {
-    app: &'a AppHandle,
-    buffer: Vec<u8>,
+struct Copier {
+    progress: ProgressReporter,
     copied: u64,
     total: u64,
 }
@@ -54,11 +39,16 @@ pub async fn move_folder(
     column: FolderColumn,
     to: PathBuf,
 ) -> Result<Option<PathBuf>, AppError> {
-    let from = PathBuf::from(read_folder(&app, column).await?);
+    let from = read_folder(&app, column).await?;
+    let other_folder = read_folder(&app, column.other()).await?;
 
     let staged = {
         let (app, from, to) = (app.clone(), from.clone(), to.clone());
-        blocking(move || stage(&app, &from, &to)).await?
+        blocking(move || {
+            check_target(&from, &to, &other_folder)?;
+            stage(&app, &from, &to)
+        })
+        .await?
     };
 
     if let Err(error) = write_folder(&app, column, &to).await {
@@ -79,18 +69,7 @@ pub async fn move_folder(
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, AppError> + Send + 'static,
 ) -> Result<T, AppError> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|error| AppError::Custom(error.to_string()))?
-}
-
-async fn read_folder(app: &AppHandle, column: FolderColumn) -> Result<String, AppError> {
-    super::with_database(app, async |connection: &mut SqliteConnection| {
-        let sql = format!("SELECT {} FROM settings WHERE id = 1", column.name());
-        let row = sqlx::query(&sql).fetch_one(&mut *connection).await?;
-        Ok(row.try_get(0)?)
-    })
-    .await
+    tauri::async_runtime::spawn_blocking(work).await?
 }
 
 async fn write_folder(app: &AppHandle, column: FolderColumn, to: &Path) -> Result<(), AppError> {
@@ -111,13 +90,23 @@ async fn write_folder(app: &AppHandle, column: FolderColumn, to: &Path) -> Resul
     .await
 }
 
-fn stage(app: &AppHandle, from: &Path, to: &Path) -> Result<Staged, AppError> {
-    let (source, target) = (resolve(from), resolve(to));
+fn check_target(from: &Path, to: &Path, other_folder: &Path) -> Result<(), AppError> {
+    let (source, target, other_folder) = (resolve(from), resolve(to), resolve(other_folder));
     if target.starts_with(&source) || source.starts_with(&target) {
         return Err(AppError::Custom(
             "A folder can't move into itself or into one of its own folders.".to_owned(),
         ));
     }
+    if target.starts_with(&other_folder) || other_folder.starts_with(&target) {
+        return Err(AppError::Custom(
+            "The mods and downloads folders can't be the same folder or inside each other."
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn stage(app: &AppHandle, from: &Path, to: &Path) -> Result<StagedMove, AppError> {
     let is_new = !to.exists();
     if !is_new && fs::read_dir(to)?.next().is_some() {
         return Err(AppError::Custom(format!(
@@ -128,7 +117,7 @@ fn stage(app: &AppHandle, from: &Path, to: &Path) -> Result<Staged, AppError> {
 
     if !from.exists() {
         fs::create_dir_all(to)?;
-        return Ok(Staged::Created);
+        return Ok(StagedMove::Created);
     }
 
     if is_new {
@@ -136,12 +125,12 @@ fn stage(app: &AppHandle, from: &Path, to: &Path) -> Result<Staged, AppError> {
             fs::create_dir_all(parent)?;
         }
         match fs::rename(from, to) {
-            Ok(()) => return Ok(Staged::Renamed),
+            Ok(()) => return Ok(StagedMove::Renamed),
             Err(error) if error.kind() != ErrorKind::CrossesDevices => return Err(error.into()),
             Err(_) => {}
         }
     } else if let Some(moved) = rename_entries(from, to)? {
-        return Ok(Staged::MovedEntries(moved));
+        return Ok(StagedMove::MovedEntries(moved));
     }
 
     copy(app, from, to)
@@ -170,7 +159,7 @@ fn rename_entries(from: &Path, to: &Path) -> Result<Option<Vec<OsString>>, AppEr
     Ok(Some(moved))
 }
 
-fn copy(app: &AppHandle, from: &Path, to: &Path) -> Result<Staged, AppError> {
+fn copy(app: &AppHandle, from: &Path, to: &Path) -> Result<StagedMove, AppError> {
     let total = size_of(from)?;
     let available = fs4::available_space(existing_ancestor(to))?;
     if total > available {
@@ -184,8 +173,7 @@ fn copy(app: &AppHandle, from: &Path, to: &Path) -> Result<Staged, AppError> {
 
     fs::create_dir_all(to)?;
     let mut copier = Copier {
-        app,
-        buffer: vec![0; CHUNK],
+        progress: ProgressReporter::new(app.clone(), PROGRESS_EVENT),
         copied: 0,
         total,
     };
@@ -207,28 +195,28 @@ fn copy(app: &AppHandle, from: &Path, to: &Path) -> Result<Staged, AppError> {
             incomplete(error, from, to)
         });
     }
-    Ok(Staged::Copied)
+    Ok(StagedMove::Copied)
 }
 
-fn undo(staged: Staged, from: &Path, to: &Path) -> bool {
+fn undo(staged: StagedMove, from: &Path, to: &Path) -> bool {
     match staged {
-        Staged::Created => true,
-        Staged::Renamed => match fs::rename(to, from) {
+        StagedMove::Created => true,
+        StagedMove::Renamed => match fs::rename(to, from) {
             Ok(()) => true,
             Err(error) => {
                 tracing::error!(%error, "could not move {} back", to.display());
                 false
             }
         },
-        Staged::MovedEntries(names) => move_back(&names, from, to),
-        Staged::Copied => clear(to),
+        StagedMove::MovedEntries(names) => move_back(&names, from, to),
+        StagedMove::Copied => clear(to),
     }
 }
 
-fn finish(staged: Staged, from: &Path) -> Option<PathBuf> {
+fn finish(staged: StagedMove, from: &Path) -> Option<PathBuf> {
     match staged {
-        Staged::Created | Staged::Renamed => None,
-        Staged::MovedEntries(_) | Staged::Copied => match trash::delete(from) {
+        StagedMove::Created | StagedMove::Renamed => None,
+        StagedMove::MovedEntries(_) | StagedMove::Copied => match trash::delete(from) {
             Ok(()) => None,
             Err(error) => {
                 tracing::error!(%error, "could not trash {}", from.display());
@@ -292,7 +280,7 @@ fn resolve(path: &Path) -> PathBuf {
         .join(rest)
 }
 
-impl Copier<'_> {
+impl Copier {
     fn copy_tree(&mut self, from: &Path, to: &Path) -> Result<(), AppError> {
         for entry in fs::read_dir(from)? {
             let entry = entry?;
@@ -309,22 +297,15 @@ impl Copier<'_> {
 
     fn copy_file(&mut self, from: &Path, to: &Path) -> Result<(), AppError> {
         let mut source = File::open(from)?;
-        let mut target = File::create(to)?;
-        loop {
-            let read = source.read(&mut self.buffer)?;
-            if read == 0 {
-                break;
-            }
-            target.write_all(&self.buffer[..read])?;
-            self.copied += read as u64;
-            let _ = self.app.emit(
-                PROGRESS_EVENT,
-                MoveProgress {
-                    copied: self.copied,
-                    total: self.total,
-                },
-            );
-        }
+        let base = self.copied;
+        let target = files::copy_with_progress(&mut source, to, &mut |written| {
+            self.copied = base + written;
+            self.progress.report(MoveProgress {
+                copied: self.copied,
+                total: self.total,
+            });
+            Ok(())
+        })?;
         target.set_modified(source.metadata()?.modified()?)?;
         Ok(())
     }
