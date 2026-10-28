@@ -393,7 +393,7 @@ impl<'a> References<'a> {
     }
 
     fn find(&self, path: &str, stem: &str) -> Option<Reason<'a>> {
-        let exact = [path, stem]
+        let exact = [path, stem, without_extension(path)]
             .into_iter()
             .filter_map(|text| self.exact.get(text).copied());
         let globs = ancestors_of(path)
@@ -530,6 +530,14 @@ fn ancestors_of(path: &str) -> impl Iterator<Item = &str> {
 fn stem_of(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+fn without_extension(path: &str) -> &str {
+    let name_at = path.rfind('/').map_or(0, |slash| slash + 1);
+    match path[name_at..].rfind('.') {
+        Some(dot) => &path[..name_at + dot],
+        None => path,
+    }
 }
 
 fn poisoned() -> AppError {
