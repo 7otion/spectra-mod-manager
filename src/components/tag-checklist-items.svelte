@@ -20,6 +20,7 @@
 	const libraryStore = LibraryStore.get();
 	const tagsStore = TagsStore.get();
 
+	const Menu = $derived(menu === 'dropdown' ? DropdownMenu : ContextMenu);
 	const counts = $derived(libraryStore.tagCountsOf(mods));
 
 	function isChecked(tag: Tag): boolean {
@@ -41,44 +42,22 @@
 	{tag.name}
 {/snippet}
 
-{#if menu === 'dropdown'}
-	{#each tagsStore.list as tag (tag.id)}
-		<DropdownMenu.CheckboxItem
-			checked={isChecked(tag)}
-			indeterminate={isMixed(tag)}
-			closeOnSelect={false}
-			onCheckedChange={(isOn) => libraryStore.setTag(mods, tag, isOn)}
-		>
-			{@render label(tag)}
-		</DropdownMenu.CheckboxItem>
-	{:else}
-		<DropdownMenu.Item disabled>{t('common.noTags')}</DropdownMenu.Item>
-	{/each}
-	{#if onnewtag}
-		<DropdownMenu.Separator />
-		<DropdownMenu.Item onSelect={onnewtag}>
-			<PlusIcon />
-			{t('library.bulk.newTag')}
-		</DropdownMenu.Item>
-	{/if}
+{#each tagsStore.list as tag (tag.id)}
+	<Menu.CheckboxItem
+		checked={isChecked(tag)}
+		indeterminate={isMixed(tag)}
+		closeOnSelect={false}
+		onCheckedChange={(isOn) => libraryStore.setTag(mods, tag, isOn)}
+	>
+		{@render label(tag)}
+	</Menu.CheckboxItem>
 {:else}
-	{#each tagsStore.list as tag (tag.id)}
-		<ContextMenu.CheckboxItem
-			checked={isChecked(tag)}
-			indeterminate={isMixed(tag)}
-			closeOnSelect={false}
-			onCheckedChange={(isOn) => libraryStore.setTag(mods, tag, isOn)}
-		>
-			{@render label(tag)}
-		</ContextMenu.CheckboxItem>
-	{:else}
-		<ContextMenu.Item disabled>{t('common.noTags')}</ContextMenu.Item>
-	{/each}
-	{#if onnewtag}
-		<ContextMenu.Separator />
-		<ContextMenu.Item onSelect={onnewtag}>
-			<PlusIcon />
-			{t('library.bulk.newTag')}
-		</ContextMenu.Item>
-	{/if}
+	<Menu.Item disabled>{t('common.noTags')}</Menu.Item>
+{/each}
+{#if onnewtag}
+	<Menu.Separator />
+	<Menu.Item onSelect={onnewtag}>
+		<PlusIcon />
+		{t('library.bulk.newTag')}
+	</Menu.Item>
 {/if}

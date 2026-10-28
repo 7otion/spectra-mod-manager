@@ -20,6 +20,7 @@
 
 	const loadOrderStore = LoadOrderStore.get();
 
+	const Menu = $derived(menu === 'dropdown' ? DropdownMenu : ContextMenu);
 	const targets = $derived<(SeparatorRow | null)[]>([
 		null,
 		...loadOrderStore.outline.filter(
@@ -40,30 +41,13 @@
 	{/if}
 {/snippet}
 
-{#if menu === 'dropdown'}
-	<DropdownMenu.Item onSelect={onpriority}>
-		{t('loadOrder.move.priority')}
-	</DropdownMenu.Item>
-	<DropdownMenu.Separator />
-	<DropdownMenu.Label>{t('loadOrder.move.separator')}</DropdownMenu.Label>
-	{#each targets as target (target?.key ?? 0)}
-		<DropdownMenu.Item
-			onSelect={() => loadOrderStore.moveToSeparator(rows, target)}
-		>
-			{@render label(target)}
-		</DropdownMenu.Item>
-	{/each}
-{:else}
-	<ContextMenu.Item onSelect={onpriority}>
-		{t('loadOrder.move.priority')}
-	</ContextMenu.Item>
-	<ContextMenu.Separator />
-	<ContextMenu.Label>{t('loadOrder.move.separator')}</ContextMenu.Label>
-	{#each targets as target (target?.key ?? 0)}
-		<ContextMenu.Item
-			onSelect={() => loadOrderStore.moveToSeparator(rows, target)}
-		>
-			{@render label(target)}
-		</ContextMenu.Item>
-	{/each}
-{/if}
+<Menu.Item onSelect={onpriority}>
+	{t('loadOrder.move.priority')}
+</Menu.Item>
+<Menu.Separator />
+<Menu.Label>{t('loadOrder.move.separator')}</Menu.Label>
+{#each targets as target (target?.key ?? 0)}
+	<Menu.Item onSelect={() => loadOrderStore.moveToSeparator(rows, target)}>
+		{@render label(target)}
+	</Menu.Item>
+{/each}
