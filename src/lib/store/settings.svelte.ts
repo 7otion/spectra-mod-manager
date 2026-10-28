@@ -24,6 +24,7 @@ export class SettingsStore extends ConnectionStore {
 
 	readonly current = $derived(this.#row.first);
 	readonly isLoaded = $derived(this.#row.loaded);
+	readonly hasRpfm = $derived(Boolean(this.current?.rpfm_path));
 	folderMove = $state.raw<FolderMove | null>(null);
 	steamStatus = $state.raw<SteamStatus | null>(null);
 

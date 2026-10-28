@@ -6,7 +6,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 
 	import NexusConnectDialog from '@/components/nexus-connect-dialog.svelte';
-	import * as AlertDialog from '@/components/ui/alert-dialog';
+	import NexusDisconnectDialog from '@/components/nexus-disconnect-dialog.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as Card from '@/components/ui/card';
 	import { Progress } from '@/components/ui/progress';
@@ -18,6 +18,7 @@
 		SchemasStore,
 		SettingsStore,
 	} from '@/lib/store';
+	import { fromUnix } from '@/lib/values';
 
 	import SettingRow from './setting-row.svelte';
 
@@ -35,21 +36,13 @@
 		settingsStore.refreshSteamStatus();
 	});
 
-	const updatePercent = $derived(
-		s7forgeStore.downloadProgress
-			? (s7forgeStore.downloadProgress.received /
-					s7forgeStore.downloadProgress.total) *
-					100
-			: 0
-	);
-
 	function update(): void {
 		s7forgeStore.install();
 	}
 
 	async function chooseRpfm(): Promise<void> {
 		const path = await open({
-			defaultPath: settingsStore.current?.rpfm_path ?? undefined,
+			defaultPath: settingsStore.current!.rpfm_path ?? undefined,
 			filters: [
 				{
 					name: t('settings.accounts.rpfm.fileFilter'),
@@ -124,7 +117,10 @@
 		>
 			<div class="flex items-center gap-3">
 				{#if s7forgeStore.isInstalling}
-					<Progress value={updatePercent} class="w-32" />
+					<Progress
+						value={s7forgeStore.downloadPercent}
+						class="w-32"
+					/>
 					<span
 						class="text-xs whitespace-nowrap text-muted-foreground"
 					>
@@ -172,9 +168,7 @@
 					>
 						{t('settings.accounts.schemas.downloaded', {
 							date: formatDate(
-								new Date(
-									schemasStore.installed.downloaded_at * 1000
-								)
+								fromUnix(schemasStore.installed.downloaded_at)
 							),
 							size: formatSize(schemasStore.installed.size_bytes),
 						})}
@@ -223,11 +217,11 @@
 			description={t('settings.accounts.rpfm.description')}
 		>
 			<div class="flex min-w-0 items-center gap-2">
-				{#if settingsStore.current?.rpfm_path}
+				{#if settingsStore.hasRpfm}
 					<code
 						class="max-w-80 truncate rounded-sm bg-fill-1 px-2 py-1 font-mono text-xs text-foreground-2"
 					>
-						{settingsStore.current.rpfm_path}
+						{settingsStore.current!.rpfm_path}
 					</code>
 					<Button
 						variant="ghost"
@@ -251,25 +245,4 @@
 </Card.Root>
 
 <NexusConnectDialog bind:open={isConnectingNexus} />
-
-<AlertDialog.Root bind:open={isDisconnectingNexus}>
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>
-				{t('settings.accounts.nexus.disconnectConfirm.title')}
-			</AlertDialog.Title>
-			<AlertDialog.Description>
-				{t('settings.accounts.nexus.disconnectConfirm.description')}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-			<AlertDialog.Action
-				variant="destructive"
-				onclick={() => nexusStore.disconnect()}
-			>
-				{t('settings.accounts.nexus.disconnectConfirm.confirm')}
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<NexusDisconnectDialog bind:open={isDisconnectingNexus} />
