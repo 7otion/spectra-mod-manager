@@ -4,14 +4,13 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
+use crate::paths::extension_of;
 
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn set_cover_image(app: AppHandle, mod_id: i64, source: PathBuf) -> Result<PathBuf, AppError> {
     let folder = app.path().app_data_dir()?.join("covers");
     fs::create_dir_all(&folder)?;
-    let extension = source
-        .extension()
-        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+    let extension = extension_of(&source)
         .ok_or_else(|| AppError::Custom("The image has no file extension.".to_owned()))?;
     let cover = folder.join(format!("{mod_id}.{extension}"));
     if cover.exists() && cover.canonicalize()? == source.canonicalize()? {

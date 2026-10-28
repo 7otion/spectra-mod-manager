@@ -16,3 +16,13 @@ pub fn extension_of(path: impl AsRef<Path>) -> Option<String> {
         .extension()
         .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
 }
+
+pub fn has_extension(path: impl AsRef<Path>, extension: &str) -> bool {
+    extension_of(path).is_some_and(|actual| actual.eq_ignore_ascii_case(extension))
+}
+
+pub fn file_name_string(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}

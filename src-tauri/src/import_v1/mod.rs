@@ -7,13 +7,14 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Row, SqliteConnection};
 
 use crate::error::AppError;
+use crate::paths::{file_name_string, stem_of};
 
 pub mod find_v1_data;
 pub mod move_v1_mod;
 pub mod read_v1_data;
 
-pub const V1_FOLDER_NAME: &str = "com.tw-mod-organizer";
-pub const V1_DATABASE: &str = "twmodorganizer.db";
+const V1_FOLDER_NAME: &str = "com.tw-mod-organizer";
+const V1_DATABASE: &str = "twmodorganizer.db";
 const SEPARATOR_PREFIX: &str = "separator_";
 
 #[derive(Serialize)]
@@ -38,7 +39,7 @@ pub struct V1Entry {
     separator: Option<V1Separator>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize)]
 pub struct V1Separator {
     background_color: Option<String>,
     text_color: Option<String>,
@@ -125,7 +126,7 @@ impl V1Source {
         let (mods_folder, nexus_api_key) = self.settings(&mut connection).await?;
         let profiles = self.profiles(&mut connection, app_id).await?;
         let metas = self.metas(&mut connection, app_id).await?;
-        let local_mods = self.local_mods(&mods_folder, app_id)?;
+        let local_mods = Self::local_mods(&mods_folder, app_id)?;
         Ok(V1Data {
             profiles,
             local_mods,
@@ -258,7 +259,7 @@ impl V1Source {
         Ok(metas)
     }
 
-    fn local_mods(&self, mods_folder: &Path, app_id: u32) -> Result<Vec<V1LocalMod>, AppError> {
+    fn local_mods(mods_folder: &Path, app_id: u32) -> Result<Vec<V1LocalMod>, AppError> {
         let folder = mods_folder.join(app_id.to_string());
         if !folder.is_dir() {
             return Ok(Vec::new());
@@ -291,14 +292,11 @@ impl V1Source {
             {
                 entries.push(preview);
             }
-            let id = entry.file_name().to_string_lossy().into_owned();
+            let id = file_name_string(&path);
             let title = meta
                 .title
                 .filter(|title| !title.trim().is_empty())
-                .unwrap_or_else(|| {
-                    crate::paths::stem_of(&pack.file_name().unwrap_or_default().to_string_lossy())
-                        .to_owned()
-                });
+                .unwrap_or_else(|| stem_of(&file_name_string(&pack)).to_owned());
             mods.push(V1LocalMod {
                 size_bytes: fs::metadata(&pack)?.len(),
                 id,
