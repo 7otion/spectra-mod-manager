@@ -1249,6 +1249,7 @@ unsubscribed = "Unsubscribed"
 [workshopDownloads.stopConfirm]
 title = "Stop downloading?"
 description = { one = "The {count} item still downloading is unsubscribed and dropped from the library. Downloaded items stay.", other = "The {count} items still downloading are unsubscribed and dropped from the library. Downloaded items stay." }
+updatesContinue = { one = "{count} update of an installed mod keeps going in Steam.", other = "{count} updates of installed mods keep going in Steam." }
 confirm = "Unsubscribe and stop"
 
 # Why a mod can't be used. Codes come from the scan; the Total War ones

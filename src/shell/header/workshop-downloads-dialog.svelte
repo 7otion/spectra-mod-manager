@@ -251,8 +251,13 @@
 			>
 			<AlertDialog.Description>
 				{t('workshopDownloads.stopConfirm.description', {
-					count: workshopDownloadsStore.pending.length,
+					count: workshopDownloadsStore.stoppable.length,
 				})}
+				{#if workshopDownloadsStore.pendingUpdates}
+					{t('workshopDownloads.stopConfirm.updatesContinue', {
+						count: workshopDownloadsStore.pendingUpdates,
+					})}
+				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

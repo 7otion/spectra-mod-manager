@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n';
 import { Mod } from '@/lib/models';
 import { GamesStore, LibraryScanStore, type RemovedMods } from '@/lib/store';
 import { TransferRate } from '@/lib/transfer-rate.svelte';
-import { isOneOf } from '@/lib/values';
+import { isOneOf, toUnix } from '@/lib/values';
 
 export type WorkshopDownloadKind = 'import' | 'resume' | 'update';
 
@@ -26,6 +26,7 @@ export type WorkshopDownload = {
 	downloaded_bytes: number;
 	total_bytes: number | null;
 	installed_updated_at: number | null;
+	is_update: boolean;
 	error: string | null;
 };
 
@@ -107,9 +108,15 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		this.items.filter((item) => WorkshopDownloadsStore.isProblem(item))
 	);
 	readonly failed = $derived(this.problems.length);
+	readonly stoppable = $derived(
+		this.pending.filter((item) => !item.is_update)
+	);
+	readonly pendingUpdates = $derived(
+		this.pending.length - this.stoppable.length
+	);
 	readonly isActive = $derived(this.pending.length > 0);
 	readonly isFinished = $derived(this.total > 0 && !this.isActive);
-	readonly canStop = $derived(this.isActive && this.#kind !== 'update');
+	readonly canStop = $derived(this.stoppable.length > 0);
 	readonly secondsLeft = $derived.by((): number | null => {
 		if (!this.isActive) return null;
 		const rate = this.#rate.bytesPerSecond;
@@ -147,7 +154,8 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 				return WorkshopDownloadsStore.entry(
 					item,
 					reason === undefined ? 'queued' : 'subscribe_failed',
-					reason ?? null
+					reason ?? null,
+					null
 				);
 			})
 		);
@@ -161,12 +169,9 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 			game.app_id,
 			'update',
 			items.map((item) =>
-				WorkshopDownloadsStore.entry(
-					item,
-					'queued',
-					null,
-					item.installed_updated_at
-				)
+				WorkshopDownloadsStore.entry(item, 'queued', null, {
+					installedUpdatedAt: item.installed_updated_at,
+				})
 			),
 			false
 		);
@@ -212,15 +217,22 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 				WorkshopDownloadsStore.entry(
 					{ source_ref: mod.source_ref, title: mod.displayTitle },
 					'queued',
-					null
+					null,
+					mod.problem === 'not_downloaded'
+						? null
+						: {
+								installedUpdatedAt: toUnix(
+									mod.installed_updated_at
+								),
+							}
 				)
 			)
 		);
 	}
 
 	async stop(): Promise<void> {
-		const refs = this.pending.map((item) => item.source_ref);
-		if (!refs.length || !this.canStop) return;
+		const refs = this.stoppable.map((item) => item.source_ref);
+		if (!refs.length) return;
 		this.#isStopping = true;
 		try {
 			const removed = await invoke<RemovedMods>('remove_mods', {
@@ -344,7 +356,7 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		item: WorkshopDownload,
 		found: ItemDownload
 	): WorkshopDownloadStatus {
-		if (found.status !== 'installed' || this.#kind !== 'update')
+		if (found.status !== 'installed' || !item.is_update)
 			return found.status;
 		const isNewer =
 			found.installed_updated_at !== null &&
@@ -374,7 +386,7 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		item: WatchItem,
 		status: WorkshopDownloadStatus,
 		error: string | null,
-		installedUpdatedAt: number | null = null
+		update: { installedUpdatedAt: number | null } | null
 	): WorkshopDownload {
 		return {
 			source_ref: item.source_ref,
@@ -382,7 +394,8 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 			status,
 			downloaded_bytes: 0,
 			total_bytes: null,
-			installed_updated_at: installedUpdatedAt,
+			installed_updated_at: update?.installedUpdatedAt ?? null,
+			is_update: update !== null,
 			error,
 		};
 	}

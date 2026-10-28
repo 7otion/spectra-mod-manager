@@ -1066,6 +1066,7 @@ export type MessageKey =
 	| 'workshopDownloads.stopConfirm.confirm'
 	| 'workshopDownloads.stopConfirm.description'
 	| 'workshopDownloads.stopConfirm.title'
+	| 'workshopDownloads.stopConfirm.updatesContinue'
 	| 'workshopDownloads.title.import'
 	| 'workshopDownloads.title.resume'
 	| 'workshopDownloads.title.update';
