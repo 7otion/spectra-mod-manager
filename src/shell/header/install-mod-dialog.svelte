@@ -3,7 +3,6 @@
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
-	import CheckIcon from '@lucide/svelte/icons/check';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import FileIcon from '@lucide/svelte/icons/file';
 	import PackageIcon from '@lucide/svelte/icons/package';
@@ -18,6 +17,7 @@
 	import * as Field from '@/components/ui/field';
 	import { Input } from '@/components/ui/input';
 	import { Progress } from '@/components/ui/progress';
+	import * as RadioGroup from '@/components/ui/radio-group';
 	import { Spinner } from '@/components/ui/spinner';
 
 	import { formatSize, t } from '@/lib/i18n';
@@ -187,6 +187,23 @@
 
 	function factsOf(candidate: Candidate): Fact[] {
 		return [candidate.identity, ...candidate.facts];
+	}
+
+	function candidateClass(candidate: Candidate): string {
+		return cn(
+			'flex cursor-pointer items-start gap-3.5 rounded-lg px-4 py-3 text-left transition-colors',
+			install.isSelected(candidate)
+				? 'bg-fill-2'
+				: 'bg-tone-1 hover:bg-fill-1',
+			candidate.problem !== null && 'cursor-not-allowed opacity-60'
+		);
+	}
+
+	function pickSingle(id: string): void {
+		const picked = install.candidates.find(
+			(candidate) => candidate.id === id
+		);
+		if (picked) install.toggle(picked);
 	}
 
 	function progressState(index: number, currentIndex: number): ProgressState {
@@ -382,87 +399,78 @@
 				</span>
 			</p>
 
-			<div
-				class="flex flex-col gap-2"
-				role="group"
-				aria-label={t('library.installMod.candidates')}
-			>
-				{#each install.candidates as candidate (candidate.id)}
-					{@const isSelected = install.isSelected(candidate)}
-					{@const isLocked = candidate.problem !== null}
-					<button
-						type="button"
-						role={install.isSingle ? 'radio' : 'checkbox'}
-						aria-checked={isSelected}
-						disabled={isLocked}
-						class={cn(
-							'flex cursor-pointer items-start gap-3.5 rounded-lg px-4 py-3 text-left transition-colors',
-							isSelected
-								? 'bg-fill-2'
-								: 'bg-tone-1 hover:bg-fill-1',
-							isLocked && 'cursor-not-allowed opacity-60'
-						)}
-						onclick={() => install.toggle(candidate)}
+			{#snippet candidateBody(candidate: Candidate)}
+				<span class="flex min-w-0 flex-1 flex-col gap-1">
+					<b class="truncate text-lg font-semibold"
+						>{candidate.name}</b
 					>
+					{#if candidate.problem}
 						<span
-							class={cn(
-								'mt-1 grid size-4.5 shrink-0 place-items-center border-[1.5px] text-primary-foreground',
-								install.isSingle
-									? 'rounded-full'
-									: 'rounded-sm',
-								isSelected
-									? 'border-primary bg-primary'
-									: 'border-[#5a5459]'
-							)}
+							class="flex items-center gap-1 text-sm text-status-missing"
 						>
-							{#if isSelected}
-								{#if install.isSingle}
-									<span
-										class="size-1.5 rounded-full bg-current"
-									></span>
-								{:else}
-									<CheckIcon class="size-3" />
-								{/if}
-							{/if}
+							<TriangleAlertIcon class="size-3" />
+							{candidate.problem}
 						</span>
-						<span class="flex min-w-0 flex-1 flex-col gap-1">
-							<b class="truncate text-lg font-semibold"
-								>{candidate.name}</b
-							>
-							{#if candidate.problem}
-								<span
-									class="flex items-center gap-1 text-sm text-status-missing"
-								>
-									<TriangleAlertIcon class="size-3" />
-									{candidate.problem}
+					{:else}
+						<span class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+							{#each factsOf(candidate) as fact (fact.label)}
+								<span class="flex gap-1.5">
+									<span class="text-muted-foreground">
+										{factLabel(fact)}
+									</span>
+									<span class="font-mono text-foreground-2">
+										{factValue(fact)}
+									</span>
 								</span>
-							{:else}
-								<span
-									class="flex flex-wrap gap-x-5 gap-y-1 text-sm"
-								>
-									{#each factsOf(candidate) as fact (fact.label)}
-										<span class="flex gap-1.5">
-											<span class="text-muted-foreground">
-												{factLabel(fact)}
-											</span>
-											<span
-												class="font-mono text-foreground-2"
-											>
-												{factValue(fact)}
-											</span>
-										</span>
-									{/each}
-								</span>
-							{/if}
+							{/each}
 						</span>
-						<span
-							class="shrink-0 text-md text-muted-foreground tabular-nums"
-						>
-							{formatSize(candidate.size_bytes)}
-						</span>
-					</button>
-				{/each}
-			</div>
+					{/if}
+				</span>
+				<span
+					class="shrink-0 text-md text-muted-foreground tabular-nums"
+				>
+					{formatSize(candidate.size_bytes)}
+				</span>
+			{/snippet}
+
+			{#if install.isSingle}
+				<RadioGroup.Root
+					class="flex flex-col gap-2"
+					aria-label={t('library.installMod.candidates')}
+					value={install.onlySelected?.id ?? ''}
+					onValueChange={pickSingle}
+				>
+					{#each install.candidates as candidate (candidate.id)}
+						<label class={candidateClass(candidate)}>
+							<RadioGroup.Item
+								value={candidate.id}
+								disabled={candidate.problem !== null}
+								class="mt-1"
+							/>
+							{@render candidateBody(candidate)}
+						</label>
+					{/each}
+				</RadioGroup.Root>
+			{:else}
+				<div
+					class="flex flex-col gap-2"
+					role="group"
+					aria-label={t('library.installMod.candidates')}
+				>
+					{#each install.candidates as candidate (candidate.id)}
+						<label class={candidateClass(candidate)}>
+							<Checkbox
+								checked={install.isSelected(candidate)}
+								disabled={candidate.problem !== null}
+								onCheckedChange={() =>
+									install.toggle(candidate)}
+								class="mt-1"
+							/>
+							{@render candidateBody(candidate)}
+						</label>
+					{/each}
+				</div>
+			{/if}
 
 			{#if install.onlySelected}
 				<Field.Field>
