@@ -1,4 +1,9 @@
-import { ConnectionStore, Model, type Transaction } from '@7otion-tauri/orm';
+import {
+	ConnectionStore,
+	Model,
+	type Patch,
+	type Transaction,
+} from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
 
@@ -14,8 +19,9 @@ import {
 	type Profile,
 	type TagColor,
 } from '@/lib/models';
-import { keyBetween, keysBetween, rekeyOrder } from '@/lib/position';
+import { keyAfter, keysBetween, rekeyed } from '@/lib/position';
 import { GroupsStore, LibraryStore, ProfilesStore } from '@/lib/store';
+import { isNameTaken } from '@/lib/utils';
 
 type RowBase = {
 	key: number;
@@ -54,6 +60,11 @@ export type GroupRow = RowBase & {
 };
 
 export type LoadOrderRow = ModRow | SeparatorRow | GroupRow | GroupSeparatorRow;
+
+export type ModMove = {
+	mod: Mod;
+	requirement: Mod;
+};
 
 export type MoveTarget = {
 	kind: 'group' | 'block' | 'entry';
@@ -112,8 +123,10 @@ export class LoadOrderStore extends ConnectionStore {
 			this.#profilesStore.active?.id ?? 0
 		)
 	);
-	readonly #separators = this.query(() =>
-		Separator.query().whereIn('id', ProfileEntry.separatorIds(this.entries))
+	readonly #disabledKeys = $derived(
+		Map.groupBy(this.#disabled.rows, (row) =>
+			LoadOrderStore.disabledKey(row.group_id, row.mod_id)
+		)
 	);
 
 	isPicking = $state(false);
@@ -125,25 +138,29 @@ export class LoadOrderStore extends ConnectionStore {
 	readonly entries = $derived(
 		this.profile ? this.#libraryStore.entriesOf(this.profile) : []
 	);
+	readonly #separatorIdList = $derived(
+		ProfileEntry.separatorIds(this.entries)
+			.toSorted((a, b) => a - b)
+			.join(',')
+	);
+	readonly #separators = this.query(() =>
+		Separator.query().whereIn(
+			'id',
+			this.#separatorIdList
+				? this.#separatorIdList.split(',').map(Number)
+				: []
+		)
+	);
+	readonly #separatorsById = $derived(
+		this.#separators.collection.keyBy('id')
+	);
 	readonly #units = $derived.by((): Unit[] => {
-		const separators = Object.fromEntries(
-			this.#separators.rows.map((separator) => [separator.id, separator])
-		) as Record<number, Separator>;
-		const groups = Object.fromEntries(
-			this.#groupsStore.list.map((group) => [group.id, group])
-		) as Record<number, Group>;
-		const disabled = Object.fromEntries(
-			this.#disabled.rows.map((row) => [
-				`${row.group_id}:${row.mod_id}`,
-				true,
-			])
-		) as Record<string, true>;
 		const units: Unit[] = [];
 		let section: SeparatorRow | null = null;
 		let number = 0;
 		for (const entry of this.entries) {
 			if (entry.separator_id !== null) {
-				const separator = separators[entry.separator_id];
+				const separator = this.#separatorsById.get(entry.separator_id);
 				if (!separator) continue;
 				section = {
 					kind: 'separator',
@@ -171,7 +188,7 @@ export class LoadOrderStore extends ConnectionStore {
 				LoadOrderStore.count(section, [row]);
 				units.push({ entry, rows: [row], section });
 			} else if (entry.group_id !== null) {
-				const group = groups[entry.group_id];
+				const group = this.#groupsStore.byId(entry.group_id);
 				if (!group) continue;
 				const listRows = this.#groupsStore.rowsOf(group);
 				const memberCount = listRows.filter(
@@ -202,7 +219,9 @@ export class LoadOrderStore extends ConnectionStore {
 						number: ++number,
 						isEnabled:
 							entry.enabled &&
-							!(`${group.id}:${mod.id}` in disabled),
+							!this.#disabledKeys.has(
+								LoadOrderStore.disabledKey(group.id, mod.id)
+							),
 						group,
 						member,
 						isLastMember: members.length === memberCount - 1,
@@ -254,17 +273,14 @@ export class LoadOrderStore extends ConnectionStore {
 		})
 	);
 	readonly #rowsByKey = $derived(
-		Object.fromEntries(
+		Map.groupBy(
 			this.#units.flatMap((unit) =>
-				unit.rows.flatMap((row) => {
-					const rows: [number, LoadOrderRow][] = [[row.key, row]];
-					if (row.kind === 'group')
-						for (const member of row.members)
-							rows.push([member.key, member]);
-					return rows;
-				})
-			)
-		) as Record<number, LoadOrderRow>
+				unit.rows.flatMap((row): LoadOrderRow[] =>
+					row.kind === 'group' ? [row, ...row.members] : [row]
+				)
+			),
+			(row) => row.key
+		)
 	);
 	readonly #hiddenBySection = $derived.by(() => {
 		const hidden: Record<number, ProfileEntry[]> = {};
@@ -302,7 +318,7 @@ export class LoadOrderStore extends ConnectionStore {
 	);
 
 	rowByKey(key: number): LoadOrderRow | null {
-		return this.#rowsByKey[key] ?? null;
+		return this.#rowsByKey.get(key)?.[0] ?? null;
 	}
 
 	unitOf(key: number): readonly number[] | null {
@@ -318,12 +334,14 @@ export class LoadOrderStore extends ConnectionStore {
 	}
 
 	isSeparatorTitleTaken(title: string, except?: Separator): boolean {
-		const wanted = title.trim().toLowerCase();
-		return this.outline.some(
-			(row) =>
-				row.kind === 'separator' &&
-				row.separator !== except &&
-				row.separator.title.toLowerCase() === wanted
+		const separators = this.outline.flatMap((row) =>
+			row.kind === 'separator' ? [row.separator] : []
+		);
+		return isNameTaken(
+			separators,
+			(separator) => separator.title,
+			title,
+			except
 		);
 	}
 
@@ -380,8 +398,9 @@ export class LoadOrderStore extends ConnectionStore {
 			const mods = LoadOrderStore.modsOf(unit);
 			const requires: string[] = [];
 			for (const row of mods)
-				for (const { mod } of this.#libraryStore.dependenciesOf(row.mod)
-					.requires) {
+				for (const { mod } of this.#libraryStore.requirementsOf(
+					row.mod
+				)) {
 					const target = mod ? unitByModId[mod.id] : undefined;
 					if (!target || target === unit) continue;
 					const id = String(target.entry.id);
@@ -397,24 +416,26 @@ export class LoadOrderStore extends ConnectionStore {
 			app_id: this.profile!.game_id,
 			items,
 		});
-		const byId = Object.fromEntries(
-			sortable.map((unit) => [String(unit.entry.id), unit])
-		) as Record<string, Unit>;
-		const sorted = [...ids.flatMap((id) => byId[id] ?? []), ...separators];
+		const byId = Map.groupBy(sortable, (unit) => String(unit.entry.id));
+		const sorted = [
+			...ids.flatMap((id) => byId.get(id) ?? []),
+			...separators,
+		];
 		const before = LoadOrderStore.firstNumbers(units);
 		const after = LoadOrderStore.firstNumbers(sorted);
-		const requirers = Object.fromEntries(
-			items.map((item) => [item.id, item.requires])
-		) as Record<string, string[]>;
+		const indexById: Record<string, number> = Object.fromEntries(
+			units.map((unit, index) => [unit.entry.id, index])
+		);
+		const requirersById: Record<string, SortItem[]> = {};
+		for (const item of items)
+			for (const id of item.requires)
+				(requirersById[id] ??= []).push(item);
 		const moves: SortMove[] = [];
 		units.forEach((unit, index) => {
 			if (sorted[index] === unit) return;
 			const id = String(unit.entry.id);
-			const requiredBy = items.find(
-				(item) =>
-					item.id !== id &&
-					requirers[item.id].includes(id) &&
-					units.indexOf(byId[item.id]) < index
+			const requiredBy = requirersById[id]?.find(
+				(item) => item.id !== id && indexById[item.id] < index
 			);
 			moves.push({
 				key: unit.entry.id,
@@ -422,7 +443,7 @@ export class LoadOrderStore extends ConnectionStore {
 				from: before[unit.entry.id] ?? 0,
 				to: after[unit.entry.id] ?? 0,
 				requiredBy: requiredBy
-					? LoadOrderStore.titleOf(byId[requiredBy.id])
+					? LoadOrderStore.titleOf(byId.get(requiredBy.id)![0])
 					: null,
 				isSeparator: unit.rows[0].kind === 'separator',
 			});
@@ -455,31 +476,27 @@ export class LoadOrderStore extends ConnectionStore {
 		isEnabled: boolean
 	): Promise<void> {
 		const profile = this.profile!;
-		const entries: ProfileEntry[] = [];
-		const switchedOn: ProfileGroupDisabled[] = [];
-		const switchedOff: { group_id: number; mod_id: number }[] = [];
-		const disabled = this.#disabled.rows;
-		const disabledRow = (groupId: number, modId: number) =>
-			disabled.find(
-				(item) => item.group_id === groupId && item.mod_id === modId
-			) ?? null;
+		const entries: Record<number, ProfileEntry> = {};
+		const switchedOn: Record<string, ProfileGroupDisabled> = {};
+		const switchedOff: Record<
+			string,
+			{ group_id: number; mod_id: number }
+		> = {};
+		const disabledKeys = this.#disabledKeys;
 		const switchOn = (groupId: number, modId: number) => {
-			const known = disabledRow(groupId, modId);
-			if (known && !switchedOn.includes(known)) switchedOn.push(known);
+			const key = LoadOrderStore.disabledKey(groupId, modId);
+			const known = disabledKeys.get(key)?.[0];
+			if (known) switchedOn[key] = known;
 		};
 		const switchOff = (groupId: number, modId: number) => {
-			if (
-				!disabledRow(groupId, modId) &&
-				!switchedOff.some(
-					(item) => item.group_id === groupId && item.mod_id === modId
-				)
-			)
-				switchedOff.push({ group_id: groupId, mod_id: modId });
+			const key = LoadOrderStore.disabledKey(groupId, modId);
+			if (!disabledKeys.has(key))
+				switchedOff[key] = { group_id: groupId, mod_id: modId };
 		};
 		const setEntry = (entry: ProfileEntry, enabled: boolean) => {
-			if (entry.enabled === enabled || entries.includes(entry)) return;
+			if (entry.enabled === enabled || entry.id in entries) return;
 			entry.draft().enabled = enabled;
-			entries.push(entry);
+			entries[entry.id] = entry;
 		};
 		const askedByBlock: Record<number, ModRow[]> = {};
 		const mods = rows.flatMap((row) => {
@@ -505,16 +522,19 @@ export class LoadOrderStore extends ConnectionStore {
 			if (entry.enabled) continue;
 			setEntry(entry, true);
 			if (isWhole) continue;
-			const askedIds = asked.map((row) => row.mod.id);
+			const askedIds = Map.groupBy(asked, (row) => row.mod.id);
 			for (const member of members)
-				if (!askedIds.includes(member.mod.id))
+				if (!askedIds.has(member.mod.id))
 					switchOff(group!.id, member.mod.id);
 		}
 		await Model.database.transaction(async (tx) => {
-			await ProfileEntry.updateMany(entries, tx);
-			await ProfileGroupDisabled.deleteMany(switchedOn, tx);
+			await ProfileEntry.updateMany(Object.values(entries), tx);
+			await ProfileGroupDisabled.deleteMany(
+				Object.values(switchedOn),
+				tx
+			);
 			await ProfileGroupDisabled.createMany(
-				switchedOff.map((item) => ({
+				Object.values(switchedOff).map((item) => ({
 					profile_id: profile.id,
 					...item,
 				})),
@@ -604,13 +624,12 @@ export class LoadOrderStore extends ConnectionStore {
 			);
 			return;
 		}
-		const modIds = mods.map((mod) => mod.id);
+		const byId = Map.groupBy(mods, (mod) => mod.id);
 		await ProfileEntry.deleteMany(
 			this.#libraryStore
 				.entriesOf(profile)
 				.filter(
-					(entry) =>
-						entry.mod_id !== null && modIds.includes(entry.mod_id)
+					(entry) => entry.mod_id !== null && byId.has(entry.mod_id)
 				)
 		);
 	}
@@ -648,7 +667,7 @@ export class LoadOrderStore extends ConnectionStore {
 		await ProfileEntry.create(
 			LoadOrderStore.entryOf(
 				profile.id,
-				keyBetween(last?.position ?? null, null),
+				keyAfter(last?.position ?? null),
 				{ group_id: group.id },
 				true
 			)
@@ -660,23 +679,13 @@ export class LoadOrderStore extends ConnectionStore {
 		title: string,
 		color: TagColor
 	): Promise<void> {
-		await separator.update({
-			title: title.trim(),
-			background_color: color,
-		});
+		await separator.restyle(title, color);
 	}
 
 	async createSeparator(title: string, color: TagColor): Promise<void> {
-		const position = this.tailPosition();
+		const position = keyAfter(this.entries.at(-1)?.position ?? null);
 		await Model.database.transaction(async (tx) => {
-			const separator = await Separator.create(
-				{
-					title: title.trim(),
-					background_color: color,
-					text_color: null,
-				},
-				tx
-			);
+			const separator = await Separator.createStyled(title, color, tx);
 			await ProfileEntry.create(
 				this.entryFor(position, { separator_id: separator.id }, true),
 				tx
@@ -687,8 +696,8 @@ export class LoadOrderStore extends ConnectionStore {
 	moveOf(mod: Mod, requirement: Mod): MoveTarget | null {
 		const moved = this.slotsByModId[mod.id];
 		const target = this.slotsByModId[requirement.id];
-		const profile = this.profile;
-		if (!moved || !target || !profile) return null;
+		if (!moved || !target) return null;
+		const profile = this.profile!;
 		if (moved.group && moved.group === target.group)
 			return { kind: 'group', group: moved.group, profile };
 		if (moved.group) return { kind: 'block', group: moved.group, profile };
@@ -696,44 +705,53 @@ export class LoadOrderStore extends ConnectionStore {
 	}
 
 	async moveAfter(mod: Mod, requirement: Mod): Promise<void> {
-		const moved = this.slotsByModId[mod.id];
-		const target = this.slotsByModId[requirement.id];
-		if (!moved || !target) return;
-		if (moved.group && moved.group === target.group) {
-			const ids = this.#groupsStore
-				.modsOf(moved.group)
-				.map((item) => item.mod.id)
-				.filter((id) => id !== moved.mod.id);
-			ids.splice(ids.indexOf(target.mod.id) + 1, 0, moved.mod.id);
-			await this.#groupsStore.reorder(moved.group, ids);
-			return;
+		await this.moveAllAfter([{ mod, requirement }]);
+	}
+
+	async moveAllAfter(moves: readonly ModMove[]): Promise<void> {
+		const order = [...this.entries];
+		const groups: Record<number, Group> = {};
+		const groupKeys: Record<number, number[]> = {};
+		for (const { mod, requirement } of moves) {
+			const moved = this.slotsByModId[mod.id];
+			const target = this.slotsByModId[requirement.id];
+			if (moved.group && moved.group === target.group) {
+				const group = moved.group;
+				groups[group.id] = group;
+				groupKeys[group.id] ??= this.#groupsStore
+					.rowsOf(group)
+					.map((row) => row.key);
+				LoadOrderStore.placeAfter(
+					groupKeys[group.id],
+					moved.mod.id,
+					target.mod.id
+				);
+				continue;
+			}
+			if (moved.entry === target.entry) continue;
+			LoadOrderStore.placeAfter(order, moved.entry, target.entry);
 		}
-		if (moved.entry === target.entry) return;
-		const entries = this.entries.filter((entry) => entry !== moved.entry);
-		const next = entries[entries.indexOf(target.entry) + 1];
-		await moved.entry.update({
-			position: keyBetween(target.entry.position, next?.position ?? null),
-		});
+		await this.rekey(order);
+		for (const group of Object.values(groups))
+			await this.#groupsStore.reorder(group, groupKeys[group.id]);
 	}
 
 	private async moveUnits(
 		rows: readonly LoadOrderRow[],
 		indexIn: (rest: readonly LoadOrderRow[]) => number
 	): Promise<void> {
-		const moved: Record<number, true> = {};
-		const movedKeys: number[] = [];
-		for (const row of rows) {
-			const head = LoadOrderStore.isOwnEntry(row)
-				? row.key
-				: row.entry.id;
-			for (const key of this.unitOf(head) ?? [])
-				if (!(key in moved)) {
-					moved[key] = true;
-					movedKeys.push(key);
-				}
-		}
+		const moved = Map.groupBy(
+			rows.flatMap((row) => {
+				const head = LoadOrderStore.isOwnEntry(row)
+					? row.key
+					: row.entry.id;
+				return this.unitOf(head) ?? [];
+			}),
+			(key) => key
+		);
+		const movedKeys = [...moved.keys()];
 		if (!movedKeys.length) return;
-		const rest = this.rows.filter((row) => !(row.key in moved));
+		const rest = this.rows.filter((row) => !moved.has(row.key));
 		const at = indexIn(rest);
 		const keys = rest.map((row) => row.key);
 		await this.reorder([
@@ -744,13 +762,12 @@ export class LoadOrderStore extends ConnectionStore {
 	}
 
 	private async rekey(ordered: readonly ProfileEntry[]): Promise<void> {
-		const changes = rekeyOrder(
-			ordered.map((entry) => ({ id: entry.id, key: entry.position }))
-		);
-		const moved = ordered.filter((entry) => changes.has(entry.id));
-		for (const entry of moved)
-			entry.draft().position = changes.get(entry.id)!;
-		await ProfileEntry.updateMany(moved);
+		await ProfileEntry.updateMany(rekeyed(ordered));
+	}
+
+	private static placeAfter<T>(list: T[], item: T, target: T): void {
+		list.splice(list.indexOf(item), 1);
+		list.splice(list.indexOf(target) + 1, 0, item);
 	}
 
 	private static modsOf(unit: Unit): ModRow[] {
@@ -784,17 +801,13 @@ export class LoadOrderStore extends ConnectionStore {
 		position: string,
 		target: EntryTarget,
 		isEnabled: boolean
-	) {
+	): Patch<ProfileEntry> {
 		return LoadOrderStore.entryOf(
 			this.profile!.id,
 			position,
 			target,
 			isEnabled
 		);
-	}
-
-	private tailPosition(): string {
-		return keyBetween(this.entries.at(-1)?.position ?? null, null);
 	}
 
 	private neighboursAt(
@@ -836,7 +849,7 @@ export class LoadOrderStore extends ConnectionStore {
 		position: string,
 		target: EntryTarget,
 		isEnabled: boolean
-	) {
+	): Patch<ProfileEntry> {
 		return {
 			profile_id: profileId,
 			position,
@@ -862,5 +875,9 @@ export class LoadOrderStore extends ConnectionStore {
 
 	private static memberKey(entry: ProfileEntry, mod: Mod): number {
 		return -(entry.id * MEMBER_KEY_SPAN + mod.id);
+	}
+
+	private static disabledKey(groupId: number, modId: number): string {
+		return `${groupId}:${modId}`;
 	}
 }
