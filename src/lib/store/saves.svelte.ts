@@ -201,8 +201,13 @@ export class SavesStore extends ConnectionStore {
 			const files = await invoke<SaveFile[]>('list_saves', {
 				app_id: gameId,
 			});
-			const launches = this.#launches.rows;
-			const known = this.list;
+			const [saves, launchRows] = await Promise.all([
+				this.#rows.settled(),
+				this.#launches.settled(),
+			]);
+			if (this.#gamesStore.currentId !== gameId) return;
+			const launches = launchRows.rows;
+			const known = saves.rows;
 			const seen = Map.groupBy(files, (file) => file.file_name);
 			const knownByName = Map.groupBy(known, (save) => save.file_name);
 			const created: Patch<Save>[] = [];
