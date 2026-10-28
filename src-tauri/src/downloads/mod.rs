@@ -11,6 +11,7 @@ use tauri::async_runtime::{Receiver, Sender, channel};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::error::AppError;
+use crate::file_changes::FileChanges;
 use crate::files;
 use crate::progress::ProgressReporter;
 
@@ -261,10 +262,10 @@ impl Transfer {
     }
 
     fn complete(&self, part: &Path, received: u64) -> Result<Outcome, AppError> {
-        if self.target.exists() {
-            trash::delete(&self.target)?;
-        }
-        fs::rename(part, &self.target)?;
+        let mut changes = FileChanges::new();
+        changes.set_aside(&self.target)?;
+        changes.rename(part, &self.target)?;
+        changes.commit()?;
         Ok(Outcome::Done { received })
     }
 }

@@ -8,6 +8,7 @@ use super::mods_folder::ModsFolder;
 use crate::archive;
 use crate::cancel_slot::{CancelFlag, CancelSlot};
 use crate::error::AppError;
+use crate::file_changes::FileChanges;
 use crate::files;
 use crate::games::{self, GameSupport, ModProblem};
 use crate::progress::ProgressReporter;
@@ -74,6 +75,7 @@ struct Install {
 
 struct StagingFolder {
     folder: PathBuf,
+    changes: FileChanges,
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -104,15 +106,16 @@ impl Install {
     fn run(&self, mods: Vec<ModToInstall>) -> Result<InstallResult, AppError> {
         let mut result = InstallResult::default();
         for (index, item) in mods.into_iter().enumerate() {
-            let staged = StagingFolder {
-                folder: self
-                    .mods_folder
+            let mut staged = StagingFolder::create(
+                self.mods_folder
                     .path()
                     .join(format!(".installing-{}-{index}", millis_now())),
-            };
-            fs::create_dir_all(&staged.folder)?;
-            match self.install_one(index, &item, &staged) {
-                Ok(Some(folder)) => result.installed.push(folder),
+            )?;
+            match self.install_one(index, &item, &mut staged) {
+                Ok(Some(folder)) => {
+                    staged.commit()?;
+                    result.installed.push(folder);
+                }
                 Ok(None) => {
                     let problem = self.problem_of(&staged);
                     staged.discard()?;
@@ -139,7 +142,7 @@ impl Install {
         &self,
         index: usize,
         item: &ModToInstall,
-        staged: &StagingFolder,
+        staged: &mut StagingFolder,
     ) -> Result<Option<PathBuf>, AppError> {
         if archive::is_archive(&self.source) {
             let mut report =
@@ -170,7 +173,7 @@ impl Install {
             Some(existing) => staged.replace_into(existing)?,
             None => {
                 let folder = self.mods_folder.new_mod_folder(&item.name);
-                fs::rename(&staged.folder, &folder)?;
+                staged.move_to(&folder)?;
                 folder
             }
         };
@@ -237,7 +240,17 @@ impl Install {
 }
 
 impl StagingFolder {
-    fn replace_into(&self, existing: &Path) -> Result<PathBuf, AppError> {
+    fn create(folder: PathBuf) -> Result<Self, AppError> {
+        let mut changes = FileChanges::new();
+        changes.create_dir(&folder)?;
+        Ok(Self { folder, changes })
+    }
+
+    fn move_to(&mut self, folder: &Path) -> Result<(), AppError> {
+        self.changes.rename(&self.folder, folder)
+    }
+
+    fn replace_into(&mut self, existing: &Path) -> Result<PathBuf, AppError> {
         let incoming: Vec<PathBuf> = fs::read_dir(&self.folder)?
             .map(|entry| entry.map(|entry| entry.path()))
             .collect::<Result<_, _>>()?;
@@ -245,6 +258,7 @@ impl StagingFolder {
             .iter()
             .filter_map(|path| path.file_name().map(|name| name.to_os_string()))
             .collect();
+        let mut outgoing = Vec::new();
         for entry in fs::read_dir(existing)? {
             let path = entry?.path();
             let is_same_kind = path.extension().is_some_and(|extension| {
@@ -256,28 +270,27 @@ impl StagingFolder {
                 .file_name()
                 .is_some_and(|name| keep.iter().any(|kept| kept == name));
             if path.is_file() && (is_same_kind || is_overwritten) {
-                trash::delete(&path)?;
+                outgoing.push(path);
             }
+        }
+        for path in outgoing {
+            self.changes.set_aside(&path)?;
         }
         for path in incoming {
             let Some(name) = path.file_name() else {
                 continue;
             };
-            fs::rename(&path, existing.join(name))?;
+            self.changes.rename(&path, &existing.join(name))?;
         }
         fs::remove_dir(&self.folder)?;
         Ok(existing.to_path_buf())
     }
 
-    fn discard(&self) -> Result<(), AppError> {
-        if !self.folder.exists() {
-            return Ok(());
-        }
-        if fs::read_dir(&self.folder)?.next().is_none() {
-            fs::remove_dir(&self.folder)?;
-        } else {
-            trash::delete(&self.folder)?;
-        }
-        Ok(())
+    fn commit(self) -> Result<(), AppError> {
+        self.changes.commit()
+    }
+
+    fn discard(self) -> Result<(), AppError> {
+        self.changes.rollback()
     }
 }

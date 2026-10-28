@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,7 +8,7 @@ use tauri::AppHandle;
 
 use super::{FolderColumn, read_folder};
 use crate::error::AppError;
-use crate::files;
+use crate::file_changes::FileChanges;
 use crate::progress::ProgressReporter;
 
 const PROGRESS_EVENT: &str = "folder-move-progress";
@@ -20,14 +19,8 @@ struct MoveProgress {
     total: u64,
 }
 
-enum StagedMove {
-    Created,
-    Renamed,
-    MovedEntries(Vec<OsString>),
-    Copied,
-}
-
-struct Copier {
+struct Copier<'a> {
+    changes: &'a mut FileChanges,
     progress: ProgressReporter,
     copied: u64,
     total: u64,
@@ -42,7 +35,7 @@ pub async fn move_folder(
     let from = read_folder(&app, column).await?;
     let other_folder = read_folder(&app, column.other()).await?;
 
-    let staged = {
+    let changes = {
         let (app, from, to) = (app.clone(), from.clone(), to.clone());
         blocking(move || {
             check_target(&from, &to, &other_folder)?;
@@ -52,10 +45,7 @@ pub async fn move_folder(
     };
 
     if let Err(error) = write_folder(&app, column, &to).await {
-        let undone = {
-            let (from, to) = (from.clone(), to.clone());
-            blocking(move || Ok(undo(staged, &from, &to))).await?
-        };
+        let undone = blocking(move || Ok(changes.rollback().is_ok())).await?;
         return Err(if undone {
             error
         } else {
@@ -63,7 +53,7 @@ pub async fn move_folder(
         });
     }
 
-    blocking(move || Ok(finish(staged, &from))).await
+    blocking(move || Ok(finish(changes, &from))).await
 }
 
 async fn blocking<T: Send + 'static>(
@@ -106,7 +96,7 @@ fn check_target(from: &Path, to: &Path, other_folder: &Path) -> Result<(), AppEr
     Ok(())
 }
 
-fn stage(app: &AppHandle, from: &Path, to: &Path) -> Result<StagedMove, AppError> {
+fn stage(app: &AppHandle, from: &Path, to: &Path) -> Result<FileChanges, AppError> {
     let is_new = !to.exists();
     if !is_new && fs::read_dir(to)?.next().is_some() {
         return Err(AppError::Custom(format!(
@@ -115,51 +105,62 @@ fn stage(app: &AppHandle, from: &Path, to: &Path) -> Result<StagedMove, AppError
         )));
     }
 
+    let mut changes = FileChanges::new();
+    if let Err(error) = move_into(app, &mut changes, from, to, is_new) {
+        return Err(match changes.rollback() {
+            Ok(()) => error,
+            Err(_) => incomplete(error, from, to),
+        });
+    }
+    Ok(changes)
+}
+
+fn move_into(
+    app: &AppHandle,
+    changes: &mut FileChanges,
+    from: &Path,
+    to: &Path,
+    is_new: bool,
+) -> Result<(), AppError> {
     if !from.exists() {
         fs::create_dir_all(to)?;
-        return Ok(StagedMove::Created);
+        return Ok(());
     }
 
     if is_new {
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent)?;
+        match changes.rename(from, to) {
+            Err(AppError::Io(error)) if error.kind() == ErrorKind::CrossesDevices => {}
+            renamed => return renamed,
         }
-        match fs::rename(from, to) {
-            Ok(()) => return Ok(StagedMove::Renamed),
-            Err(error) if error.kind() != ErrorKind::CrossesDevices => return Err(error.into()),
-            Err(_) => {}
-        }
-    } else if let Some(moved) = rename_entries(from, to)? {
-        return Ok(StagedMove::MovedEntries(moved));
+    } else if rename_entries(changes, from, to)? {
+        return Ok(());
     }
 
-    copy(app, from, to)
+    copy(app, changes, from, to)
 }
 
-fn rename_entries(from: &Path, to: &Path) -> Result<Option<Vec<OsString>>, AppError> {
+fn rename_entries(changes: &mut FileChanges, from: &Path, to: &Path) -> Result<bool, AppError> {
     let names = fs::read_dir(from)?
         .map(|entry| entry.map(|entry| entry.file_name()))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut moved = Vec::with_capacity(names.len());
-    for name in names {
-        match fs::rename(from.join(&name), to.join(&name)) {
-            Ok(()) => moved.push(name),
-            Err(error) if moved.is_empty() && error.kind() == ErrorKind::CrossesDevices => {
-                return Ok(None);
+    for (index, name) in names.iter().enumerate() {
+        match changes.rename(&from.join(name), &to.join(name)) {
+            Ok(()) => {}
+            Err(AppError::Io(error)) if index == 0 && error.kind() == ErrorKind::CrossesDevices => {
+                return Ok(false);
             }
-            Err(error) => {
-                return Err(if move_back(&moved, from, to) {
-                    error.into()
-                } else {
-                    incomplete(error.into(), from, to)
-                });
-            }
+            Err(error) => return Err(error),
         }
     }
-    Ok(Some(moved))
+    Ok(true)
 }
 
-fn copy(app: &AppHandle, from: &Path, to: &Path) -> Result<StagedMove, AppError> {
+fn copy(
+    app: &AppHandle,
+    changes: &mut FileChanges,
+    from: &Path,
+    to: &Path,
+) -> Result<(), AppError> {
     let total = size_of(from)?;
     let available = fs4::available_space(existing_ancestor(to))?;
     if total > available {
@@ -173,89 +174,33 @@ fn copy(app: &AppHandle, from: &Path, to: &Path) -> Result<StagedMove, AppError>
 
     fs::create_dir_all(to)?;
     let mut copier = Copier {
+        changes,
         progress: ProgressReporter::new(app.clone(), PROGRESS_EVENT),
         copied: 0,
         total,
     };
-    let copied = copier.copy_tree(from, to).and_then(|()| {
-        let size = size_of(to)?;
-        if size == total {
-            return Ok(());
-        }
-        Err(AppError::Custom(format!(
+    copier.copy_tree(from, to)?;
+    let size = size_of(to)?;
+    if size != total {
+        return Err(AppError::Custom(format!(
             "The copy holds {} MB but the folder holds {} MB: it changed while it was being moved.",
             megabytes(size),
             megabytes(total)
-        )))
-    });
-    if let Err(error) = copied {
-        return Err(if clear(to) {
-            error
-        } else {
-            incomplete(error, from, to)
-        });
+        )));
     }
-    Ok(StagedMove::Copied)
+    Ok(())
 }
 
-fn undo(staged: StagedMove, from: &Path, to: &Path) -> bool {
-    match staged {
-        StagedMove::Created => true,
-        StagedMove::Renamed => match fs::rename(to, from) {
-            Ok(()) => true,
-            Err(error) => {
-                tracing::error!(%error, "could not move {} back", to.display());
-                false
-            }
-        },
-        StagedMove::MovedEntries(names) => move_back(&names, from, to),
-        StagedMove::Copied => clear(to),
-    }
-}
-
-fn finish(staged: StagedMove, from: &Path) -> Option<PathBuf> {
-    match staged {
-        StagedMove::Created | StagedMove::Renamed => None,
-        StagedMove::MovedEntries(_) | StagedMove::Copied => match trash::delete(from) {
-            Ok(()) => None,
-            Err(error) => {
-                tracing::error!(%error, "could not trash {}", from.display());
-                Some(from.to_path_buf())
-            }
-        },
-    }
-}
-
-fn move_back(names: &[OsString], from: &Path, to: &Path) -> bool {
-    let mut is_complete = true;
-    for name in names.iter().rev() {
-        if let Err(error) = fs::rename(to.join(name), from.join(name)) {
-            tracing::error!(%error, "could not move {} back", to.join(name).display());
-            is_complete = false;
-        }
-    }
-    is_complete
-}
-
-fn clear(folder: &Path) -> bool {
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) => {
-            tracing::error!(%error, "could not read {} to clear it", folder.display());
-            return false;
-        }
+fn finish(mut changes: FileChanges, from: &Path) -> Option<PathBuf> {
+    let set_aside = changes.set_aside(from);
+    let committed = changes.commit();
+    let (left, error) = match (set_aside, committed) {
+        (Err(error), _) => (from.to_path_buf(), error),
+        (Ok(Some(aside)), Err(error)) => (aside, error),
+        _ => return None,
     };
-    let mut is_complete = true;
-    for entry in entries {
-        let cleared = entry
-            .map_err(AppError::from)
-            .and_then(|entry| Ok(trash::delete(entry.path())?));
-        if let Err(error) = cleared {
-            tracing::error!(%error, "could not trash part of {}", folder.display());
-            is_complete = false;
-        }
-    }
-    is_complete
+    tracing::error!(%error, "could not trash {}", left.display());
+    Some(left)
 }
 
 fn incomplete(error: AppError, from: &Path, to: &Path) -> AppError {
@@ -280,13 +225,13 @@ fn resolve(path: &Path) -> PathBuf {
         .join(rest)
 }
 
-impl Copier {
+impl Copier<'_> {
     fn copy_tree(&mut self, from: &Path, to: &Path) -> Result<(), AppError> {
         for entry in fs::read_dir(from)? {
             let entry = entry?;
             let target = to.join(entry.file_name());
             if entry.file_type()?.is_dir() {
-                fs::create_dir(&target)?;
+                self.changes.create_dir(&target)?;
                 self.copy_tree(&entry.path(), &target)?;
             } else {
                 self.copy_file(&entry.path(), &target)?;
@@ -298,14 +243,16 @@ impl Copier {
     fn copy_file(&mut self, from: &Path, to: &Path) -> Result<(), AppError> {
         let mut source = File::open(from)?;
         let base = self.copied;
-        let target = files::copy_with_progress(&mut source, to, &mut |written| {
-            self.copied = base + written;
-            self.progress.report(MoveProgress {
-                copied: self.copied,
-                total: self.total,
-            });
-            Ok(())
-        })?;
+        let target = self
+            .changes
+            .copy_with_progress(&mut source, to, &mut |written| {
+                self.copied = base + written;
+                self.progress.report(MoveProgress {
+                    copied: self.copied,
+                    total: self.total,
+                });
+                Ok(())
+            })?;
         target.set_modified(source.metadata()?.modified()?)?;
         Ok(())
     }

@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::error::AppError;
+use crate::file_changes::FileChanges;
 use crate::games;
 
 use super::{InstalledSchema, SchemaFiles, now_unix};
@@ -39,7 +40,7 @@ pub async fn install_schema(app: AppHandle, app_id: u32) -> Result<InstalledSche
     }
     drop(file);
     if total != 0 && received != total {
-        std::fs::remove_file(&staging)?;
+        trash::delete(&staging)?;
         return Err(AppError::Custom(format!(
             "{} arrived incomplete: {received} of {total} bytes.",
             files.name()
@@ -52,7 +53,7 @@ pub async fn install_schema(app: AppHandle, app_id: u32) -> Result<InstalledSche
     let tables = match parsed {
         Ok(tables) => tables,
         Err(error) => {
-            std::fs::remove_file(&staging)?;
+            trash::delete(&staging)?;
             return Err(AppError::Custom(format!(
                 "This version of Spectra can't read the downloaded schema: {error}"
             )));
@@ -60,10 +61,10 @@ pub async fn install_schema(app: AppHandle, app_id: u32) -> Result<InstalledSche
     };
 
     let target = files.path();
-    if target.exists() {
-        trash::delete(&target)?;
-    }
-    std::fs::rename(&staging, &target)?;
+    let mut changes = FileChanges::new();
+    changes.set_aside(&target)?;
+    changes.rename(&staging, &target)?;
+    changes.commit()?;
     let installed = InstalledSchema {
         etag,
         downloaded_at: now_unix(),

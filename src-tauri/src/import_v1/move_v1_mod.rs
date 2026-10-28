@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 use crate::error::AppError;
+use crate::file_changes::FileChanges;
 use crate::games::{self, GameSupport};
 use crate::library::mods_folder::ModsFolder;
 
@@ -46,25 +47,27 @@ impl V1Move {
         }
         fs::create_dir_all(self.mods_folder.path())?;
         let destination = self.mods_folder.new_mod_folder(&self.name);
-        fs::create_dir(&destination)?;
+        let mut changes = FileChanges::new();
+        changes.create_dir(&destination)?;
         for entry in &self.entries {
             let Some(file_name) = entry.file_name() else {
                 continue;
             };
-            Self::move_file(entry, &destination.join(file_name))?;
+            Self::move_file(&mut changes, entry, &destination.join(file_name))?;
         }
         if self.folder.is_dir() {
-            trash::delete(&self.folder)?;
+            changes.set_aside(&self.folder)?;
         }
+        changes.commit()?;
         Ok(Some(destination))
     }
 
-    fn move_file(from: &Path, to: &Path) -> Result<(), AppError> {
-        if fs::rename(from, to).is_ok() {
+    fn move_file(changes: &mut FileChanges, from: &Path, to: &Path) -> Result<(), AppError> {
+        if changes.rename(from, to).is_ok() {
             return Ok(());
         }
-        fs::copy(from, to)?;
-        trash::delete(from)?;
+        changes.copy(from, to)?;
+        changes.set_aside(from)?;
         Ok(())
     }
 }

@@ -2,6 +2,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use crate::error::AppError;
+use crate::file_changes::FileChanges;
 use crate::files;
 use crate::progress::ProgressReporter;
 
@@ -75,9 +76,13 @@ pub async fn install_s7forge(app: AppHandle) -> Result<String, AppError> {
         )));
     }
 
+    let mut changes = FileChanges::new();
     for name in super::assets() {
-        std::fs::rename(staging.join(name), folder.join(name))?;
+        let installed = folder.join(name);
+        changes.set_aside(&installed)?;
+        changes.rename(&staging.join(name), &installed)?;
     }
+    changes.commit()?;
     std::fs::remove_dir(&staging)?;
     Ok(version)
 }

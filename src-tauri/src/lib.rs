@@ -3,6 +3,7 @@ mod cancel_slot;
 mod conflicts;
 mod downloads;
 mod error;
+mod file_changes;
 mod files;
 mod games;
 mod import_v1;
