@@ -52,6 +52,8 @@ colour = "Colour"
 editGroup = "Edit group"
 removeFromProfile = "Remove from profile"
 noTags = "No tags yet"
+copyName = "{name} copy"
+copyNameNumbered = "{name} copy {number}"
 
 [app]
 backendCrashed = "Backend crashed: {error}"
@@ -944,7 +946,7 @@ failed = "Failed"
 completed = "Downloaded · not installed"
 installed = "Installed · in library"
 bytes = "{received} / {total}"
-left = "{speed}/s · {left} left"
+speedLeft = "{speed}/s · {left}"
 
 [downloads.actions]
 pause = "Pause"

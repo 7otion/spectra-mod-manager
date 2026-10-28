@@ -24,9 +24,8 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import type { Download } from '@/lib/models';
 	import { NexusDownloadsStore, NexusStore } from '@/lib/store';
-	import { toastError } from '@/lib/utils';
 
-	const downloadsStore = NexusDownloadsStore.get();
+	const nexusDownloadsStore = NexusDownloadsStore.get();
 	const nexusStore = NexusStore.get();
 
 	let search = $state('');
@@ -35,7 +34,7 @@
 
 	const query = $derived(search.trim().toLowerCase());
 	const rows = $derived(
-		downloadsStore.shown.filter(
+		nexusDownloadsStore.shown.filter(
 			(download) =>
 				!query ||
 				download.title.toLowerCase().includes(query) ||
@@ -44,12 +43,12 @@
 	);
 
 	function percentOf(download: Download): number {
-		const { received, total } = downloadsStore.transferOf(download);
+		const { received, total } = nexusDownloadsStore.transferOf(download);
 		return total ? Math.min(100, Math.floor((received / total) * 100)) : 0;
 	}
 
 	function bytesOf(download: Download): string {
-		const { received, total } = downloadsStore.transferOf(download);
+		const { received, total } = nexusDownloadsStore.transferOf(download);
 		return total
 			? t('downloads.status.bytes', {
 					received: formatSize(received),
@@ -59,16 +58,18 @@
 	}
 
 	function leftOf(download: Download): string | null {
-		const speed = downloadsStore.speed;
-		const { received, total } = downloadsStore.transferOf(download);
+		const speed = nexusDownloadsStore.speed;
+		const { received, total } = nexusDownloadsStore.transferOf(download);
 		if (!speed || !total) return null;
 		const seconds = Math.max(0, Math.round((total - received) / speed));
-		return t('downloads.status.left', {
+		return t('downloads.status.speedLeft', {
 			speed: formatSize(speed),
 			left:
-				seconds >= 60
-					? `${Math.round(seconds / 60)} min`
-					: `${seconds} s`,
+				seconds < 60
+					? t('workshopDownloads.lessThanMinute')
+					: t('workshopDownloads.minutesLeft', {
+							minutes: Math.ceil(seconds / 60),
+						}),
 		});
 	}
 
@@ -85,10 +86,6 @@
 			event.preventDefault();
 			searchInput?.focus();
 		}
-	}
-
-	function run(task: Promise<void>): void {
-		task.catch(toastError);
 	}
 </script>
 
@@ -115,7 +112,7 @@
 	{:else if download.status === 'queued'}
 		<span class="flex items-center gap-1.5 font-semibold text-foreground-2">
 			<ClockIcon class="size-3.5" />
-			{downloadsStore.isNext(download)
+			{nexusDownloadsStore.isNext(download)
 				? t('downloads.status.queuedNext')
 				: t('downloads.status.queued')}
 		</span>
@@ -134,7 +131,7 @@
 			{t('downloads.status.failed')}
 		</span>
 		<span class="text-muted-foreground">{download.error}</span>
-	{:else if !downloadsStore.isInstalled(download)}
+	{:else if !nexusDownloadsStore.isInstalled(download)}
 		<span class="flex items-center gap-1.5 font-semibold text-status-ok">
 			<CircleCheckIcon class="size-3.5" />
 			{t('downloads.status.completed')}
@@ -162,7 +159,7 @@
 		<Button
 			variant="ghost"
 			size="sm"
-			onclick={() => run(downloadsStore.setHidden(download, false))}
+			onclick={() => nexusDownloadsStore.setHidden(download, false)}
 		>
 			<EyeIcon />
 			{t('downloads.actions.show')}
@@ -171,7 +168,7 @@
 		<Button
 			variant="secondary"
 			size="sm"
-			onclick={() => run(downloadsStore.pause(download))}
+			onclick={() => nexusDownloadsStore.pause(download)}
 		>
 			<PauseIcon />
 			{t('downloads.actions.pause')}
@@ -180,7 +177,7 @@
 		<Button
 			variant="secondary"
 			size="sm"
-			onclick={() => run(downloadsStore.resume(download))}
+			onclick={() => nexusDownloadsStore.resume(download)}
 		>
 			<PlayIcon />
 			{t('downloads.actions.resume')}
@@ -197,16 +194,16 @@
 		<Button
 			variant="ghost"
 			size="sm"
-			onclick={() => run(downloadsStore.resume(download))}
+			onclick={() => nexusDownloadsStore.resume(download)}
 		>
 			{t('downloads.actions.retry')}
 		</Button>
 	{:else if download.status === 'completed'}
-		{#if !downloadsStore.isInstalled(download)}
+		{#if !nexusDownloadsStore.isInstalled(download)}
 			<Button
 				variant="pink"
 				size="sm"
-				onclick={() => downloadsStore.install(download)}
+				onclick={() => nexusDownloadsStore.install(download)}
 			>
 				<PackageIcon />
 				{t('downloads.actions.install')}
@@ -215,7 +212,7 @@
 		<Button
 			variant="ghost"
 			size="sm"
-			onclick={() => run(downloadsStore.setHidden(download, true))}
+			onclick={() => nexusDownloadsStore.setHidden(download, true)}
 		>
 			<EyeOffIcon />
 			{t('downloads.actions.hide')}
@@ -226,7 +223,7 @@
 			variant="ghost"
 			size="icon-sm"
 			aria-label={t('downloads.actions.remove')}
-			onclick={() => run(downloadsStore.remove(download))}
+			onclick={() => nexusDownloadsStore.remove(download)}
 		>
 			<XIcon />
 		</Button>
@@ -246,18 +243,20 @@
 			<span>
 				<Message
 					key="downloads.stats.active"
-					values={{ count: downloadsStore.active.length }}
+					values={{ count: nexusDownloadsStore.active.length }}
 				>
 					{#snippet value(text)}
 						{@render bold(text)}
 					{/snippet}
 				</Message>
 			</span>
-			{#if downloadsStore.speed}
+			{#if nexusDownloadsStore.speed}
 				<span>
 					<Message
 						key="downloads.stats.speed"
-						values={{ speed: formatSize(downloadsStore.speed) }}
+						values={{
+							speed: formatSize(nexusDownloadsStore.speed),
+						}}
 					>
 						{#snippet value(text)}
 							{@render bold(text)}
@@ -268,7 +267,7 @@
 			<span>
 				<Message
 					key="downloads.stats.ready"
-					values={{ count: downloadsStore.ready.length }}
+					values={{ count: nexusDownloadsStore.ready.length }}
 				>
 					{#snippet value(text)}
 						{@render bold(text)}
