@@ -12,7 +12,7 @@
 	import SubscribeRequirementsDialog from '@/components/subscribe-requirements-dialog.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as InputGroup from '@/components/ui/input-group';
-	import { toggleVariants } from '@/components/ui/toggle';
+	import * as ToggleGroup from '@/components/ui/toggle-group';
 
 	import { t, timeAgo } from '@/lib/i18n';
 	import type { MessageValues } from '@/lib/i18n/messages';
@@ -28,6 +28,7 @@
 		type NoticeGroup,
 		type NoticesTab,
 	} from '@/lib/store';
+	import { isOneOf } from '@/lib/values';
 
 	import NoticeCategoryBlock from './notice-category.svelte';
 
@@ -43,8 +44,6 @@
 	const noticesStore = NoticesStore.get();
 	const nexusStore = NexusStore.get();
 	const libraryScanStore = LibraryScanStore.get();
-
-	const chipClasses = toggleVariants({ variant: 'filter', size: 'sm' });
 
 	let root = $state<HTMLElement | null>(null);
 	let removing = $state.raw<Mod | null>(null);
@@ -241,21 +240,28 @@
 					}
 				/>
 			</InputGroup.Root>
-			<div class="flex gap-1">
+			<ToggleGroup.Root
+				type="single"
+				variant="filter"
+				size="sm"
+				spacing={1}
+				aria-label={t('notices.title')}
+				bind:value={
+					() => noticesStore.tab,
+					(tab) => {
+						if (isOneOf(TABS, tab)) noticesStore.tab = tab;
+					}
+				}
+			>
 				{#each TABS as tab (tab)}
-					<button
-						type="button"
-						class={chipClasses}
-						aria-pressed={noticesStore.tab === tab}
-						onclick={() => (noticesStore.tab = tab)}
-					>
+					<ToggleGroup.Item value={tab}>
 						{t(`notices.tabs.${tab}`)}
 						<b class="font-mono text-2xs font-normal opacity-70">
 							{tabCount(tab)}
 						</b>
-					</button>
+					</ToggleGroup.Item>
 				{/each}
-			</div>
+			</ToggleGroup.Root>
 		</div>
 		{#if filterMod}
 			<div
