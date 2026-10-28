@@ -1,14 +1,14 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
-	import { toast } from 'svelte-sonner';
 
 	import { Button } from '@/components/ui/button';
 	import * as Dialog from '@/components/ui/dialog';
 
 	import { t } from '@/lib/i18n';
 	import { LoadOrderStore, type SortMove, type SortPlan } from '@/lib/store';
-	import { toastError } from '@/lib/utils';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
@@ -30,12 +30,9 @@
 		}
 		const id = ++request;
 		plan = null;
-		loadOrderStore
-			.planSort()
-			.then((result) => {
-				if (id === request) plan = result;
-			})
-			.catch(toastError);
+		void untrack(() => loadOrderStore.planSort()).then((result) => {
+			if (id === request) plan = result;
+		});
 	});
 
 	function reasonOf(move: SortMove): string {
@@ -60,12 +57,10 @@
 				{
 					action: {
 						label: t('common.undo'),
-						onClick: () => void undo().catch(toastError),
+						onClick: () => void undo(),
 					},
 				}
 			);
-		} catch (error) {
-			toastError(error);
 		} finally {
 			isApplying = false;
 		}
