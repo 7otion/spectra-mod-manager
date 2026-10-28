@@ -1,9 +1,10 @@
-import { ConnectionStore } from '@7otion-tauri/orm';
+import { ConnectionStore, Model, type Patch } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 
 import { Game, Profile } from '@/lib/models';
+import { nexusModPageUrl } from '@/lib/nexus-links';
 import { SettingsStore } from '@/lib/store';
-import { unixNow } from '@/lib/utils';
+import { unixNow } from '@/lib/values';
 
 export type SupportedGame = {
 	app_id: number;
@@ -34,12 +35,11 @@ export class GamesStore extends ConnectionStore {
 	isDetected = $state(false);
 	isBrowsing = $state(false);
 
+	readonly #rowsByAppId = $derived(this.#rows.collection.keyBy('app_id'));
+
 	readonly list = $derived<GameEntry[]>(
 		this.supported.map((game) => {
-			const row =
-				this.#rows.collection.find(
-					(row) => row.app_id === game.app_id
-				) ?? null;
+			const row = this.#rowsByAppId.get(game.app_id) ?? null;
 			const installPath = row?.install_path ?? game.detected_path;
 			return {
 				...game,
@@ -50,13 +50,15 @@ export class GamesStore extends ConnectionStore {
 			};
 		})
 	);
+	readonly #byAppId = $derived(Map.groupBy(this.list, (game) => game.app_id));
+	readonly #byNexusDomain = $derived(
+		Map.groupBy(this.list, (game) => game.nexus_domain)
+	);
 
 	readonly current = $derived(
-		this.list.find(
-			(game) =>
-				game.app_id === this.#settingsStore.current?.current_game_id
-		) ?? null
+		this.byAppId(this.#settingsStore.current?.current_game_id ?? null)
 	);
+	readonly currentId = $derived(this.current?.app_id ?? 0);
 
 	readonly pinned = $derived(
 		this.list
@@ -83,15 +85,27 @@ export class GamesStore extends ConnectionStore {
 		void this.detect();
 	}
 
+	byAppId(appId: number | null): GameEntry | null {
+		if (appId === null) return null;
+		return this.#byAppId.get(appId)?.[0] ?? null;
+	}
+
+	byNexusDomain(domain: string): GameEntry | null {
+		return this.#byNexusDomain.get(domain)?.[0] ?? null;
+	}
+
+	nexusPageUrl(modId: string | number): string {
+		return nexusModPageUrl(this.current!.nexus_domain, modId);
+	}
+
 	async open(game: GameEntry): Promise<void> {
-		const row = await Game.updateOrCreate(
-			{ app_id: game.app_id },
-			{ last_opened_at: unixNow() }
-		);
+		const row = await GamesStore.upsert(game.app_id, {
+			last_opened_at: unixNow(),
+		});
 		if (row.active_profile_id === null) {
 			const profile = await Profile.firstOrCreate(
 				{ game_id: game.app_id },
-				{ name: 'Default', position: 1 }
+				{ name: 'Default', position: 1, last_used_at: null }
 			);
 			await row.update({ active_profile_id: profile.id });
 		}
@@ -111,18 +125,18 @@ export class GamesStore extends ConnectionStore {
 			return;
 		}
 		const last = this.pinned.at(-1)?.row!.pin_position ?? 0;
-		await Game.updateOrCreate(
-			{ app_id: game.app_id },
-			{ pin_position: last + 1 }
-		);
+		await GamesStore.upsert(game.app_id, { pin_position: last + 1 });
 	}
 
 	async setFolder(game: GameEntry, path: string): Promise<void> {
 		await invoke('check_game_folder', { app_id: game.app_id, path });
-		await Game.updateOrCreate(
-			{ app_id: game.app_id },
-			{ install_path: path }
-		);
+		await GamesStore.upsert(game.app_id, { install_path: path });
+	}
+
+	static matches(game: SupportedGame, query: string): boolean {
+		return `${game.series} ${game.title}`
+			.toLowerCase()
+			.includes(query.trim().toLowerCase());
 	}
 
 	private async detect(): Promise<void> {
@@ -139,5 +153,28 @@ export class GamesStore extends ConnectionStore {
 		} finally {
 			this.isDetected = true;
 		}
+	}
+
+	private static async upsert(
+		appId: number,
+		values: Patch<Game>
+	): Promise<Game> {
+		return Model.database.transaction(async (tx) => {
+			const row = await Game.firstOrCreate(
+				{ app_id: appId },
+				{
+					active_profile_id: null,
+					install_path: null,
+					pin_position: null,
+					last_opened_at: null,
+					scanned_at: null,
+					steam_synced_at: null,
+					schema_offered_at: null,
+				},
+				tx
+			);
+			await row.update(values, tx);
+			return row;
+		});
 	}
 }

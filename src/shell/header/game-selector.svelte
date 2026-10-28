@@ -22,12 +22,10 @@
 	let query = $state('');
 
 	const current = $derived(gamesStore.current!);
-	const matches = (game: GameEntry) =>
-		`${game.series} ${game.title}`
-			.toLowerCase()
-			.includes(query.trim().toLowerCase());
 	const isListed = (game: GameEntry) =>
-		game.isInstalled && game.app_id !== current.app_id && matches(game);
+		game.isInstalled &&
+		game.app_id !== current.app_id &&
+		GamesStore.matches(game, query);
 
 	const pinned = $derived(gamesStore.pinned.filter(isListed));
 	const recent = $derived(
@@ -109,7 +107,7 @@
 			</InputGroup.Root>
 		</div>
 		<div class="flex flex-col">
-			{#if current && matches(current)}
+			{#if current && GamesStore.matches(current, query)}
 				{@render section(t('header.games.current'), [current], true)}
 			{/if}
 			{#if pinned.length}
