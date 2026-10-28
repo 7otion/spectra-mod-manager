@@ -2,18 +2,18 @@ import { Store } from '@7otion-tauri/orm';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { untrack } from 'svelte';
 
-import { logError, unixNow } from '@/lib/utils';
-
-import { UiStateStore, type UiStateField } from './ui-state.svelte';
+import { UiStateStore } from '@/lib/store';
+import { UiStateField } from '@/lib/ui-state-field';
+import { logError } from '@/lib/utils';
+import { unixNow } from '@/lib/values';
 
 const CHECK_INTERVAL_SECONDS = 3 * 60 * 60;
 
 export class AppUpdateStore extends Store {
-	private static readonly checkedAtField: UiStateField<number> = {
-		key: 'app.update_checked_at',
-		initial: 0,
-		is: (value): value is number => typeof value === 'number',
-	};
+	private static readonly checkedAtField = UiStateField.number(
+		'app.update_checked_at',
+		0
+	);
 
 	readonly #uiStateStore = UiStateStore.get();
 

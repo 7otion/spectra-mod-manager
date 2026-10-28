@@ -5,11 +5,10 @@ import { untrack } from 'svelte';
 import { toast } from 'svelte-sonner';
 
 import { t } from '@/lib/i18n';
-import { toastError, unixNow } from '@/lib/utils';
-
-import { GamesStore } from './games.svelte';
-import { LibraryScanStore } from './library';
-import { UiStateStore, type UiStateField } from './ui-state.svelte';
+import { GamesStore, LibraryScanStore, UiStateStore } from '@/lib/store';
+import { UiStateField } from '@/lib/ui-state-field';
+import { toastError } from '@/lib/utils';
+import { unixNow } from '@/lib/values';
 
 export type InstalledSchema = {
 	etag: string | null;
@@ -168,18 +167,10 @@ export class SchemasStore extends Store {
 	}
 
 	private static checkedAtField(appId: number): UiStateField<number> {
-		return {
-			key: `schemas.checked_at.${appId}`,
-			initial: 0,
-			is: (value): value is number => typeof value === 'number',
-		};
+		return UiStateField.number(`schemas.checked_at.${appId}`, 0);
 	}
 
 	private static updateField(appId: number): UiStateField<boolean> {
-		return {
-			key: `schemas.update_available.${appId}`,
-			initial: false,
-			is: (value): value is boolean => typeof value === 'boolean',
-		};
+		return UiStateField.boolean(`schemas.update_available.${appId}`, false);
 	}
 }

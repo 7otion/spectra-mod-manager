@@ -1,14 +1,9 @@
 import { ConnectionStore } from '@7otion-tauri/orm';
 
 import { UiState } from '@/lib/models';
+import type { UiStateField, UiStateValue } from '@/lib/ui-state-field';
 
-type UiStateValue = string | number | boolean | null;
-
-export type UiStateField<T extends UiStateValue> = {
-	key: string;
-	initial: T;
-	is: (value: UiStateValue) => value is T;
-};
+export type { UiStateField };
 
 export class UiStateStore extends ConnectionStore {
 	readonly #rows = this.query(() => UiState.query());
@@ -34,12 +29,18 @@ export class UiStateStore extends ConnectionStore {
 	private static parse(stored: string): UiStateValue | undefined {
 		try {
 			const value: unknown = JSON.parse(stored);
-			return value === null ||
-				['string', 'number', 'boolean'].includes(typeof value)
-				? (value as UiStateValue)
-				: undefined;
+			return UiStateStore.isValue(value) ? value : undefined;
 		} catch {
 			return undefined;
 		}
+	}
+
+	private static isValue(value: unknown): value is UiStateValue {
+		return (
+			value === null ||
+			typeof value === 'string' ||
+			typeof value === 'number' ||
+			typeof value === 'boolean'
+		);
 	}
 }

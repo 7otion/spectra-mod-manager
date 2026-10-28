@@ -4,16 +4,15 @@ import { Store } from '@7otion-tauri/orm';
 import { untrack } from 'svelte';
 
 import { navRoutes } from '@/lib/nav-routes';
-
-import { UiStateStore, type UiStateField } from './ui-state.svelte';
+import { UiStateStore } from '@/lib/store';
+import { UiStateField } from '@/lib/ui-state-field';
 
 export class NavigationStore extends Store {
-	private static readonly lastPageField: UiStateField<string> = {
-		key: 'app.last_page',
-		initial: '/library',
-		is: (value): value is string =>
-			navRoutes.some((route) => route.path === value),
-	};
+	private static readonly lastPageField = UiStateField.oneOf(
+		'app.last_page',
+		navRoutes.map((route) => route.path),
+		'/library'
+	);
 
 	readonly #uiStateStore = UiStateStore.get();
 
