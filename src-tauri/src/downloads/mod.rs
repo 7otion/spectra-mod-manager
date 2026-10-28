@@ -1,59 +1,68 @@
 use std::fs::{self, OpenOptions};
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
-use reqwest::StatusCode;
-use reqwest::header::RANGE;
+use futures_util::future::{BoxFuture, FutureExt, Shared};
+use reqwest::header::{CONTENT_RANGE, RANGE};
+use reqwest::{Response, StatusCode};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::async_runtime::{Receiver, Sender, channel};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::error::AppError;
+use crate::files;
+use crate::progress::ProgressReporter;
 
 pub mod discard_download_file;
 pub mod pause_download;
 pub mod start_download;
 
-pub const PROGRESS_EVENT: &str = "download-progress";
-pub const DONE_EVENT: &str = "download-done";
-pub const FAILED_EVENT: &str = "download-failed";
-pub const PAUSED_EVENT: &str = "download-paused";
-
+const PROGRESS_EVENT: &str = "download-progress";
+const DONE_EVENT: &str = "download-done";
+const FAILED_EVENT: &str = "download-failed";
+const PAUSED_EVENT: &str = "download-paused";
 const PART_SUFFIX: &str = ".part";
-const REPORT_EVERY: Duration = Duration::from_millis(250);
+const UNSATISFIED_RANGE_PREFIX: &str = "bytes */";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
 
-static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
+type Stopped = Shared<BoxFuture<'static, ()>>;
 
-struct Active {
+#[derive(Default)]
+pub struct Downloads {
+    active: Mutex<Option<ActiveTransfer>>,
+}
+
+struct ActiveTransfer {
     id: i64,
-    stop: Arc<AtomicBool>,
+    target: PathBuf,
+    stop: Sender<()>,
+    stopped: Stopped,
 }
 
 #[derive(Clone, Serialize)]
-pub struct Progress {
+struct TransferProgress {
     id: i64,
     received: u64,
     total: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
-pub struct Done {
+struct Done {
     id: i64,
     path: PathBuf,
     received: u64,
 }
 
 #[derive(Clone, Serialize)]
-pub struct Failed {
+struct Failed {
     id: i64,
     error: String,
 }
 
 #[derive(Clone, Serialize)]
-pub struct Paused {
+struct Paused {
     id: i64,
     received: u64,
 }
@@ -69,62 +78,85 @@ pub struct Transfer {
     url: String,
     target: PathBuf,
     resume: bool,
-    stop: Arc<AtomicBool>,
+    stop: Receiver<()>,
 }
 
-impl Transfer {
+impl Downloads {
     pub fn begin(
+        &self,
         app: AppHandle,
         id: i64,
         url: String,
         target: PathBuf,
         resume: bool,
     ) -> Result<(), AppError> {
-        let stop = Arc::new(AtomicBool::new(false));
-        {
-            let mut active = ACTIVE.lock().unwrap();
-            if active.is_some() {
-                return Err(AppError::Custom(
-                    "Another download is still running.".to_owned(),
-                ));
-            }
-            *active = Some(Active {
-                id,
-                stop: stop.clone(),
-            });
+        let mut active = self.lock();
+        if active.is_some() {
+            return Err(AppError::Custom(
+                "Another download is still running.".to_owned(),
+            ));
         }
-        let transfer = Self {
+        let (stop, stop_signal) = channel(1);
+        let transfer = Transfer {
             app,
             id,
             url,
-            target,
+            target: target.clone(),
             resume,
-            stop,
+            stop: stop_signal,
         };
-        tauri::async_runtime::spawn(async move { transfer.finish().await });
+        let task = tauri::async_runtime::spawn(transfer.finish());
+        *active = Some(ActiveTransfer {
+            id,
+            target,
+            stop,
+            stopped: task.map(drop).boxed().shared(),
+        });
         Ok(())
     }
 
-    pub fn pause(id: i64) -> bool {
-        let active = ACTIVE.lock().unwrap();
-        match active.as_ref() {
-            Some(active) if active.id == id => {
-                active.stop.store(true, Ordering::SeqCst);
-                true
-            }
-            _ => false,
+    pub async fn pause(&self, id: i64) -> bool {
+        let Some(stopped) = self.stop_where(|transfer| transfer.id == id) else {
+            return false;
+        };
+        stopped.await;
+        true
+    }
+
+    pub async fn stop_writing(&self, target: &Path) {
+        if let Some(stopped) = self.stop_where(|transfer| transfer.target == target) {
+            stopped.await;
         }
     }
 
+    fn stop_where(&self, matches: impl Fn(&ActiveTransfer) -> bool) -> Option<Stopped> {
+        let active = self.lock();
+        let transfer = active.as_ref().filter(|transfer| matches(transfer))?;
+        if transfer.stop.try_send(()).is_err() {
+            tracing::debug!(id = transfer.id, "the download was already told to stop");
+        }
+        Some(transfer.stopped.clone())
+    }
+
+    fn clear(&self) {
+        *self.lock() = None;
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<ActiveTransfer>> {
+        self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Transfer {
     pub fn part_path(target: &Path) -> PathBuf {
         let mut name = target.file_name().unwrap_or_default().to_os_string();
         name.push(PART_SUFFIX);
         target.with_file_name(name)
     }
 
-    async fn finish(self) {
+    async fn finish(mut self) {
         let outcome = self.run().await;
-        *ACTIVE.lock().unwrap() = None;
+        self.app.state::<Downloads>().clear();
         let result = match outcome {
             Ok(Outcome::Done { received }) => self.app.emit(
                 DONE_EVENT,
@@ -154,7 +186,7 @@ impl Transfer {
         }
     }
 
-    async fn run(&self) -> Result<Outcome, AppError> {
+    async fn run(&mut self) -> Result<Outcome, AppError> {
         if let Some(folder) = self.target.parent() {
             fs::create_dir_all(folder)?;
         }
@@ -166,13 +198,21 @@ impl Transfer {
         };
         let client = reqwest::Client::builder()
             .user_agent(concat!("SpectraModManager/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(READ_TIMEOUT)
             .build()?;
         let mut request = client.get(&self.url);
         if received > 0 {
             request = request.header(RANGE, format!("bytes={received}-"));
         }
-        let mut response = request.send().await?;
+        let response = request.send().await?;
         let status = response.status();
+        if received > 0
+            && status == StatusCode::RANGE_NOT_SATISFIABLE
+            && complete_length(&response) == Some(received)
+        {
+            return self.complete(&part, received);
+        }
         if received > 0 && status != StatusCode::PARTIAL_CONTENT {
             received = 0;
         }
@@ -182,48 +222,61 @@ impl Transfer {
             )));
         }
         let total = response.content_length().map(|length| length + received);
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .create(true)
             .write(true)
             .append(received > 0)
             .truncate(received == 0)
             .open(&part)?;
-        let mut reported = Instant::now();
-        loop {
-            if self.stop.load(Ordering::SeqCst) {
-                file.flush()?;
-                return Ok(Outcome::Paused { received });
-            }
-            let Some(chunk) = response.chunk().await? else {
-                break;
-            };
-            file.write_all(&chunk)?;
-            received += chunk.len() as u64;
-            if reported.elapsed() >= REPORT_EVERY {
-                reported = Instant::now();
-                let _ = self.app.emit(
-                    PROGRESS_EVENT,
-                    Progress {
-                        id: self.id,
-                        received,
-                        total,
-                    },
-                );
-            }
+        let (id, base) = (self.id, received);
+        let progress = ProgressReporter::new(self.app.clone(), PROGRESS_EVENT);
+        let stop = &mut self.stop;
+        let downloaded = files::download_to(
+            response,
+            file,
+            async move {
+                if stop.recv().await.is_none() {
+                    std::future::pending::<()>().await;
+                }
+            },
+            |bytes| {
+                progress.report(TransferProgress {
+                    id,
+                    received: base + bytes,
+                    total,
+                })
+            },
+        )
+        .await?;
+        received = base + downloaded.bytes;
+        if downloaded.is_stopped && total != Some(received) {
+            return Ok(Outcome::Paused { received });
         }
-        file.flush()?;
-        drop(file);
-        if let Some(total) = total
-            && received < total
-        {
+        if total.is_some_and(|total| received < total) {
             return Err(AppError::Custom(
                 "The download ended before the file was complete.".to_owned(),
             ));
         }
+        self.complete(&part, received)
+    }
+
+    fn complete(&self, part: &Path, received: u64) -> Result<Outcome, AppError> {
         if self.target.exists() {
             trash::delete(&self.target)?;
         }
-        fs::rename(&part, &self.target)?;
+        fs::rename(part, &self.target)?;
         Ok(Outcome::Done { received })
     }
+}
+
+fn complete_length(response: &Response) -> Option<u64> {
+    response
+        .headers()
+        .get(CONTENT_RANGE)?
+        .to_str()
+        .ok()?
+        .strip_prefix(UNSATISFIED_RANGE_PREFIX)?
+        .trim()
+        .parse()
+        .ok()
 }

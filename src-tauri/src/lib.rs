@@ -1,7 +1,9 @@
 mod archive;
+mod cancel_slot;
 mod conflicts;
 mod downloads;
 mod error;
+mod files;
 mod games;
 mod import_v1;
 mod languages;
@@ -12,19 +14,21 @@ mod logs;
 mod migrations;
 mod nexus;
 mod paths;
-#[cfg(windows)]
 mod process;
+mod progress;
 mod s7forge;
 mod saves;
 mod schemas;
 mod settings;
 mod steam;
+mod time;
 
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_window_state::StateFlags;
 
-pub const APP_IDENTIFIER: &str = "spectra-mod-manager";
+const APP_IDENTIFIER: &str = "spectra-mod-manager";
 pub const DATABASE: &str = "spectra.db";
+const PANIC_EVENT: &str = "backend-panic";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -50,6 +54,8 @@ pub fn run() {
                 .migrations("app", migrations::app())
                 .build(),
         )
+        .manage(downloads::Downloads::default())
+        .manage(launch::WatchedGames::default())
         .manage(library::request_thumbnails::ThumbnailRequests::default())
         .manage(library::scan_library::LibraryScans::default())
         .manage(library::install_mod::Installs::default())
@@ -146,6 +152,8 @@ fn install_panic_hook(app: AppHandle) {
             .unwrap_or_else(|| "unknown location".to_owned());
 
         tracing::error!(%origin, "backend panic: {payload}");
-        let _ = app.emit("backend-panic", format!("{payload} ({origin})"));
+        if let Err(error) = app.emit(PANIC_EVENT, format!("{payload} ({origin})")) {
+            tracing::warn!("couldn't report the panic: {error}");
+        }
     }));
 }

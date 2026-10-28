@@ -1,95 +1,90 @@
-use std::sync::Mutex;
+use std::collections::HashSet;
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
-use crate::error::AppError;
+use crate::process::is_running;
 
 pub mod force_quit_game;
 pub mod launch_game;
 pub mod watch_game;
 
-pub const EXITED_EVENT: &str = "game-exited";
-
+const EXITED_EVENT: &str = "game-exited";
 const POLL: Duration = Duration::from_secs(2);
 const START_GRACE: Duration = Duration::from_secs(90);
 
-static WATCHED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+#[derive(Default)]
+pub struct WatchedGames {
+    app_ids: Mutex<HashSet<u32>>,
+}
 
 pub struct Watcher {
     app: AppHandle,
     app_id: u32,
     process_name: &'static str,
+    expects_start: bool,
 }
 
 impl Watcher {
     pub fn start(app: AppHandle, app_id: u32, process_name: &'static str, expects_start: bool) {
-        {
-            let mut watched = WATCHED.lock().unwrap();
-            if watched.contains(&app_id) {
-                return;
-            }
-            watched.push(app_id);
+        if !app.state::<WatchedGames>().add(app_id) {
+            return;
         }
         let watcher = Self {
             app,
             app_id,
             process_name,
+            expects_start,
         };
-        thread::spawn(move || watcher.run(expects_start));
+        thread::spawn(move || watcher.run());
     }
 
-    fn run(self, expects_start: bool) {
+    fn run(self) {
         let started = Instant::now();
-        let mut seen = !expects_start;
+        let mut seen = !self.expects_start;
+        let mut is_failing = false;
         loop {
             thread::sleep(POLL);
-            let running = is_running(self.process_name).unwrap_or(false);
-            if running {
-                seen = true;
-                continue;
+            match is_running(self.process_name) {
+                Ok(true) => {
+                    seen = true;
+                    is_failing = false;
+                    continue;
+                }
+                Ok(false) => is_failing = false,
+                Err(error) => {
+                    if !is_failing {
+                        tracing::warn!("couldn't check whether the game still runs: {error}");
+                    }
+                    is_failing = true;
+                    continue;
+                }
             }
             if seen || started.elapsed() > START_GRACE {
                 break;
             }
         }
-        WATCHED.lock().unwrap().retain(|id| *id != self.app_id);
+        self.app.state::<WatchedGames>().remove(self.app_id);
         if let Err(error) = self.app.emit(EXITED_EVENT, self.app_id) {
             tracing::warn!("couldn't report the game exit: {error}");
         }
     }
 }
 
-#[cfg(windows)]
-pub fn is_running(process_name: &str) -> Result<bool, AppError> {
-    let output = crate::process::windowless_command("tasklist")
-        .args(["/FI", &format!("IMAGENAME eq {process_name}"), "/NH"])
-        .output()?;
-    let listed = String::from_utf8_lossy(&output.stdout).to_lowercase();
-    Ok(listed.contains(&process_name.to_lowercase()))
-}
-
-#[cfg(not(windows))]
-pub fn is_running(_process_name: &str) -> Result<bool, AppError> {
-    unimplemented!("checking a running game on this platform")
-}
-
-#[cfg(windows)]
-pub fn kill(process_name: &str) -> Result<(), AppError> {
-    let output = crate::process::windowless_command("taskkill")
-        .args(["/F", "/IM", process_name])
-        .output()?;
-    if output.status.success() {
-        return Ok(());
+impl WatchedGames {
+    fn add(&self, app_id: u32) -> bool {
+        self.app_ids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(app_id)
     }
-    Err(AppError::Custom(format!(
-        "Couldn't force quit {process_name}: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    )))
-}
 
-#[cfg(not(windows))]
-pub fn kill(_process_name: &str) -> Result<(), AppError> {
-    unimplemented!("force quitting a game on this platform")
+    fn remove(&self, app_id: u32) {
+        self.app_ids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&app_id);
+    }
 }
