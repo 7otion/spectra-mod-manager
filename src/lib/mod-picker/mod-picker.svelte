@@ -37,7 +37,9 @@
 	const chipClasses = toggleVariants({ variant: 'filter', size: 'sm' });
 
 	function onkeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') picker.table.handleKeydown(event);
+		if (event.key === 'Escape') return;
+		picker.table.handleKeydown(event);
+		if (event.defaultPrevented) event.stopPropagation();
 	}
 
 	function searchWorkshop(): void {
