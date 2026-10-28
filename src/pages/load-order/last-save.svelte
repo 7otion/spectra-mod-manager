@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 
+	import {
+		NO_VERDICT_COLOR,
+		VERDICT_MARKS,
+	} from '@/components/save-verdict.svelte';
+
 	import { t } from '@/lib/i18n';
 	import { SavesStore } from '@/lib/store';
 
@@ -13,27 +18,20 @@
 		if (!compatibility)
 			return {
 				text: t('loadOrder.lastSave.none'),
-				colour: 'text-muted-foreground',
+				color: NO_VERDICT_COLOR,
 			};
-		const count =
-			compatibility.missing.length +
-			compatibility.extra.length +
-			compatibility.moved.length;
+		const color = VERDICT_MARKS[compatibility.verdict].color;
 		switch (compatibility.verdict) {
 			case 'ok':
-				return {
-					text: t('loadOrder.lastSave.ok'),
-					colour: 'text-status-ok',
-				};
+				return { text: t('loadOrder.lastSave.ok'), color };
 			case 'order':
-				return {
-					text: t('loadOrder.lastSave.order'),
-					colour: 'text-status-win',
-				};
+				return { text: t('loadOrder.lastSave.order'), color };
 			case 'bad':
 				return {
-					text: t('loadOrder.lastSave.bad', { count }),
-					colour: 'text-status-lose',
+					text: t('loadOrder.lastSave.bad', {
+						count: compatibility.changeCount,
+					}),
+					color,
 				};
 		}
 	});
@@ -59,6 +57,6 @@
 		<b class="min-w-0 truncate text-sm font-semibold text-foreground">
 			{latest.file_name}
 		</b>
-		<span class="shrink-0 text-xs {verdict.colour}">{verdict.text}</span>
+		<span class="shrink-0 text-xs {verdict.color}">{verdict.text}</span>
 	</button>
 {/if}

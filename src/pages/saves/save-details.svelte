@@ -1,18 +1,17 @@
 <script lang="ts">
 	import { openUrl } from '@tauri-apps/plugin-opener';
-	import ArrowDownUpIcon from '@lucide/svelte/icons/arrow-down-up';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import { toast } from 'svelte-sonner';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import { toast } from 'svelte-sonner';
 
+	import { VERDICT_MARKS } from '@/components/save-verdict.svelte';
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
 
 	import { formatSize, formatWhen, t } from '@/lib/i18n';
+	import { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
 	import type { Save } from '@/lib/models';
 	import {
 		LaunchStore,
@@ -22,15 +21,15 @@
 		WorkshopDownloadsStore,
 		type MissingItem,
 	} from '@/lib/store';
-	import { toastError } from '@/lib/utils';
+	import { cn } from '@/lib/utils';
 
 	let { save }: { save: Save } = $props();
 
-	const downloadsStore = WorkshopDownloadsStore.get();
 	const launchStore = LaunchStore.get();
 	const loadOrderStore = LoadOrderStore.get();
 	const profilesStore = ProfilesStore.get();
 	const savesStore = SavesStore.get();
+	const workshopDownloadsStore = WorkshopDownloadsStore.get();
 
 	let isConfirmingReplace = $state(false);
 	let isConfirmingDelete = $state(false);
@@ -45,31 +44,46 @@
 			.filter((entry) => entry.kind === 'mod' && entry.enabled).length
 	);
 
-	function run(task: Promise<void>): void {
-		task.catch(toastError);
-	}
+	const verdictText = $derived.by(() => {
+		switch (compatibility?.verdict) {
+			case 'ok':
+				return t('saves.details.verdictOk', { profile: profileName });
+			case 'order':
+				return t('saves.details.verdictOrder', {
+					profile: profileName,
+					count: compatibility.moved.length,
+				});
+			case 'bad':
+				return t('saves.details.verdictBad', {
+					profile: profileName,
+					missing: compatibility.missing.length,
+					extra: compatibility.extra.length,
+					moved: compatibility.moved.length,
+				});
+			default:
+				return '';
+		}
+	});
 
 	function fix(item: MissingItem): void {
 		const mod = item.mod;
 		if (item.reason === 'gone') {
 			if (item.entry.mod_source === 'steam' && item.entry.mod_ref)
-				run(
-					downloadsStore.subscribe([
-						{
-							source_ref: item.entry.mod_ref,
-							title: item.entry.title,
-						},
-					])
-				);
+				void workshopDownloadsStore.subscribe([
+					{
+						source_ref: item.entry.mod_ref,
+						title: item.entry.title,
+					},
+				]);
 			else if (mod?.page_url) void openUrl(mod.page_url);
 			return;
 		}
 		if (!mod || !profile) return;
 		if (item.reason === 'notInProfile')
-			run(loadOrderStore.appendMods(profile.id, [mod]));
+			void loadOrderStore.appendMods(profile.id, [mod]);
 		else {
 			const row = loadOrderStore.slotsByModId[mod.id];
-			if (row) run(loadOrderStore.setEnabled([row], true));
+			if (row) void loadOrderStore.setEnabled([row], true);
 		}
 	}
 
@@ -101,7 +115,12 @@
 	}
 
 	function onkeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Delete' || event.target instanceof HTMLInputElement)
+		if (
+			event.key !== 'Delete' ||
+			event.defaultPrevented ||
+			ModTable.isTyping(event.target) ||
+			ModTable.isInDialog(event.target)
+		)
 			return;
 		event.preventDefault();
 		isConfirmingDelete = true;
@@ -113,7 +132,7 @@
 {#snippet section(
 	title: string,
 	count: number,
-	colour: string,
+	color: string,
 	sign: string,
 	items: readonly {
 		key: number;
@@ -126,14 +145,14 @@
 	{#if count}
 		<div class="flex flex-col gap-1">
 			<h3
-				class="flex items-center gap-2 text-xs font-semibold uppercase {colour}"
+				class="flex items-center gap-2 text-xs font-semibold uppercase {color}"
 			>
 				{title}
 				<span class="font-mono normal-case">{count}</span>
 			</h3>
 			{#each items as item (item.key)}
 				<div class="flex items-center gap-2 text-sm">
-					<span class="w-3 shrink-0 text-center font-mono {colour}"
+					<span class="w-3 shrink-0 text-center font-mono {color}"
 						>{sign}</span
 					>
 					<span class="min-w-0 flex-1 truncate text-foreground"
@@ -176,41 +195,14 @@
 	</div>
 
 	{#if compatibility}
+		{@const verdictMark = VERDICT_MARKS[compatibility.verdict]}
 		<div
 			class="flex items-start gap-2 rounded-md bg-fill-1 px-3 py-2.5 text-sm"
 		>
-			{#if compatibility.verdict === 'ok'}
-				<CircleCheckIcon
-					class="mt-0.5 size-4 shrink-0 text-status-ok"
-				/>
-				<span
-					>{t('saves.details.verdictOk', {
-						profile: profileName,
-					})}</span
-				>
-			{:else if compatibility.verdict === 'order'}
-				<ArrowDownUpIcon
-					class="mt-0.5 size-4 shrink-0 text-status-win"
-				/>
-				<span>
-					{t('saves.details.verdictOrder', {
-						profile: profileName,
-						count: compatibility.moved.length,
-					})}
-				</span>
-			{:else}
-				<TriangleAlertIcon
-					class="mt-0.5 size-4 shrink-0 text-status-lose"
-				/>
-				<span>
-					{t('saves.details.verdictBad', {
-						profile: profileName,
-						missing: compatibility.missing.length,
-						extra: compatibility.extra.length,
-						moved: compatibility.moved.length,
-					})}
-				</span>
-			{/if}
+			<verdictMark.icon
+				class={cn('mt-0.5 size-4 shrink-0', verdictMark.color)}
+			/>
+			<span>{verdictText}</span>
 		</div>
 		<div class="flex flex-col gap-4">
 			{@render section(
@@ -263,7 +255,7 @@
 			type="button"
 			class="group flex cursor-pointer items-center gap-4 rounded-xl bg-linear-to-br from-pink to-pink-deep px-4 py-3.5 text-left text-pink-ink shadow-[0_10px_28px_rgba(255,77,148,0.28)] transition-[transform,box-shadow] duration-150 hover:shadow-[0_14px_36px_rgba(255,77,148,0.4)] active:scale-[0.99] disabled:cursor-default disabled:opacity-60 disabled:shadow-none"
 			disabled={launchStore.isRunning || launchStore.isLaunching}
-			onclick={() => run(launchStore.play({ save }))}
+			onclick={() => launchStore.play({ save })}
 		>
 			<span
 				class="grid size-10 shrink-0 place-items-center rounded-full bg-black/15 transition-transform duration-150 group-hover:scale-110"
@@ -290,13 +282,11 @@
 					launchStore.isLaunching}
 				onclick={() =>
 					exactMods &&
-					run(
-						launchStore.play({
-							save,
-							mods: exactMods,
-							snapshotLaunchId: compatibility.launch.id,
-						})
-					)}
+					launchStore.play({
+						save,
+						mods: exactMods,
+						snapshotLaunchId: compatibility.launch.id,
+					})}
 			>
 				<HistoryIcon class="mt-0.5 size-4 shrink-0 text-foreground-2" />
 				<span class="flex flex-col gap-0.5">
@@ -360,10 +350,7 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-			<AlertDialog.Action
-				variant="destructive"
-				onclick={() => run(replaceProfile())}
-			>
+			<AlertDialog.Action variant="destructive" onclick={replaceProfile}>
 				{t('saves.replaceConfirm.confirm')}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
@@ -382,10 +369,7 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-			<AlertDialog.Action
-				variant="destructive"
-				onclick={() => run(deleteSave())}
-			>
+			<AlertDialog.Action variant="destructive" onclick={deleteSave}>
 				{t('saves.deleteConfirm.confirm')}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>

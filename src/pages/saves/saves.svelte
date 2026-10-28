@@ -1,11 +1,10 @@
 <script lang="ts">
 	import ArrowDownUpIcon from '@lucide/svelte/icons/arrow-down-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 
+	import SaveVerdict from '@/components/save-verdict.svelte';
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
 	import * as InputGroup from '@/components/ui/input-group';
 	import { Kbd } from '@/components/ui/kbd';
@@ -20,7 +19,6 @@
 		SAVE_SORTS,
 		SavesStore,
 	} from '@/lib/store';
-	import { toastError } from '@/lib/utils';
 
 	import SaveDetails from './save-details.svelte';
 
@@ -41,16 +39,20 @@
 	);
 	const profileName = $derived(profilesStore.active?.name ?? '');
 
-	function verdictOf(save: Save) {
+	function verdictText(save: Save): string {
 		const compatibility = savesStore.compatibilityOf(save);
-		if (!compatibility) return { kind: 'none' as const, count: 0 };
-		return {
-			kind: compatibility.verdict,
-			count:
-				compatibility.missing.length +
-				compatibility.extra.length +
-				compatibility.moved.length,
-		};
+		switch (compatibility?.verdict) {
+			case 'ok':
+				return t('saves.compat.ok');
+			case 'order':
+				return t('saves.compat.order');
+			case 'bad':
+				return t('saves.compat.bad', {
+					count: compatibility.changeCount,
+				});
+			default:
+				return t('saves.compat.none');
+		}
 	}
 
 	function onkeydown(event: KeyboardEvent): void {
@@ -59,6 +61,7 @@
 			searchInput?.focus();
 			return;
 		}
+		if (event.defaultPrevented) return;
 		if (
 			event.key === 'Escape' &&
 			savesStore.selectedId !== null &&
@@ -70,7 +73,7 @@
 	}
 
 	function continueWith(save: Save): void {
-		launchStore.play({ save }).catch(toastError);
+		void launchStore.play({ save });
 	}
 </script>
 
@@ -78,32 +81,6 @@
 
 {#snippet bold(text: string)}
 	<b class="font-semibold text-foreground">{text}</b>
-{/snippet}
-
-{#snippet compat(save: Save)}
-	{@const verdict = verdictOf(save)}
-	{#if verdict.kind === 'ok'}
-		<span class="inline-flex items-center gap-1.5 text-status-ok">
-			<CircleCheckIcon class="size-3.5" />
-			{t('saves.compat.ok')}
-		</span>
-	{:else if verdict.kind === 'order'}
-		<span class="inline-flex items-center gap-1.5 text-status-win">
-			<ArrowDownUpIcon class="size-3.5" />
-			{t('saves.compat.order')}
-		</span>
-	{:else if verdict.kind === 'bad'}
-		<span class="inline-flex items-center gap-1.5 text-status-lose">
-			<TriangleAlertIcon class="size-3.5" />
-			{t('saves.compat.bad', { count: verdict.count })}
-		</span>
-	{:else}
-		<span class="inline-flex items-center gap-1.5 text-muted-foreground">
-			<span class="size-[7px] rotate-45 border border-muted-foreground"
-			></span>
-			{t('saves.compat.none')}
-		</span>
-	{/if}
 {/snippet}
 
 <div class="relative flex min-h-0 flex-1 flex-col">
@@ -199,38 +176,48 @@
 				<ul class="pt-1">
 					{#each rows as save (save.id)}
 						{@const isSelected = savesStore.selectedId === save.id}
-						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-						<li
-							class={[
-								'mx-6 grid h-[38px] cursor-default grid-cols-[28px_minmax(0,4fr)_80px_64px_minmax(0,1.3fr)] items-center gap-x-3 rounded-md text-sm text-muted-foreground select-none hover:bg-fill-1',
-								isSelected &&
-									'bg-pink-tint hover:bg-pink-tint-2',
-							]}
-							onclick={() => (savesStore.selectedId = save.id)}
-							ondblclick={() => continueWith(save)}
-						>
-							<span class="grid place-items-center">
-								<SaveIcon
-									class={[
-										'size-4',
-										isSelected
-											? 'text-foreground-2'
-											: 'text-foreground-4',
-									]}
-								/>
-							</span>
-							<span class="truncate font-medium text-foreground">
-								{save.file_name}
-							</span>
-							<span class="text-right font-mono">
-								{formatDate(save.modified_at)}
-							</span>
-							<span class="text-right font-mono">
-								{formatSize(save.size_bytes)}
-							</span>
-							<span class="flex min-w-0 justify-end truncate">
-								{@render compat(save)}
-							</span>
+						<li class="mx-6">
+							<button
+								type="button"
+								class={[
+									'grid h-[38px] w-full cursor-default grid-cols-[28px_minmax(0,4fr)_80px_64px_minmax(0,1.3fr)] items-center gap-x-3 rounded-md text-left text-sm text-muted-foreground select-none hover:bg-fill-1',
+									isSelected &&
+										'bg-pink-tint hover:bg-pink-tint-2',
+								]}
+								onclick={() =>
+									(savesStore.selectedId = save.id)}
+								ondblclick={() => continueWith(save)}
+							>
+								<span class="grid place-items-center">
+									<SaveIcon
+										class={[
+											'size-4',
+											isSelected
+												? 'text-foreground-2'
+												: 'text-foreground-4',
+										]}
+									/>
+								</span>
+								<span
+									class="truncate font-medium text-foreground"
+								>
+									{save.file_name}
+								</span>
+								<span class="text-right font-mono">
+									{formatDate(save.modified_at)}
+								</span>
+								<span class="text-right font-mono">
+									{formatSize(save.size_bytes)}
+								</span>
+								<span class="flex min-w-0 justify-end truncate">
+									<SaveVerdict
+										verdict={savesStore.compatibilityOf(
+											save
+										)?.verdict ?? null}
+										text={verdictText(save)}
+									/>
+								</span>
+							</button>
 						</li>
 					{/each}
 				</ul>
