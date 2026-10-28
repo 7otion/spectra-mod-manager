@@ -7,10 +7,20 @@ export type Keyed<Id> = {
 	key: string;
 };
 
+export type Positioned = {
+	id: number;
+	position: string;
+	draft(): { position: string };
+};
+
 export function keyBetween(a: string | null, b: string | null): string {
 	if (a !== null && b !== null && a >= b)
 		throw new Error(`"${a}" is not before "${b}"`);
 	return midpoint(a ?? '', b);
+}
+
+export function keyAfter(last: string | null): string {
+	return keyBetween(last, null);
 }
 
 export function keysBetween(
@@ -18,13 +28,26 @@ export function keysBetween(
 	b: string | null,
 	count: number
 ): string[] {
-	const keys: string[] = [];
-	let previous = a;
-	for (let index = 0; index < count; index++) {
-		previous = keyBetween(previous, b);
-		keys.push(previous);
+	if (a !== null && b !== null && a >= b)
+		throw new Error(`"${a}" is not before "${b}"`);
+	const base = BigInt(DIGITS.length);
+	const slots = BigInt(count + 1);
+	let length = Math.max(a?.length ?? 0, b?.length ?? 0, 1);
+	let low = valueOf(a ?? '', length);
+	let high = b === null ? base ** BigInt(length) : valueOf(b, length);
+	while (high - low < slots) {
+		low *= base;
+		high *= base;
+		length++;
 	}
+	const keys: string[] = [];
+	for (let index = 1; index <= count; index++)
+		keys.push(keyOf(low + ((high - low) * BigInt(index)) / slots, length));
 	return keys;
+}
+
+export function compareKeys(a: string, b: string): number {
+	return Number(a > b) - Number(a < b);
 }
 
 export function spreadKeys(count: number): string[] {
@@ -76,6 +99,15 @@ export function rekeyOrder<Id>(ordered: readonly Keyed<Id>[]): Map<Id, string> {
 	return changes;
 }
 
+export function rekeyed<T extends Positioned>(ordered: readonly T[]): T[] {
+	const changes = rekeyOrder(
+		ordered.map((item) => ({ id: item.id, key: item.position }))
+	);
+	const moved = ordered.filter((item) => changes.has(item.id));
+	for (const item of moved) item.draft().position = changes.get(item.id)!;
+	return moved;
+}
+
 function longestIncreasingRun(keys: readonly string[]): Set<number> {
 	const tails: number[] = [];
 	const previous = keys.map(() => -1);
@@ -113,4 +145,25 @@ function midpoint(a: string, b: string | null): string {
 	if (digitB - digitA > 1) return DIGITS[Math.round(0.5 * (digitA + digitB))];
 	if (b !== null && b.length > 1) return b.slice(0, 1);
 	return DIGITS[digitA] + midpoint(a.slice(1), null);
+}
+
+function valueOf(key: string, length: number): bigint {
+	const base = BigInt(DIGITS.length);
+	let value = BigInt(0);
+	for (let place = 0; place < length; place++) {
+		const digit = place < key.length ? DIGITS.indexOf(key[place]) : 0;
+		value = value * base + BigInt(digit);
+	}
+	return value;
+}
+
+function keyOf(value: bigint, length: number): string {
+	const base = BigInt(DIGITS.length);
+	let rest = value;
+	let key = '';
+	for (let place = 0; place < length; place++) {
+		key = DIGITS[Number(rest % base)] + key;
+		rest /= base;
+	}
+	return key.replace(/0+$/, '');
 }
