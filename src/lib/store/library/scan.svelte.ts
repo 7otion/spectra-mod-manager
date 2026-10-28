@@ -134,6 +134,7 @@ const DETAILS_CHUNK = 300;
 
 export class LibraryScanStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
+	readonly #loadOrderStore = LoadOrderStore.lazy();
 
 	#scans = $state.raw<Readonly<Record<number, symbol>>>({});
 	#scanProgress = $state.raw<ScanProgress | null>(null);
@@ -376,7 +377,7 @@ export class LibraryScanStore extends ConnectionStore {
 			);
 			const activeProfileId = game.row!.active_profile_id;
 			if (activeProfileId !== null && game.row!.scanned_at !== null)
-				await LoadOrderStore.get().appendMods(
+				await this.#loadOrderStore().appendMods(
 					activeProfileId,
 					created,
 					tx
