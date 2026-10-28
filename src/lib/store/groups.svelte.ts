@@ -208,22 +208,8 @@ export class GroupsStore extends ConnectionStore {
 			steamCollectionId?: string | null;
 		} = {}
 	): Promise<Group> {
-		const gameId = this.#gamesStore.current!.app_id;
 		const group = await Model.database.transaction(async (tx) => {
-			const last = await Group.query()
-				.where('game_id', gameId)
-				.orderBy('position', 'desc')
-				.first(tx);
-			const created = await Group.create(
-				{
-					game_id: gameId,
-					name: name.trim(),
-					color: options.color ?? null,
-					position: keyAfter(last?.position ?? null),
-					steam_collection_id: options.steamCollectionId ?? null,
-				},
-				tx
-			);
+			const created = await this.insertGroup(name, options, tx);
 			await GroupsStore.appendMembers(created, mods, [], null, tx);
 			return created;
 		});
@@ -243,10 +229,49 @@ export class GroupsStore extends ConnectionStore {
 		const name = copyName(group.name, (candidate) =>
 			this.isNameTaken(candidate)
 		);
-		const mods = this.modsOf(group).map(({ mod }) => mod);
-		await this.create(name, mods, {
-			color: group.color,
+		const entries = this.entriesOf(group);
+		const copied = entries.flatMap((entry) => {
+			if (entry.separator_id === null) return [];
+			const separator = this.#separatorsById.get(entry.separator_id);
+			return separator ? [{ entry, separator }] : [];
 		});
+		const copy = await Model.database.transaction(async (tx) => {
+			const created = await this.insertGroup(
+				name,
+				{ color: group.color },
+				tx
+			);
+			const separators = await Separator.createMany(
+				copied.map(({ separator }) => Separator.copyOf(separator)),
+				tx
+			);
+			await GroupEntry.createMany(
+				[
+					...entries.flatMap((entry) =>
+						entry.mod_id === null
+							? []
+							: [
+									GroupsStore.entryOf(
+										created,
+										entry.position,
+										{
+											mod_id: entry.mod_id,
+										}
+									),
+								]
+					),
+					...copied.map(({ entry }, index) => ({
+						...GroupsStore.entryOf(created, entry.position, {
+							separator_id: separators[index].id,
+						}),
+						collapsed: entry.collapsed,
+					})),
+				],
+				tx
+			);
+			return created;
+		});
+		this.#selectedId = copy.id;
 	}
 
 	async delete(group: Group): Promise<void> {
@@ -410,6 +435,28 @@ export class GroupsStore extends ConnectionStore {
 				? (before.mods.at(-1)?.entry.position ?? before.entry.position)
 				: (before?.entry.position ?? null);
 		return [lower, after?.entry.position ?? null];
+	}
+
+	private async insertGroup(
+		name: string,
+		options: { color?: TagColor | null; steamCollectionId?: string | null },
+		tx: Transaction
+	): Promise<Group> {
+		const gameId = this.#gamesStore.current!.app_id;
+		const last = await Group.query()
+			.where('game_id', gameId)
+			.orderBy('position', 'desc')
+			.first(tx);
+		return Group.create(
+			{
+				game_id: gameId,
+				name: name.trim(),
+				color: options.color ?? null,
+				position: keyAfter(last?.position ?? null),
+				steam_collection_id: options.steamCollectionId ?? null,
+			},
+			tx
+		);
 	}
 
 	private static memberKey(groupId: number, modId: number): string {
