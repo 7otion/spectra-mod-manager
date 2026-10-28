@@ -1,7 +1,6 @@
 <script lang="ts">
 	import '@/app.css';
 
-	import { listen } from '@tauri-apps/api/event';
 	import { toast } from 'svelte-sonner';
 
 	import { Toaster } from '@/components/ui/sonner';
@@ -17,6 +16,7 @@
 	import S7forgeSetup from '@/pages/s7forge-setup/s7forge-setup.svelte';
 
 	import { t } from '@/lib/i18n';
+	import { listenWhileAlive } from '@/lib/listen.svelte';
 	import {
 		AppStore,
 		AppUpdateStore,
@@ -32,12 +32,9 @@
 	const appUpdateStore = AppUpdateStore.get();
 	NavigationStore.get();
 
-	$effect(() => {
-		const unlisten = listen<string>('backend-panic', (event) =>
-			toastError(t('app.backendCrashed', { error: event.payload }))
-		);
-		return () => void unlisten.then((off) => off());
-	});
+	listenWhileAlive<string>('backend-panic', (error) =>
+		toastError(t('app.backendCrashed', { error }))
+	);
 
 	$effect(() => {
 		if (!s7forgeStore.hasUpdate) return;
