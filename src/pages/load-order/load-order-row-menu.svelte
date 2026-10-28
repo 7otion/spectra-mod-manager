@@ -3,8 +3,6 @@
 	import TagChecklistItems from '@/components/tag-checklist-items.svelte';
 	import * as ContextMenu from '@/components/ui/context-menu';
 
-	import LoadOrderMoveItems from './load-order-move-items.svelte';
-
 	import { t } from '@/lib/i18n';
 	import type { Mod, Separator } from '@/lib/models';
 	import {
@@ -15,6 +13,8 @@
 		type ModRow,
 		type SeparatorRow,
 	} from '@/lib/store';
+
+	import LoadOrderMoveItems from './load-order-move-items.svelte';
 
 	type Props = {
 		rows: readonly LoadOrderRow[];
