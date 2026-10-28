@@ -1,15 +1,18 @@
-import { Model, Store } from '@7otion-tauri/orm';
+import { Model, Store, type Transaction } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { untrack } from 'svelte';
 
-import { ModDependency, type Mod } from '@/lib/models';
+import { listenWhileAlive } from '@/lib/listen.svelte';
+import { Mod, ModDependency, type DependencyRow } from '@/lib/models';
 import { parseWorkshopId } from '@/lib/steam-links';
-
-import { GamesStore } from './games.svelte';
-import { LibraryStore } from './library';
-import { SettingsStore } from './settings.svelte';
-import { UiStateStore, type UiStateField } from './ui-state.svelte';
+import {
+	GamesStore,
+	LibraryStore,
+	SettingsStore,
+	UiStateStore,
+} from '@/lib/store';
+import { UiStateField } from '@/lib/ui-state-field';
+import { logError } from '@/lib/utils';
 
 type NexusAccount = {
 	api_key: string;
@@ -40,7 +43,10 @@ export type NexusRequirement = {
 	notes: string;
 };
 
-type DependencyRow = Parameters<typeof ModDependency.createMany>[0][number];
+type CheckedMod = {
+	mod: Mod;
+	details: NexusModDetails;
+};
 
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
@@ -65,13 +71,7 @@ export class NexusStore extends Store {
 
 	constructor() {
 		super();
-		$effect(() => {
-			const unlisten = listen<string>(
-				'nexus-sso-url',
-				(event) => (this.ssoUrl = event.payload)
-			);
-			return () => void unlisten.then((off) => off());
-		});
+		listenWhileAlive<string>('nexus-sso-url', (url) => (this.ssoUrl = url));
 		$effect(() => {
 			if (
 				!this.isConnected ||
@@ -86,13 +86,12 @@ export class NexusStore extends Store {
 
 	async checkUpdates(force = false): Promise<void> {
 		const apiKey = this.apiKey;
-		const game = this.#gamesStore.current;
-		if (!apiKey || !game || this.isChecking) return;
+		const game = this.#gamesStore.current!;
+		if (!apiKey || this.isChecking) return;
 		const now = Date.now();
 		const field = NexusStore.checkedAtField(game.app_id);
 		if (!force && now - this.#uiStateStore.get(field) < CHECK_EVERY_MS)
 			return;
-		await this.#uiStateStore.set(field, now);
 		this.isChecking = true;
 		try {
 			const mods = this.#libraryStore.list.filter(
@@ -101,74 +100,45 @@ export class NexusStore extends Store {
 					mod.nexus_mod_id !== null &&
 					!mod.isMissing
 			);
+			const checked: CheckedMod[] = [];
 			for (const mod of mods) {
-				const details = await this.modDetails(
-					game.nexus_domain,
-					mod.nexus_mod_id!
-				);
-				if (!details) continue;
+				try {
+					const details = await this.modDetails(
+						game.nexus_domain,
+						mod.nexus_mod_id!
+					);
+					if (details) checked.push({ mod, details });
+				} catch (error) {
+					logError(error);
+				}
+			}
+			for (const { mod, details } of checked) {
 				const isNewer =
 					details.version !== null && details.version !== mod.version;
-				await mod.update({
+				mod.fill({
 					remote_version: isNewer ? details.version : null,
 					remote_updated_at: isNewer
 						? details.updated_timestamp
 						: mod.seen_updated_at,
 				});
-				await this.applyRequirements(mod, details);
 			}
+			await Model.database.transaction(async (tx) => {
+				await Mod.updateMany(
+					checked.map(({ mod }) => mod),
+					tx
+				);
+				await NexusStore.saveRequirements(checked, tx);
+			});
+			await this.#uiStateStore.set(field, now);
 		} finally {
 			this.isChecking = false;
 		}
 	}
 
-	private static checkedAtField(appId: number): UiStateField<number> {
-		return {
-			key: `nexus.checked_at.${appId}`,
-			initial: 0,
-			is: (value): value is number => typeof value === 'number',
-		};
-	}
-
 	async applyRequirements(mod: Mod, details: NexusModDetails): Promise<void> {
-		await Model.database.transaction(async (tx) => {
-			const previous = await ModDependency.query()
-				.where('mod_id', mod.id)
-				.whereIn('origin', ['steam', 'nexus'])
-				.toArray(tx);
-			await ModDependency.deleteMany(previous, tx);
-			await ModDependency.createMany(
-				details.requirements.flatMap((requirement) =>
-					NexusStore.dependencyOf(mod, requirement)
-				),
-				tx
-			);
-		});
-	}
-
-	private static dependencyOf(
-		mod: Mod,
-		requirement: NexusRequirement
-	): DependencyRow[] {
-		const base = {
-			mod_id: mod.id,
-			required_title: requirement.mod_name,
-			optional: false,
-			notes: requirement.notes.trim() || null,
-		};
-		if (!requirement.external)
-			return [
-				{
-					...base,
-					required_ref: String(requirement.mod_id),
-					origin: 'nexus',
-				},
-			];
-		const workshopId = parseWorkshopId(requirement.url);
-		if (workshopId)
-			return [{ ...base, required_ref: workshopId, origin: 'steam' }];
-		if (!requirement.url) return [];
-		return [{ ...base, required_ref: requirement.url, origin: 'nexus' }];
+		await Model.database.transaction((tx) =>
+			NexusStore.saveRequirements([{ mod, details }], tx)
+		);
 	}
 
 	async modDetails(
@@ -230,5 +200,57 @@ export class NexusStore extends Store {
 			nexus_api_key: null,
 			nexus_user_name: null,
 		});
+	}
+
+	private static checkedAtField(appId: number): UiStateField<number> {
+		return UiStateField.number(`nexus.checked_at.${appId}`, 0);
+	}
+
+	private static async saveRequirements(
+		checked: readonly CheckedMod[],
+		tx: Transaction
+	): Promise<void> {
+		if (!checked.length) return;
+		const previous = await ModDependency.query()
+			.whereIn(
+				'mod_id',
+				checked.map(({ mod }) => mod.id)
+			)
+			.whereIn('origin', ['steam', 'nexus'])
+			.toArray(tx);
+		await ModDependency.reconcile(
+			previous,
+			checked.flatMap(({ mod, details }) =>
+				details.requirements.flatMap((requirement) =>
+					NexusStore.dependencyOf(mod, requirement)
+				)
+			),
+			tx
+		);
+	}
+
+	private static dependencyOf(
+		mod: Mod,
+		requirement: NexusRequirement
+	): DependencyRow[] {
+		const base = {
+			mod_id: mod.id,
+			required_title: requirement.mod_name,
+			optional: false,
+			notes: requirement.notes.trim() || null,
+		};
+		if (!requirement.external)
+			return [
+				{
+					...base,
+					required_ref: String(requirement.mod_id),
+					origin: 'nexus',
+				},
+			];
+		const workshopId = parseWorkshopId(requirement.url);
+		if (workshopId)
+			return [{ ...base, required_ref: workshopId, origin: 'steam' }];
+		if (!requirement.url) return [];
+		return [{ ...base, required_ref: requirement.url, origin: 'nexus' }];
 	}
 }
