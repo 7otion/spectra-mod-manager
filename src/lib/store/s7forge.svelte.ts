@@ -4,16 +4,6 @@ import { listen } from '@tauri-apps/api/event';
 
 export type DownloadProgress = { received: number; total: number };
 
-function isNewer(candidate: string, current: string): boolean {
-	const parts = (version: string) => version.split('.').map(Number);
-	const [a, b] = [parts(candidate), parts(current)];
-	for (let index = 0; index < Math.max(a.length, b.length); index++) {
-		const difference = (a[index] ?? 0) - (b[index] ?? 0);
-		if (difference !== 0) return difference > 0;
-	}
-	return false;
-}
-
 export class S7forgeStore extends Store {
 	version = $state<string | null>(null);
 	latestVersion = $state<string | null>(null);
@@ -22,10 +12,17 @@ export class S7forgeStore extends Store {
 	isInstalling = $state(false);
 	downloadProgress = $state.raw<DownloadProgress | null>(null);
 
+	readonly downloadPercent = $derived(
+		this.downloadProgress?.total
+			? (this.downloadProgress.received / this.downloadProgress.total) *
+					100
+			: 0
+	);
+
 	readonly hasUpdate = $derived(
 		this.version !== null &&
 			this.latestVersion !== null &&
-			isNewer(this.latestVersion, this.version)
+			S7forgeStore.isNewer(this.latestVersion, this.version)
 	);
 
 	constructor() {
@@ -70,5 +67,15 @@ export class S7forgeStore extends Store {
 		} catch (error) {
 			console.error(error);
 		}
+	}
+
+	private static isNewer(candidate: string, current: string): boolean {
+		const parts = (version: string) => version.split('.').map(Number);
+		const [a, b] = [parts(candidate), parts(current)];
+		for (let index = 0; index < Math.max(a.length, b.length); index++) {
+			const difference = (a[index] ?? 0) - (b[index] ?? 0);
+			if (difference !== 0) return difference > 0;
+		}
+		return false;
 	}
 }

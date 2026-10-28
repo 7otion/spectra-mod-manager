@@ -29,11 +29,7 @@
 
 		{#if s7forgeStore.isInstalling}
 			<div class="flex flex-col gap-2">
-				<Progress
-					value={progress
-						? (progress.received / progress.total) * 100
-						: 0}
-				/>
+				<Progress value={s7forgeStore.downloadPercent} />
 				<span class="text-cyan-200">
 					{progress
 						? t('s7forgeSetup.downloading', {
