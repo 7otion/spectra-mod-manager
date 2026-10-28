@@ -135,6 +135,7 @@ const DETAILS_CHUNK = 300;
 export class LibraryScanStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #loadOrderStore = LoadOrderStore.lazy();
+	readonly #workshopDownloadsStore = WorkshopDownloadsStore.lazy();
 
 	#scans = $state.raw<Readonly<Record<number, symbol>>>({});
 	#scanProgress = $state.raw<ScanProgress | null>(null);
@@ -264,7 +265,7 @@ export class LibraryScanStore extends ConnectionStore {
 				: []
 		);
 		if (pending.length)
-			void WorkshopDownloadsStore.get().resume(appId, pending);
+			void this.#workshopDownloadsStore().resume(appId, pending);
 	}
 
 	private cancel(gameId: number): void {
