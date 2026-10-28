@@ -261,7 +261,10 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 						failures: removed.failures.join('; '),
 					})
 				);
-			this.stopPolling();
+			if (!this.isActive) {
+				this.stopPolling();
+				if (this.#needsScan) await this.scanIfPossible(this.#appId);
+			}
 		} finally {
 			this.#isStopping = false;
 		}
@@ -344,12 +347,14 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		});
 		this.sample();
 		if (finished) this.#needsScan = true;
-		if (this.#needsScan) await this.scanIfPossible(appId);
-		if (
-			this.#pollGeneration === generation &&
-			this.#items.some((item) => isOneOf(PENDING, item.status))
-		)
-			this.schedule(POLL_EVERY_MS);
+		const isPending = this.#items.some((item) =>
+			isOneOf(PENDING, item.status)
+		);
+		if (!isPending) {
+			if (this.#needsScan) await this.scanIfPossible(appId);
+			return;
+		}
+		if (this.#pollGeneration === generation) this.schedule(POLL_EVERY_MS);
 	}
 
 	private statusOf(
