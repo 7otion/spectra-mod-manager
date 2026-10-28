@@ -12,6 +12,7 @@
 
 	import Drawer from '@/components/drawer.svelte';
 	import { Button } from '@/components/ui/button';
+	import * as Tabs from '@/components/ui/tabs';
 
 	import { formatSize, t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
@@ -19,6 +20,7 @@
 	import type { Mod } from '@/lib/models';
 	import { LibraryStore, UiStateStore } from '@/lib/store';
 	import { cn } from '@/lib/utils';
+	import { isOneOf } from '@/lib/values';
 
 	import ModDetailsActions from './mod-details-actions.svelte';
 	import ModDetailsCover from './mod-details-cover.svelte';
@@ -127,36 +129,36 @@
 		{/if}
 		<ModDetailsTags {mod} />
 
-		<div role="tablist" class="mt-4 flex gap-1 border-b px-4">
-			{#each TABS as option (option)}
-				{@const isSelected = option === tab}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={isSelected}
-					class={cn(
-						'relative flex h-9 cursor-pointer items-center gap-1.5 px-3 text-sm font-bold text-muted-foreground hover:text-foreground',
-						isSelected &&
-							'text-foreground after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-foreground'
-					)}
-					onclick={() => uiStateStore.set(TAB_FIELD, option)}
-				>
-					{t(`modDetails.tabs.${option}`)}
-					{#if option === 'dependencies' && dependencies.requires.length}
-						<small
-							class={cn(
-								'text-xs font-semibold',
-								missingCount
-									? 'text-status-dep'
-									: 'text-muted-foreground'
-							)}
-						>
-							{dependencies.requires.length}
-						</small>
-					{/if}
-				</button>
-			{/each}
-		</div>
+		<Tabs.Root
+			value={tab}
+			class="mt-4 gap-0"
+			onValueChange={(value) => {
+				if (isOneOf(TABS, value)) uiStateStore.set(TAB_FIELD, value);
+			}}
+		>
+			<Tabs.List class="h-9 w-full justify-start px-4">
+				{#each TABS as option (option)}
+					<Tabs.Trigger
+						value={option}
+						class="h-9 flex-none rounded-none text-sm font-bold"
+					>
+						{t(`modDetails.tabs.${option}`)}
+						{#if option === 'dependencies' && dependencies.requires.length}
+							<small
+								class={cn(
+									'text-xs font-semibold',
+									missingCount
+										? 'text-status-dep'
+										: 'text-muted-foreground'
+								)}
+							>
+								{dependencies.requires.length}
+							</small>
+						{/if}
+					</Tabs.Trigger>
+				{/each}
+			</Tabs.List>
+		</Tabs.Root>
 
 		<div class="flex flex-col gap-4 p-4">
 			{#if tab === 'overview'}
