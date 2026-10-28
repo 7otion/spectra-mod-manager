@@ -4,16 +4,17 @@ import { open } from '@tauri-apps/plugin-dialog';
 
 import { type Hex, isHex } from '@/lib/color';
 import type { InstallProgress } from '@/lib/install-progress';
-import { Mod, Profile, ProfileEntry, Separator } from '@/lib/models';
-import { spreadKeys } from '@/lib/position';
+import { Mod, Profile } from '@/lib/models';
 import {
 	GamesStore,
 	LibraryScanStore,
 	LibraryStore,
+	LoadOrderStore,
 	NexusStore,
 	ProfilesStore,
 	SettingsStore,
 	type KeyAdoption,
+	type PlannedEntry,
 } from '@/lib/store';
 import { unixNow } from '@/lib/values';
 
@@ -101,15 +102,6 @@ export type V1Summary = {
 	failedMods: string[];
 };
 
-type EntryRow = {
-	profile_id: number;
-	enabled: boolean;
-	collapsed: boolean;
-	mod_id: number | null;
-	separator_id: number | null;
-	group_id: number | null;
-};
-
 type LocalProgress = {
 	index: number;
 	total: number;
@@ -121,6 +113,7 @@ const PLAIN_COLORS = ['#ffffff', '#fefefe', '#000000'];
 export class V1Import {
 	readonly #gamesStore = GamesStore.get();
 	readonly #libraryStore = LibraryStore.get();
+	readonly #loadOrderStore = LoadOrderStore.get();
 	readonly #nexusStore = NexusStore.get();
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #libraryScanStore = LibraryScanStore.get();
@@ -392,28 +385,23 @@ export class V1Import {
 		summary: V1Summary,
 		tx: Transaction
 	): Promise<number> {
-		const separators = await Separator.createMany(
-			entries
-				.filter((entry) => entry.separator !== null)
-				.map((entry) => ({
-					title: entry.title,
-					background_color: V1Import.colorOf(entry.separator!),
-					text_color: null,
-				})),
-			tx
-		);
-		summary.separators += separators.length;
-		let separatorIndex = 0;
-		const rows: EntryRow[] = [];
+		const planned: PlannedEntry[] = [];
 		for (const entry of entries) {
 			if (entry.separator) {
-				rows.push({
-					profile_id: profile.id,
-					enabled: true,
-					collapsed: entry.separator.collapsed,
-					mod_id: null,
-					separator_id: separators[separatorIndex++].id,
-					group_id: null,
+				planned.push({
+					entry: {
+						enabled: true,
+						collapsed: entry.separator.collapsed,
+						mod_id: null,
+						separator_id: null,
+						group_id: null,
+					},
+					disabled: [],
+					separator: {
+						title: entry.title,
+						background_color: V1Import.colorOf(entry.separator),
+						text_color: null,
+					},
 				});
 				continue;
 			}
@@ -423,21 +411,23 @@ export class V1Import {
 				continue;
 			}
 			if (!entry.enabled && !this.includeOff) continue;
-			rows.push({
-				profile_id: profile.id,
-				enabled: entry.enabled,
-				collapsed: false,
-				mod_id: mod.id,
-				separator_id: null,
-				group_id: null,
+			planned.push({
+				entry: {
+					enabled: entry.enabled,
+					collapsed: false,
+					mod_id: mod.id,
+					separator_id: null,
+					group_id: null,
+				},
+				disabled: [],
+				separator: null,
 			});
 		}
-		const keys = spreadKeys(rows.length);
-		await ProfileEntry.createMany(
-			rows.map((row, index) => ({ ...row, position: keys[index] })),
-			tx
-		);
-		return rows.length;
+		summary.separators += planned.filter(
+			(item) => item.separator !== null
+		).length;
+		await this.#loadOrderStore.replaceEntries(profile, planned, tx);
+		return planned.length;
 	}
 
 	private static find(): Promise<string | null> {
