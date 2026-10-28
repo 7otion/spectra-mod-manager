@@ -2,6 +2,7 @@
 	import { openUrl } from '@tauri-apps/plugin-opener';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 
+	import RuledHeading from '@/components/ruled-heading.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as Dialog from '@/components/ui/dialog';
 
@@ -27,11 +28,7 @@
 			<div class="flex flex-col gap-5 px-5">
 				{#each LICENCES as { group, items } (group)}
 					<section class="flex flex-col">
-						<p
-							class="mb-1 flex items-center gap-2 text-sm font-semibold text-muted-foreground after:h-px after:flex-1 after:bg-border"
-						>
-							{t(group)}
-						</p>
+						<RuledHeading class="mb-1">{t(group)}</RuledHeading>
 						{#each items as item (item.name)}
 							<div
 								class="flex items-center justify-between gap-4 py-1.5"

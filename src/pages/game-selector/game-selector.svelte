@@ -5,11 +5,13 @@
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
+	import RuledHeading from '@/components/ruled-heading.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as InputGroup from '@/components/ui/input-group';
 	import * as ToggleGroup from '@/components/ui/toggle-group';
 
 	import { t } from '@/lib/i18n';
+	import { storePageUrl } from '@/lib/steam-links';
 	import { type GameEntry, GamesStore } from '@/lib/store';
 
 	import GameCard from './game-card.svelte';
@@ -34,11 +36,7 @@
 	);
 
 	const matches = $derived(
-		gamesStore.list.filter((game) =>
-			`${game.series} ${game.title}`
-				.toLowerCase()
-				.includes(query.trim().toLowerCase())
-		)
+		gamesStore.list.filter((game) => GamesStore.matches(game, query))
 	);
 	const cards = $derived(
 		matches.filter(
@@ -132,12 +130,10 @@
 	<div class="min-h-0 flex-1 overflow-y-auto">
 		<div class="flex flex-col gap-7 py-7">
 			<section>
-				<p
-					class="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground after:h-px after:flex-1 after:bg-border"
-				>
+				<RuledHeading class="mb-3">
 					{t('gameSelector.installed')}
 					<span class="font-medium">{cards.length}</span>
-				</p>
+				</RuledHeading>
 				{#if cards.length}
 					<div class="grid grid-cols-4 gap-5">
 						{#each cards as game (game.app_id)}
@@ -161,21 +157,17 @@
 
 			{#if others.length}
 				<section>
-					<p
-						class="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground after:h-px after:flex-1 after:bg-border"
-					>
+					<RuledHeading class="mb-3">
 						{t('gameSelector.notInstalled')}
 						<span class="font-medium">{others.length}</span>
-					</p>
+					</RuledHeading>
 					<div class="rounded-lg bg-card">
 						{#each others as game (game.app_id)}
 							<GameRow
 								{game}
 								onsetfolder={() => setFolder(game)}
 								onstore={() =>
-									openUrl(
-										`https://store.steampowered.com/app/${game.app_id}/`
-									)}
+									openUrl(storePageUrl(game.app_id))}
 							/>
 						{/each}
 					</div>
