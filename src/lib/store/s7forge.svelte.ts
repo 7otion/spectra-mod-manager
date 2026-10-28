@@ -2,6 +2,8 @@ import { Store } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+import { logError } from '@/lib/utils';
+
 export type DownloadProgress = { received: number; total: number };
 
 export class S7forgeStore extends Store {
@@ -65,7 +67,7 @@ export class S7forgeStore extends Store {
 		try {
 			this.latestVersion = await invoke<string>('latest_s7forge_version');
 		} catch (error) {
-			console.error(error);
+			logError(error);
 		}
 	}
 

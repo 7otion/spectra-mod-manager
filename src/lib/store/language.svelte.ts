@@ -14,7 +14,7 @@ import {
 	Translator,
 } from '@/lib/i18n/messages';
 import { SettingsStore } from '@/lib/store';
-import { toastError } from '@/lib/utils';
+import { logError, toastError } from '@/lib/utils';
 
 export type LanguageOption = {
 	pack: LanguagePack;
@@ -213,7 +213,7 @@ export class LanguageStore extends ConnectionStore {
 			try {
 				return [readLanguagePack(file)];
 			} catch (error) {
-				console.warn(error);
+				logError(error);
 				return [];
 			}
 		});

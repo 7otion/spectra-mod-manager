@@ -17,7 +17,7 @@ import {
 	SettingsStore,
 } from '@/lib/store';
 import { TransferRate } from '@/lib/transfer-rate.svelte';
-import { toastError } from '@/lib/utils';
+import { logError, toastError } from '@/lib/utils';
 import { toUnix, unixNow } from '@/lib/values';
 
 export const DOWNLOAD_FILTERS = [
@@ -283,7 +283,10 @@ export class NexusDownloadsStore extends ConnectionStore {
 		const details = game
 			? await this.#nexusStore
 					.modDetails(game.nexus_domain, download.nexus_mod_id)
-					.catch(() => null)
+					.catch((error: unknown) => {
+						logError(error);
+						return null;
+					})
 			: null;
 		const now = unixNow();
 		for (const mod of mods)
