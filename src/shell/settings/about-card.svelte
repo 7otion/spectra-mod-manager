@@ -34,6 +34,18 @@
 			</div>
 		</SettingRow>
 		<SettingRow
+			title={t('settings.about.logs.title')}
+			description={t('settings.about.logs.description')}
+		>
+			<Button
+				variant="secondary"
+				size="sm"
+				onclick={() => appStore.openLogsFolder()}
+			>
+				{t('settings.about.logs.open')}
+			</Button>
+		</SettingRow>
+		<SettingRow
 			title={t('settings.about.notAffiliated.title')}
 			description={t('settings.about.notAffiliated.description')}
 		>

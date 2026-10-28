@@ -24,6 +24,8 @@ pub enum AppError {
     SevenZip(#[from] sevenz_rust2::Error),
     #[error("Archive error: {0}")]
     Rar(#[from] unrar::error::UnrarError),
+    #[error("Couldn't open the log file: {0}")]
+    Log(#[from] tracing_appender::rolling::InitError),
     #[error("{0}")]
     Custom(String),
 }

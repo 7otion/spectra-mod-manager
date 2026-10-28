@@ -1,5 +1,6 @@
 import { Store } from '@7otion-tauri/orm';
 import { getVersion } from '@tauri-apps/api/app';
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export class AppStore extends Store {
@@ -41,5 +42,9 @@ export class AppStore extends Store {
 		this.isSettingsOpen = false;
 		this.v1Folder = folder;
 		this.isImportingV1 = true;
+	}
+
+	async openLogsFolder(): Promise<void> {
+		await invoke('open_logs_folder');
 	}
 }

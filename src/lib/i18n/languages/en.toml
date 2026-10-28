@@ -1072,6 +1072,11 @@ whatsNew = "What's new"
 updateRestart = "Update & restart"
 licences = "Licences"
 
+[settings.about.logs]
+title = "Logs"
+description = "When something goes wrong, send the newest file from this folder with your report."
+open = "Open logs folder"
+
 [settings.about.notAffiliated]
 title = "Not affiliated"
 description = "TMO is not affiliated with Creative Assembly, Sega or TaleWorlds."

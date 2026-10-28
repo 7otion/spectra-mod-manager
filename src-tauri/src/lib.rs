@@ -8,6 +8,7 @@ mod languages;
 mod launch;
 mod library;
 mod load_order;
+mod logs;
 mod migrations;
 mod nexus;
 mod paths;
@@ -21,34 +22,12 @@ mod steam;
 
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_window_state::StateFlags;
-use tracing_subscriber::EnvFilter;
-use tracing_subscriber::fmt;
-use tracing_subscriber::prelude::*;
 
 pub const APP_IDENTIFIER: &str = "tw-mod-organizer.v2";
 pub const DATABASE: &str = "twmodorganizer_v2.db";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let default_filter = if cfg!(debug_assertions) {
-        "info,app_lib=debug"
-    } else {
-        "info"
-    };
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
-    tracing_subscriber::registry()
-        .with(filter)
-        .with(
-            fmt::layer()
-                .with_target(true)
-                .with_file(true)
-                .with_line_number(true),
-        )
-        .init();
-
-    tracing::info!("Starting {APP_IDENTIFIER}");
-
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             tracing::debug!("A second instance was refused: {args:?}");
@@ -75,6 +54,8 @@ pub fn run() {
         .manage(library::install_mod::Installs::default())
         .manage(conflicts::ModIndexes::default())
         .setup(|app| {
+            logs::init(app.handle())?;
+            tracing::info!("Starting {APP_IDENTIFIER}");
             install_panic_hook(app.handle().clone());
             tauri::async_runtime::block_on(settings::ensure_folders(app.handle()))?;
             tracing::info!("Tauri setup complete");
@@ -121,6 +102,8 @@ pub fn run() {
             library::set_cover_image::set_cover_image,
             library::subscribe_mods::subscribe_mods,
             load_order::sort_load_order::sort_load_order,
+            logs::log_frontend_error::log_frontend_error,
+            logs::open_logs_folder::open_logs_folder,
             nexus::connect_nexus::connect_nexus,
             nexus::nexus_download_url::nexus_download_url,
             nexus::nexus_mod_details::nexus_mod_details,

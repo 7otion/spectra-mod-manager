@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { createCn } from 'cn/config';
 import { toast } from 'svelte-sonner';
 
@@ -73,5 +74,12 @@ export function toastError(error: unknown): void {
 	toast.error(t('common.error'), {
 		description: String(error).replace(REFUSED_ARGUMENT, ''),
 	});
+	logError(error);
+}
+
+export function logError(error: unknown): void {
 	console.error(error);
+	const message =
+		error instanceof Error ? (error.stack ?? String(error)) : String(error);
+	void invoke('log_frontend_error', { message }).catch(console.error);
 }

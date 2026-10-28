@@ -18,7 +18,7 @@
 
 	import { t } from '@/lib/i18n';
 	import { AppStore, NavigationStore, S7forgeStore } from '@/lib/store';
-	import { toastError } from '@/lib/utils';
+	import { logError, toastError } from '@/lib/utils';
 
 	let { children } = $props();
 
@@ -61,6 +61,10 @@
 		toastError(event.reason);
 	}
 
+	function onError(event: Event): void {
+		if (event instanceof ErrorEvent) logError(event.error ?? event.message);
+	}
+
 	function blockTabFocus(event: KeyboardEvent): void {
 		if (event.key !== 'Tab') return;
 		event.preventDefault();
@@ -72,6 +76,7 @@
 
 <svelte:window
 	onunhandledrejection={onRejection}
+	onerror={onError}
 	onkeydowncapture={blockTabFocus}
 />
 <svelte:document oncontextmenu={(event) => event.preventDefault()} />
