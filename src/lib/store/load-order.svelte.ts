@@ -550,6 +550,14 @@ export class LoadOrderStore extends ConnectionStore {
 		await ProfileEntry.deleteMany(entries);
 	}
 
+	canRemoveFromProfile(mod: Mod): boolean {
+		return this.ownRowsOf(mod).length > 0;
+	}
+
+	async removeFromProfile(mod: Mod): Promise<void> {
+		await this.remove(this.ownRowsOf(mod));
+	}
+
 	async setCollapsed(
 		row: SeparatorRow | GroupRow,
 		isCollapsed: boolean
@@ -763,6 +771,12 @@ export class LoadOrderStore extends ConnectionStore {
 
 	private async rekey(ordered: readonly ProfileEntry[]): Promise<void> {
 		await ProfileEntry.updateMany(rekeyed(ordered));
+	}
+
+	private ownRowsOf(mod: Mod): ModRow[] {
+		return this.modRows.filter(
+			(row) => row.mod.id === mod.id && row.member === null
+		);
 	}
 
 	private static placeAfter<T>(list: T[], item: T, target: T): void {

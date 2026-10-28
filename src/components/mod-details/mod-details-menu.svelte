@@ -8,7 +8,7 @@
 
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
-	import { LibraryStore } from '@/lib/store';
+	import { LibraryStore, LoadOrderStore } from '@/lib/store';
 	import { copyToClipboard } from '@/lib/utils';
 
 	type Props = {
@@ -21,6 +21,7 @@
 	let { mod, onrename }: Props = $props();
 
 	const libraryStore = LibraryStore.get();
+	const loadOrderStore = LoadOrderStore.get();
 
 	let isRemoving = $state(false);
 
@@ -69,7 +70,10 @@
 			</DropdownMenu.Item>
 		{/if}
 		<DropdownMenu.Separator />
-		<DropdownMenu.Item>
+		<DropdownMenu.Item
+			disabled={!loadOrderStore.canRemoveFromProfile(mod)}
+			onSelect={() => loadOrderStore.removeFromProfile(mod)}
+		>
 			{t('modDetails.menu.removeFromProfile')}
 		</DropdownMenu.Item>
 		<DropdownMenu.Item
