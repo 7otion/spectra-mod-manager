@@ -1,4 +1,4 @@
-import { Model, Store, type Transaction } from '@7otion-tauri/orm';
+import { ConnectionStore, Model, type Transaction } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { untrack } from 'svelte';
 
@@ -50,7 +50,7 @@ type CheckedMod = {
 
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
-export class NexusStore extends Store {
+export class NexusStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #libraryStore = LibraryStore.get();
 	readonly #settingsStore = SettingsStore.get();

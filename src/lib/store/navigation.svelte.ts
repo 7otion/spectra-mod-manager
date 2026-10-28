@@ -1,13 +1,13 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { Store } from '@7otion-tauri/orm';
+import { ConnectionStore } from '@7otion-tauri/orm';
 import { untrack } from 'svelte';
 
 import { navRoutes } from '@/lib/nav-routes';
 import { UiStateStore } from '@/lib/store';
 import { UiStateField } from '@/lib/ui-state-field';
 
-export class NavigationStore extends Store {
+export class NavigationStore extends ConnectionStore {
 	private static readonly lastPageField = UiStateField.oneOf(
 		'app.last_page',
 		navRoutes.map((route) => route.path),
