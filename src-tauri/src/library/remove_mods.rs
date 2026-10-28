@@ -92,7 +92,7 @@ impl RemovedMods {
 }
 
 fn mod_folder(mods_folder: &ModsFolder, folder: &Path) -> Result<PathBuf, AppError> {
-    let folder = folder.canonicalize()?;
+    let folder = mods_folder.resolve(folder).canonicalize()?;
     if !mods_folder.holds(&folder)? {
         return Err(AppError::Custom(
             "isn't a mod folder inside the mods folder".to_owned(),

@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager};
 use crate::blocking;
 use crate::error::AppError;
 use crate::games;
+use crate::library::mods_folder::ModsFolder;
 use crate::schemas::SchemaFiles;
 
 use super::library::{Profile, Supersession};
@@ -35,6 +36,8 @@ pub async fn conflict_files(
     folder: PathBuf,
     rival: PathBuf,
 ) -> Result<Vec<ConflictFile>, AppError> {
+    let game = games::find(app_id)?;
+    let mods_folder = ModsFolder::of(&app, game).await?;
     blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         let (shared, superseded): (Vec<String>, HashMap<String, Supersession>) =
@@ -57,7 +60,6 @@ pub async fn conflict_files(
                 (shared.into_iter().map(str::to_owned).collect(), superseded)
             })?;
         let schema = SchemaFiles::installed_path(&app, app_id)?;
-        let game = games::find(app_id)?;
         let mut rows: HashMap<(usize, &str), HashSet<(usize, u64)>> = HashMap::new();
         for entry in superseded.values() {
             rows.entry((entry.winner, entry.fragment.as_str()))
@@ -68,7 +70,11 @@ pub async fn conflict_files(
             .into_par_iter()
             .filter_map(|((winner, fragment), rows)| {
                 let decoded = game
-                    .decode_fragment(&mods[winner].folder, fragment, schema.as_deref())
+                    .decode_fragment(
+                        &mods_folder.resolve(&mods[winner].folder),
+                        fragment,
+                        schema.as_deref(),
+                    )
                     .ok()
                     .flatten()?;
                 Some((decoded, rows))

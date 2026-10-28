@@ -29,6 +29,21 @@ impl ModsFolder {
         &self.path
     }
 
+    pub fn resolve(&self, stored: &Path) -> PathBuf {
+        if stored.is_absolute() {
+            stored.to_path_buf()
+        } else {
+            self.path.join(stored)
+        }
+    }
+
+    pub fn stored(&self, folder: &Path) -> PathBuf {
+        match (folder.parent(), folder.file_name()) {
+            (Some(parent), Some(name)) if parent == self.path => PathBuf::from(name),
+            _ => folder.to_path_buf(),
+        }
+    }
+
     pub fn new_mod_folder(&self, name: &str) -> PathBuf {
         let name = Self::sanitise(name);
         let first = self.path.join(&name);

@@ -9,7 +9,12 @@
 
 	import { t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
-	import { type FolderColumn, GamesStore, SettingsStore } from '@/lib/store';
+	import {
+		type FolderColumn,
+		GamesStore,
+		LibraryScanStore,
+		SettingsStore,
+	} from '@/lib/store';
 
 	import SettingRow from './setting-row.svelte';
 
@@ -37,6 +42,7 @@
 
 	const settingsStore = SettingsStore.get();
 	const gamesStore = GamesStore.get();
+	const libraryScanStore = LibraryScanStore.get();
 
 	let pending = $state.raw<PendingChange | null>(null);
 
@@ -79,10 +85,13 @@
 			await gamesStore.setFolder(game, change.to);
 			return;
 		}
+		const before = settingsStore.current!.mods_dir;
 		const leftover = await settingsStore.moveFolder(
 			change.column,
 			change.to
 		);
+		if (settingsStore.current!.mods_dir !== before)
+			void libraryScanStore.scan();
 		if (leftover)
 			toast.warning(t('settings.folders.moved'), {
 				description: t('settings.folders.leftover', { path: leftover }),

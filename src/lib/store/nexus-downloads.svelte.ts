@@ -60,7 +60,6 @@ type DownloadProgressed = {
 
 type DownloadDone = {
 	id: number;
-	path: string;
 	received: number;
 };
 
@@ -222,7 +221,6 @@ export class NexusDownloadsStore extends ConnectionStore {
 				error: null,
 				nxm_key: resolved.link.key,
 				nxm_expires_at: resolved.link.expires,
-				archive_path: null,
 				mod_id: null,
 				hidden: false,
 				completed_at: null,
@@ -262,8 +260,8 @@ export class NexusDownloadsStore extends ConnectionStore {
 	}
 
 	install(download: Download): void {
-		if (download.archive_path)
-			this.#appStore.openInstallMod(download.archive_path);
+		if (download.status === 'completed')
+			this.#appStore.openInstallMod(this.targetOf(download));
 	}
 
 	async linkInstalled(
@@ -272,7 +270,9 @@ export class NexusDownloadsStore extends ConnectionStore {
 	): Promise<void> {
 		if (!sourcePath) return;
 		const download = this.all.find(
-			(item) => item.archive_path === sourcePath
+			(item) =>
+				item.status === 'completed' &&
+				this.targetOf(item) === sourcePath
 		);
 		if (!download) return;
 		const mods = this.#libraryStore.list.filter(
@@ -347,10 +347,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 	}
 
 	private targetOf(download: Download): string {
-		return (
-			download.archive_path ??
-			`${this.#settingsStore.current!.downloads_dir}\\${download.file_name}`
-		);
+		return `${this.#settingsStore.current!.downloads_dir}\\${download.file_name}`;
 	}
 
 	private async reconcile(): Promise<void> {
@@ -451,7 +448,6 @@ export class NexusDownloadsStore extends ConnectionStore {
 				status: 'completed',
 				received_bytes: payload.received,
 				total_bytes: payload.received,
-				archive_path: payload.path,
 				completed_at: unixNow(),
 				error: null,
 			});

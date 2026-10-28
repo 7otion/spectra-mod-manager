@@ -87,6 +87,7 @@ enum Job {
     },
     Local {
         source_ref: String,
+        name: String,
         folder: PathBuf,
     },
 }
@@ -144,6 +145,7 @@ pub async fn scan_library(
             for (name, folder) in subfolders(mods_folder.path())? {
                 jobs.push(Job::Local {
                     source_ref: game.local_source_ref(&name),
+                    name,
                     folder,
                 });
             }
@@ -166,9 +168,11 @@ pub async fn scan_library(
                     }
                     let library_mod = match job {
                         Job::State { item, is_changed } => state_mod(game, item, is_changed),
-                        Job::Local { source_ref, folder } => {
-                            read_mod(game, ScanSource::Local, source_ref, folder)
-                        }
+                        Job::Local {
+                            source_ref,
+                            name,
+                            folder,
+                        } => read_mod(game, ScanSource::Local, source_ref, &folder, name.into()),
                     };
                     progress.done();
                     Some(library_mod)
@@ -292,7 +296,7 @@ fn state_mod(game: &dyn GameSupport, item: WorkshopStateItem, is_changed: bool) 
         .folder
         .filter(|folder| item.installed && folder.is_dir())
     {
-        Some(folder) => read_mod(game, ScanSource::Steam, source_ref, folder),
+        Some(folder) => read_mod(game, ScanSource::Steam, source_ref, &folder, folder.clone()),
         None => without_files(
             ScanSource::Steam,
             source_ref,
@@ -312,17 +316,18 @@ fn read_mod(
     game: &dyn GameSupport,
     source: ScanSource,
     source_ref: String,
-    folder: PathBuf,
+    folder: &Path,
+    stored: PathBuf,
 ) -> LibraryMod {
-    match game.mod_info(&folder) {
+    match game.mod_info(folder) {
         Ok(info) => LibraryMod {
             source,
             source_ref,
             added_at: match source {
-                ScanSource::Local => created_at(&folder),
+                ScanSource::Local => created_at(folder),
                 ScanSource::Steam => None,
             },
-            folder: Some(folder),
+            folder: Some(stored),
             game_ref: info.game_ref,
             title: Some(info.title),
             preview_file: info.preview_file,
@@ -337,7 +342,7 @@ fn read_mod(
             without_files(
                 source,
                 source_ref,
-                Some(folder),
+                Some(stored),
                 ModProblem::UnreadableFolder,
             )
         }

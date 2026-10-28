@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager};
 use crate::blocking;
 use crate::error::AppError;
 use crate::games;
+use crate::library::mods_folder::ModsFolder;
 use crate::schemas::SchemaFiles;
 
 use super::library::{LibraryIndex, Profile};
@@ -53,6 +54,8 @@ pub async fn record_tree(
     mods: Vec<ProfileMod>,
     folder: PathBuf,
 ) -> Result<RecordTree, AppError> {
+    let game = games::find(app_id)?;
+    let mods_folder = ModsFolder::of(&app, game).await?;
     blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         let listed = indexes.read(&app, app_id, |library| keys_of(&mods, &folder, library))?;
@@ -61,7 +64,7 @@ pub async fn record_tree(
         }
         let schema = SchemaFiles::installed_path(&app, app_id)?;
         let mut texts = KeyTexts::default();
-        for fragment in games::find(app_id)?.decode_records(&folder, schema.as_deref())? {
+        for fragment in game.decode_records(&mods_folder.resolve(&folder), schema.as_deref())? {
             texts.insert_all(&fragment);
         }
         let mut tables: HashMap<String, Vec<KeyNode>> = HashMap::new();

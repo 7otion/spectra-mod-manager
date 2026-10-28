@@ -4,7 +4,7 @@
 	import * as Dialog from '@/components/ui/dialog';
 
 	import type { Mod } from '@/lib/models';
-	import { ConflictsStore, type ConflictKind } from '@/lib/store';
+	import { ConflictsStore, GamesStore, type ConflictKind } from '@/lib/store';
 
 	type Props = {
 		kind: ConflictKind;
@@ -16,6 +16,7 @@
 	let { kind, title, class: className, children }: Props = $props();
 
 	const conflictsStore = ConflictsStore.get();
+	const gamesStore = GamesStore.get();
 
 	let isLocating = $state(false);
 
@@ -55,7 +56,7 @@
 				</span>
 			</Dialog.Title>
 			<Dialog.Description class="font-mono text-xs break-all">
-				{mod?.folder}
+				{mod && gamesStore.folderPathOf(mod)}
 			</Dialog.Description>
 		</Dialog.Header>
 

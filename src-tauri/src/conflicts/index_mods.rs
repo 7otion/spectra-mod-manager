@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::blocking;
 use crate::error::AppError;
 use crate::games::{self, GameSupport, ModIndex, RequiredMod};
+use crate::library::mods_folder::ModsFolder;
 use crate::schemas::SchemaFiles;
 
 use super::library::LibraryIndex;
@@ -51,6 +52,7 @@ struct Indexing {
     app: AppHandle,
     app_id: u32,
     game: &'static dyn GameSupport,
+    mods_folder: ModsFolder,
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -60,7 +62,13 @@ pub async fn index_mods(
     folders: Vec<PathBuf>,
 ) -> Result<IndexReport, AppError> {
     let game = games::find(app_id)?;
-    let indexing = Indexing { app, app_id, game };
+    let mods_folder = ModsFolder::of(&app, game).await?;
+    let indexing = Indexing {
+        app,
+        app_id,
+        game,
+        mods_folder,
+    };
     blocking::run(move || indexing.run(folders)).await
 }
 
@@ -78,7 +86,10 @@ impl Indexing {
         let schema_path = schema.as_ref().map(|(path, _)| path.as_path());
         let signatures: Vec<(PathBuf, u64)> = folders
             .par_iter()
-            .filter_map(|folder| Some((folder.clone(), folder_signature(folder).ok()?)))
+            .filter_map(|folder| {
+                let signature = folder_signature(&self.mods_folder.resolve(folder)).ok()?;
+                Some((folder.clone(), signature))
+            })
             .collect();
         let stale: Vec<&(PathBuf, u64)> = signatures
             .iter()
@@ -96,7 +107,7 @@ impl Indexing {
             .map(|(folder, signature)| {
                 let result = self
                     .game
-                    .index_mod(folder, schema_path)
+                    .index_mod(&self.mods_folder.resolve(folder), schema_path)
                     .map(|contents| IndexedMod {
                         signature: *signature,
                         hashes: HashMap::new(),
@@ -192,7 +203,7 @@ impl Indexing {
             .map(|(folder, paths)| {
                 let hashes = self
                     .game
-                    .hash_mod_files(&folder, &paths)
+                    .hash_mod_files(&self.mods_folder.resolve(&folder), &paths)
                     .unwrap_or_default();
                 self.report(
                     IndexStep::Hash,

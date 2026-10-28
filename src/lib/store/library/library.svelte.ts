@@ -446,7 +446,10 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	async openFolder(mod: Mod): Promise<void> {
-		await invoke('open_mod_folder', { folder: mod.folder });
+		await invoke('open_mod_folder', {
+			app_id: mod.game_id,
+			folder: mod.folder,
+		});
 	}
 
 	private findPlacement(mod: Mod): ModPlacement {

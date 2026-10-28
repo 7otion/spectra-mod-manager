@@ -110,7 +110,7 @@ impl Install {
             match self.install_one(index, &item, &mut staged) {
                 Ok(Some(folder)) => {
                     staged.commit()?;
-                    result.installed.push(folder);
+                    result.installed.push(self.mods_folder.stored(&folder));
                 }
                 Ok(None) => {
                     let problem = self.problem_of(&staged);
@@ -166,7 +166,7 @@ impl Install {
         self.report(index, &item.name, InstallStep::Adding, 0, 0);
         self.check_cancelled()?;
         let folder = match &item.replace_folder {
-            Some(existing) => staged.replace_into(existing)?,
+            Some(existing) => staged.replace_into(&self.mods_folder.resolve(existing))?,
             None => {
                 let folder = self.mods_folder.new_mod_folder(&item.name);
                 staged.move_to(&folder)?;

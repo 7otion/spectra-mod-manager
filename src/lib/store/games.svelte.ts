@@ -1,7 +1,7 @@
 import { ConnectionStore, type Patch } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 
-import { Game, Profile } from '@/lib/models';
+import { Game, type Mod, Profile } from '@/lib/models';
 import { nexusModPageUrl } from '@/lib/nexus-links';
 import { SettingsStore } from '@/lib/store';
 import { unixNow } from '@/lib/values';
@@ -12,6 +12,7 @@ export type SupportedGame = {
 	title: string;
 	cover: string;
 	nexus_domain: string;
+	mods_folder: string;
 	detected_path: string | null;
 };
 
@@ -19,6 +20,8 @@ type GameList = {
 	games: SupportedGame[];
 	is_fresh: boolean;
 };
+
+const ABSOLUTE_PATH = /^([a-z]:[\\/]|\\\\)/i;
 
 export type GameEntry = SupportedGame & {
 	row: Game | null;
@@ -96,6 +99,19 @@ export class GamesStore extends ConnectionStore {
 
 	nexusPageUrl(modId: string | number): string {
 		return nexusModPageUrl(this.current!.nexus_domain, modId);
+	}
+
+	folderPathOf(mod: Mod): string | null {
+		const modsDir = this.#settingsStore.current?.mods_dir;
+		const game = this.byAppId(mod.game_id);
+		if (
+			mod.folder === null ||
+			ABSOLUTE_PATH.test(mod.folder) ||
+			!modsDir ||
+			!game
+		)
+			return mod.folder;
+		return `${modsDir}\\${game.mods_folder}\\${mod.folder}`;
 	}
 
 	async open(game: GameEntry): Promise<void> {

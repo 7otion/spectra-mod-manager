@@ -32,7 +32,6 @@ export class Download extends Model<typeof Download.schema> {
 			error: Column.text().nullable(),
 			nxm_key: Column.text().nullable(),
 			nxm_expires_at: Column.date('unix').nullable(),
-			archive_path: Column.text().nullable(),
 			mod_id: Column.integer().nullable(),
 			hidden: Column.boolean(),
 			created_at: Column.date('unix'),

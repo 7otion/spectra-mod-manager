@@ -60,7 +60,7 @@ impl V1Move {
             changes.set_aside(&self.folder)?;
         }
         changes.commit()?;
-        Ok(Some(destination))
+        Ok(Some(self.mods_folder.stored(&destination)))
     }
 
     fn move_file(changes: &mut FileChanges, from: &Path, to: &Path) -> Result<(), AppError> {

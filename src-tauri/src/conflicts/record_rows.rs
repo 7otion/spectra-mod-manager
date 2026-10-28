@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager};
 use crate::blocking;
 use crate::error::AppError;
 use crate::games::{self, DecodedFragment};
+use crate::library::mods_folder::ModsFolder;
 use crate::schemas::SchemaFiles;
 
 use super::library::Profile;
@@ -67,6 +68,8 @@ pub async fn record_rows(
     let key_hash: u64 = key_hash
         .parse()
         .map_err(|_| AppError::Custom(format!("{key_hash} is not a record key hash")))?;
+    let game = games::find(app_id)?;
+    let mods_folder = ModsFolder::of(&app, game).await?;
     blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
         let sources: Vec<RowSource> = indexes.read(&app, app_id, |library| {
@@ -80,7 +83,7 @@ pub async fn record_rows(
                 .enumerate()
                 .map(|(at, carrier)| RowSource {
                     mod_id: profile.mod_id(carrier.position),
-                    folder: profile.folder_of(carrier.position).to_path_buf(),
+                    folder: mods_folder.resolve(profile.folder_of(carrier.position)),
                     path: carrier.fragment.path.clone(),
                     fragment: carrier.fragment.name().to_owned(),
                     row: carrier.row as usize,
@@ -90,7 +93,6 @@ pub async fn record_rows(
                 .collect()
         })?;
         let schema = SchemaFiles::installed_path(&app, app_id)?;
-        let game = games::find(app_id)?;
         let decoded: Vec<Option<(DecodedFragment, usize)>> = sources
             .par_iter()
             .map(|source| {

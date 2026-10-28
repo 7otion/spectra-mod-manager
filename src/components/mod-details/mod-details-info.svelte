@@ -12,14 +12,17 @@
 
 	import { formatDate, t, timeAgo } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
-	import { LibraryStore } from '@/lib/store';
+	import { GamesStore, LibraryStore } from '@/lib/store';
 	import { cn, copyToClipboard } from '@/lib/utils';
 
 	type FactKind = 'date' | 'code' | 'folder';
 
 	let { mod }: { mod: Mod } = $props();
 
+	const gamesStore = GamesStore.get();
 	const libraryStore = LibraryStore.get();
+
+	const folderPath = $derived(gamesStore.folderPathOf(mod));
 </script>
 
 {#snippet fact(Icon: LucideIcon, label: string, value: string, kind: FactKind)}
@@ -105,11 +108,11 @@
 			'code'
 		)}
 	{/if}
-	{#if mod.folder}
+	{#if folderPath}
 		{@render fact(
 			FolderIcon,
 			t('modDetails.info.folder'),
-			mod.folder,
+			folderPath,
 			'folder'
 		)}
 	{/if}

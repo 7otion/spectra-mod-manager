@@ -24,7 +24,6 @@ impl Migration for CreateDownloadsTable {
             table.text("error").nullable();
             table.text("nxm_key").nullable();
             table.date("nxm_expires_at", DateStorage::Unix).nullable();
-            table.text("archive_path").nullable();
             table.integer("mod_id").nullable().references("mods");
             table.boolean("hidden").default(false);
             table.date("created_at", DateStorage::Unix).default_now();

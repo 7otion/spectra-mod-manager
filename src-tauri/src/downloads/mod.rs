@@ -52,7 +52,6 @@ struct TransferProgress {
 #[derive(Clone, Serialize)]
 struct Done {
     id: i64,
-    path: PathBuf,
     received: u64,
 }
 
@@ -163,7 +162,6 @@ impl Transfer {
                 DONE_EVENT,
                 Done {
                     id: self.id,
-                    path: self.target.clone(),
                     received,
                 },
             ),

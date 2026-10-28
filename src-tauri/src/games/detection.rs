@@ -17,6 +17,7 @@ type DetectedPaths = HashMap<u32, Option<String>>;
 pub struct DetectedGame {
     #[serde(flatten)]
     game: GameInfo,
+    mods_folder: &'static str,
     detected_path: Option<String>,
 }
 
@@ -57,10 +58,11 @@ pub async fn detect_and_cache(app: &AppHandle) -> Vec<DetectedGame> {
 fn games_with(paths: &DetectedPaths) -> Vec<DetectedGame> {
     let mut games = Vec::with_capacity(GAMES.len());
     for game in GAMES {
-        let game = game.info();
+        let info = game.info();
         games.push(DetectedGame {
-            detected_path: paths.get(&game.app_id).cloned().flatten(),
-            game,
+            detected_path: paths.get(&info.app_id).cloned().flatten(),
+            mods_folder: game.mods_folder_name(),
+            game: info,
         });
     }
     games
