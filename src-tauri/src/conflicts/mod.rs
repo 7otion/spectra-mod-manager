@@ -67,15 +67,24 @@ pub trait Ranked {
     fn weight(&self) -> Self::Weight;
 }
 
+#[derive(Serialize, Clone, Copy, Default)]
+pub struct ConflictTotals {
+    pub loses: u32,
+    pub beats: u32,
+    pub superseded: u32,
+}
+
 #[derive(Serialize)]
 pub struct Standing<R> {
     mod_id: i64,
+    totals: ConflictTotals,
     loses: Vec<R>,
     beats: Vec<R>,
 }
 
 pub struct Standings<'m, R> {
     mods: &'m [ProfileMod],
+    totals: Vec<ConflictTotals>,
     loses: Vec<Vec<R>>,
     beats: Vec<Vec<R>>,
 }
@@ -298,6 +307,7 @@ impl<'m, R: Ranked> Standings<'m, R> {
     pub fn new(mods: &'m [ProfileMod]) -> Self {
         Self {
             mods,
+            totals: vec![ConflictTotals::default(); mods.len()],
             loses: (0..mods.len()).map(|_| Vec::new()).collect(),
             beats: (0..mods.len()).map(|_| Vec::new()).collect(),
         }
@@ -311,16 +321,22 @@ impl<'m, R: Ranked> Standings<'m, R> {
         self.loses[loser].push(rival(self.mods[winner].mod_id));
     }
 
+    pub fn set_totals(&mut self, position: usize, totals: ConflictTotals) {
+        self.totals[position] = totals;
+    }
+
     pub fn into_standings(self) -> Vec<Standing<R>> {
         self.mods
             .iter()
+            .zip(self.totals)
             .zip(self.loses.into_iter().zip(self.beats))
             .filter(|(_, (loses, beats))| !loses.is_empty() || !beats.is_empty())
-            .map(|(item, (mut loses, mut beats))| {
+            .map(|((item, totals), (mut loses, mut beats))| {
                 loses.sort_by_key(|rival| Reverse(rival.weight()));
                 beats.sort_by_key(|rival| Reverse(rival.weight()));
                 Standing {
                     mod_id: item.mod_id,
+                    totals,
                     loses,
                     beats,
                 }

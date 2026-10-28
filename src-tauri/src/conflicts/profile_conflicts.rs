@@ -5,7 +5,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
 
-use super::{IndexedMods, ModIndexes, ProfileMod, Ranked, RecordIndex, Standing, Standings};
+use super::{
+    ConflictTotals, IndexedMods, ModIndexes, ProfileMod, Ranked, RecordIndex, Standing, Standings,
+};
 
 #[derive(Serialize)]
 pub struct Rival {
@@ -81,14 +83,21 @@ fn conflicts_of(mods: &[ProfileMod], index: &IndexedMods) -> Vec<Standing<Rival>
     };
 
     let mut pairs: HashMap<(usize, usize), PairCount> = HashMap::new();
+    let mut lost: Vec<HashSet<&str>> = vec![HashSet::new(); mods.len()];
+    let mut won: Vec<HashSet<&str>> = vec![HashSet::new(); mods.len()];
+    let mut moot: Vec<HashSet<&str>> = vec![HashSet::new(); mods.len()];
     for (path, owners) in colliding {
         let is_superseded = superseded.contains_key(path);
-        for pair in owners {
-            let count = pairs.entry(pair).or_default();
+        for (loser, winner) in owners {
+            let count = pairs.entry((loser, winner)).or_default();
             if is_superseded {
                 count.superseded += 1;
+                moot[loser].insert(path);
+                moot[winner].insert(path);
             } else {
                 count.files += 1;
+                lost[loser].insert(path);
+                won[winner].insert(path);
             }
         }
     }
@@ -99,6 +108,16 @@ fn conflicts_of(mods: &[ProfileMod], index: &IndexedMods) -> Vec<Standing<Rival>
             files: count.files,
             superseded: count.superseded,
         });
+    }
+    for position in 0..mods.len() {
+        standings.set_totals(
+            position,
+            ConflictTotals {
+                loses: lost[position].len() as u32,
+                beats: won[position].len() as u32,
+                superseded: moot[position].len() as u32,
+            },
+        );
     }
     standings.into_standings()
 }

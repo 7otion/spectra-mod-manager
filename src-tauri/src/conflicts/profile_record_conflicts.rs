@@ -5,7 +5,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
 
-use super::{IndexedMods, ModIndexes, ProfileMod, Ranked, RecordIndex, Standing, Standings};
+use super::{
+    ConflictTotals, IndexedMods, ModIndexes, ProfileMod, Ranked, RecordIndex, Standing, Standings,
+};
 
 #[derive(Serialize, Clone)]
 pub struct TablePair {
@@ -47,12 +49,15 @@ impl Ranked for RecordRival {
 fn conflicts_of(mods: &[ProfileMod], index: &IndexedMods) -> Vec<Standing<RecordRival>> {
     let records = RecordIndex::new(mods, index);
     let mut pairs: HashMap<(usize, usize), HashMap<(&str, &str, &str), u32>> = HashMap::new();
-    for (table, _, carriers) in records.contested() {
+    let mut lost: Vec<HashSet<(&str, u64)>> = vec![HashSet::new(); mods.len()];
+    let mut won: Vec<HashSet<(&str, u64)>> = vec![HashSet::new(); mods.len()];
+    for (table, key_hash, carriers) in records.contested() {
         let winner = &carriers[0];
         let mut counted: HashSet<usize> = HashSet::new();
         for loser in &carriers[1..] {
             if loser.position == winner.position
                 || loser.row_hash == winner.row_hash
+                || mods[loser.position].folder == mods[winner.position].folder
                 || !counted.insert(loser.position)
             {
                 continue;
@@ -62,10 +67,22 @@ fn conflicts_of(mods: &[ProfileMod], index: &IndexedMods) -> Vec<Standing<Record
                 .or_default()
                 .entry((table, winner.fragment.name(), loser.fragment.name()))
                 .or_default() += 1;
+            lost[loser.position].insert((table, key_hash));
+            won[winner.position].insert((table, key_hash));
         }
     }
 
     let mut standings = Standings::new(mods);
+    for position in 0..mods.len() {
+        standings.set_totals(
+            position,
+            ConflictTotals {
+                loses: lost[position].len() as u32,
+                beats: won[position].len() as u32,
+                superseded: 0,
+            },
+        );
+    }
     for ((winner, loser), tables) in pairs {
         let rows = tables.values().sum();
         let mut tables: Vec<TablePair> = tables

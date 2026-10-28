@@ -14,6 +14,7 @@ export type ConflictKind = 'files' | 'records';
 
 export type Standing<R> = {
 	mod_id: number;
+	totals: ConflictTotals;
 	loses: R[];
 	beats: R[];
 };
@@ -179,41 +180,8 @@ export class ConflictsStore extends ConnectionStore {
 		records: ConflictsStore.byModId(this.#standings.records),
 	});
 	readonly #totals = $derived({
-		files: Object.fromEntries(
-			this.#standings.files.map((standing) => [
-				standing.mod_id,
-				{
-					loses: ConflictsStore.sum(
-						standing.loses,
-						(rival) => rival.files
-					),
-					beats: ConflictsStore.sum(
-						standing.beats,
-						(rival) => rival.files
-					),
-					superseded: ConflictsStore.sum(
-						[...standing.loses, ...standing.beats],
-						(rival) => rival.superseded
-					),
-				},
-			])
-		) as Record<number, ConflictTotals | undefined>,
-		records: Object.fromEntries(
-			this.#standings.records.map((standing) => [
-				standing.mod_id,
-				{
-					loses: ConflictsStore.sum(
-						standing.loses,
-						(rival) => rival.rows
-					),
-					beats: ConflictsStore.sum(
-						standing.beats,
-						(rival) => rival.rows
-					),
-					superseded: 0,
-				},
-			])
-		) as Record<number, ConflictTotals | undefined>,
+		files: ConflictsStore.totalsByModId(this.#standings.files),
+		records: ConflictsStore.totalsByModId(this.#standings.records),
 	});
 
 	constructor() {
@@ -386,10 +354,11 @@ export class ConflictsStore extends ConnectionStore {
 		return `${table}:${keyHash}`;
 	}
 
-	private static sum<R>(
-		rivals: readonly R[],
-		countOf: (rival: R) => number
-	): number {
-		return rivals.reduce((total, rival) => total + countOf(rival), 0);
+	private static totalsByModId<R>(
+		standings: readonly Standing<R>[]
+	): Record<number, ConflictTotals | undefined> {
+		return Object.fromEntries(
+			standings.map((standing) => [standing.mod_id, standing.totals])
+		);
 	}
 }
