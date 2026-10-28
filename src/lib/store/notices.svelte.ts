@@ -452,9 +452,7 @@ export class NoticesStore extends ConnectionStore {
 	async markAllSeen(): Promise<void> {
 		await this.#libraryStore.markSeen(
 			this.shown.flatMap((notice) =>
-				notice.category === 'steam' || notice.category === 'nexus'
-					? [notice.mod]
-					: []
+				notice.category === 'steam' ? [notice.mod] : []
 			)
 		);
 	}
