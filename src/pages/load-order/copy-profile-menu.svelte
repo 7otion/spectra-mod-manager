@@ -8,7 +8,6 @@
 	import { t } from '@/lib/i18n';
 	import type { Profile } from '@/lib/models';
 	import { LibraryStore, ProfilesStore } from '@/lib/store';
-	import { toastError } from '@/lib/utils';
 
 	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
@@ -20,14 +19,10 @@
 	async function copyFrom(profile: Profile): Promise<void> {
 		const target = profilesStore.active;
 		if (!target) return;
-		try {
-			const count = await profilesStore.copyInto(profile, target);
-			toast.success(
-				t('loadOrder.empty.copied', { count, name: profile.name })
-			);
-		} catch (error) {
-			toastError(error);
-		}
+		const count = await profilesStore.copyInto(profile, target);
+		toast.success(
+			t('loadOrder.empty.copied', { count, name: profile.name })
+		);
 	}
 </script>
 
