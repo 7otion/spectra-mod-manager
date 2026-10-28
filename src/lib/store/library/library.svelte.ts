@@ -344,6 +344,10 @@ export class LibraryStore extends ConnectionStore {
 		return this.#modsById.get(id) ?? null;
 	}
 
+	async settledList(): Promise<readonly Mod[]> {
+		return (await this.#mods.settled()).rows;
+	}
+
 	modBySource(source: ModSource, sourceRef: string): Mod | null {
 		return (
 			this.#modsBySource.get(

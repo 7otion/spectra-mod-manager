@@ -94,7 +94,9 @@ export class NexusStore extends Store {
 			return;
 		this.isChecking = true;
 		try {
-			const mods = this.#libraryStore.list.filter(
+			const library = await this.#libraryStore.settledList();
+			if (this.#gamesStore.currentId !== game.app_id) return;
+			const mods = library.filter(
 				(mod) =>
 					mod.source === 'nexus' &&
 					mod.nexus_mod_id !== null &&
