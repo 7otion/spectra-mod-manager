@@ -1016,11 +1016,11 @@ openOnNexus = "Open on Nexus"
 [downloads.errors]
 expired = "Link expired. Click “Download” on Nexus again to get a fresh link."
 unsupportedGame = "That link is for a game Spectra doesn't support."
+otherGame = "That link is for {game}. Switch to {game} in Spectra, then click the link again."
 notConnected = "Connect Nexus Mods first, then click the link again."
 
 [downloads.toasts]
 queued = "Queued {title}"
-queuedFor = "Queued {title} for {game}"
 done = "{title} downloaded"
 
 [sidebar.downloads]

@@ -198,6 +198,10 @@ export class NexusDownloadsStore extends ConnectionStore {
 			toast.error(t('downloads.errors.unsupportedGame'));
 			return;
 		}
+		if (game.app_id !== this.#gamesStore.currentId) {
+			toast.error(t('downloads.errors.otherGame', { game: game.title }));
+			return;
+		}
 		const last = await Download.query()
 			.where('game_id', game.app_id)
 			.orderBy('position', 'desc')
@@ -224,14 +228,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 				completed_at: null,
 			}
 		);
-		toast.success(
-			game.app_id === this.#gamesStore.currentId
-				? t('downloads.toasts.queued', { title: resolved.title })
-				: t('downloads.toasts.queuedFor', {
-						title: resolved.title,
-						game: game.title,
-					})
-		);
+		toast.success(t('downloads.toasts.queued', { title: resolved.title }));
 		await this.pump();
 	}
 
