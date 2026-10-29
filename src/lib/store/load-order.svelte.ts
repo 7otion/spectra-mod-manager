@@ -498,9 +498,10 @@ export class LoadOrderStore extends ConnectionStore {
 			if (known) switchedOn[key] = known;
 		};
 		const switchOff = (groupId: number, modId: number) => {
-			const key = LoadOrderStore.disabledKey(groupId, modId);
-			if (!disabledKeys.has(key))
-				switchedOff[key] = { group_id: groupId, mod_id: modId };
+			switchedOff[LoadOrderStore.disabledKey(groupId, modId)] = {
+				group_id: groupId,
+				mod_id: modId,
+			};
 		};
 		const setEntry = (entry: ProfileEntry, enabled: boolean) => {
 			if (entry.enabled === enabled || entry.id in entries) return;
@@ -542,11 +543,12 @@ export class LoadOrderStore extends ConnectionStore {
 				Object.values(switchedOn),
 				tx
 			);
-			await ProfileGroupDisabled.createMany(
+			await ProfileGroupDisabled.createManyOrIgnore(
 				Object.values(switchedOff).map((item) => ({
 					profile_id: profile.id,
 					...item,
 				})),
+				{},
 				tx
 			);
 		});

@@ -70,38 +70,18 @@ export class TagsStore extends ConnectionStore {
 				tx
 			)),
 		];
-		const pairs = tagged.flatMap(({ mod, names }) =>
-			TagsStore.unique(names).flatMap((name) => {
-				const tag = tags.find(
-					(tag) => tag.name.toLowerCase() === name.toLowerCase()
-				);
-				return tag ? [{ mod_id: mod.id, tag_id: tag.id }] : [];
-			})
-		);
-		const present = Map.groupBy(
-			await ModTag.query()
-				.whereIn(
-					'mod_id',
-					pairs.map((pair) => pair.mod_id)
-				)
-				.toArray(tx),
-			(row) => TagsStore.pairKey(row.mod_id, row.tag_id)
-		);
-		const added = Map.groupBy(
-			pairs.filter(
-				(pair) =>
-					!present.has(TagsStore.pairKey(pair.mod_id, pair.tag_id))
+		await ModTag.createManyOrIgnore(
+			tagged.flatMap(({ mod, names }) =>
+				TagsStore.unique(names).flatMap((name) => {
+					const tag = tags.find(
+						(tag) => tag.name.toLowerCase() === name.toLowerCase()
+					);
+					return tag ? [{ mod_id: mod.id, tag_id: tag.id }] : [];
+				})
 			),
-			(pair) => TagsStore.pairKey(pair.mod_id, pair.tag_id)
-		);
-		await ModTag.createMany(
-			[...added.values()].map(([pair]) => pair),
+			{},
 			tx
 		);
-	}
-
-	private static pairKey(modId: number, tagId: number): string {
-		return `${modId}:${tagId}`;
 	}
 
 	private static unique(names: readonly string[]): string[] {

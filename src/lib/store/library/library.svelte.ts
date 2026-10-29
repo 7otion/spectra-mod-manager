@@ -298,10 +298,8 @@ export class LibraryStore extends ConnectionStore {
 		isTagged: boolean
 	): Promise<void> {
 		if (isTagged) {
-			await ModTag.createMany(
-				mods
-					.filter((mod) => !this.tagsOf(mod).includes(tag))
-					.map((mod) => ({ mod_id: mod.id, tag_id: tag.id }))
+			await ModTag.createManyOrIgnore(
+				mods.map((mod) => ({ mod_id: mod.id, tag_id: tag.id }))
 			);
 			return;
 		}
