@@ -30,7 +30,7 @@ pub struct LogFile {
 pub fn init(app: &AppHandle) -> Result<(), AppError> {
     let folder = folder(app)?;
     let default_filter = if cfg!(debug_assertions) {
-        "info,app_lib=debug"
+        "info,spectra_mod_manager=debug"
     } else {
         "info"
     };
