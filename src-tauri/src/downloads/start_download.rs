@@ -12,7 +12,6 @@ pub fn start_download(
     id: i64,
     url: String,
     target: PathBuf,
-    resume: bool,
 ) -> Result<(), AppError> {
-    downloads.begin(app, id, url, target, resume)
+    downloads.begin(app, id, url, target)
 }

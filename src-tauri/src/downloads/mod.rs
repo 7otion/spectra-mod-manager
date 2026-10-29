@@ -77,7 +77,6 @@ pub struct Transfer {
     id: i64,
     url: String,
     target: PathBuf,
-    resume: bool,
     stop: Receiver<()>,
 }
 
@@ -88,7 +87,6 @@ impl Downloads {
         id: i64,
         url: String,
         target: PathBuf,
-        resume: bool,
     ) -> Result<(), AppError> {
         let mut active = self.lock();
         if active.is_some() {
@@ -102,7 +100,6 @@ impl Downloads {
             id,
             url,
             target: target.clone(),
-            resume,
             stop: stop_signal,
         };
         let task = tauri::async_runtime::spawn(transfer.finish());
@@ -190,11 +187,7 @@ impl Transfer {
             fs::create_dir_all(folder)?;
         }
         let part = Self::part_path(&self.target);
-        let mut received = if self.resume {
-            fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0)
-        } else {
-            0
-        };
+        let mut received = fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
         let client = reqwest::Client::builder()
             .user_agent(concat!("SpectraModManager/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(CONNECT_TIMEOUT)

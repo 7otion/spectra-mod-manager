@@ -423,7 +423,6 @@ export class NexusDownloadsStore extends ConnectionStore {
 			id: download.id,
 			url,
 			target: this.targetOf(download),
-			resume: download.received_bytes > 0,
 		});
 	}
 
