@@ -3,6 +3,7 @@
 	import { RestrictToElement } from '@dnd-kit/dom/modifiers';
 	import { DragDropProvider } from '@dnd-kit/svelte';
 	import CopyIcon from '@lucide/svelte/icons/copy';
+	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -19,14 +20,16 @@
 	import { t } from '@/lib/i18n';
 	import type { Profile } from '@/lib/models';
 	import { Selection } from '@/lib/selection.svelte';
-	import { GamesStore, ProfilesStore } from '@/lib/store';
+	import { AppStore, GamesStore, ProfilesStore } from '@/lib/store';
 
 	import DeleteProfileDialog from './delete-profile-dialog.svelte';
 	import NewProfileDialog from './new-profile-dialog.svelte';
 	import ProfileRow from './profile-row.svelte';
+	import ShareProfileDialog from './share-profile-dialog.svelte';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
+	const appStore = AppStore.get();
 	const gamesStore = GamesStore.get();
 	const profilesStore = ProfilesStore.get();
 
@@ -38,6 +41,7 @@
 
 	let query = $state('');
 	let isCreating = $state(false);
+	let sharing = $state<Profile | null>(null);
 	let deleting = $state<Profile | null>(null);
 	let deletingMany = $state<Profile[]>([]);
 	let isDeletingMany = false;
@@ -108,6 +112,13 @@
 				/>
 			</InputGroup.Root>
 			<span class="flex-1"></span>
+			<Button
+				variant="secondary"
+				onclick={() => appStore.openImportProfile()}
+			>
+				<FileDownIcon />
+				{t('profiles.import.action')}
+			</Button>
 			<Button onclick={() => (isCreating = true)}>
 				<PlusIcon />
 				{t('profiles.manage.new')}
@@ -159,6 +170,7 @@
 								{index}
 								canDrag={!isFiltering}
 								{selection}
+								onshare={() => (sharing = profile)}
 								ondelete={() => (deleting = profile)}
 							/>
 						{/each}
@@ -223,6 +235,7 @@
 </Dialog.Root>
 
 <NewProfileDialog bind:open={isCreating} />
+<ShareProfileDialog bind:profile={sharing} />
 <DeleteProfileDialog bind:profile={deleting} />
 
 <AlertDialog.Root

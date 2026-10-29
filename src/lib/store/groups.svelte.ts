@@ -14,7 +14,7 @@ import {
 	type Profile,
 	type TagColor,
 } from '@/lib/models';
-import { keyAfter, keysBetween, rekeyed } from '@/lib/position';
+import { keyAfter, keysBetween, rekeyed, spreadKeys } from '@/lib/position';
 import { GamesStore, LibraryStore, ProfilesStore } from '@/lib/store';
 import { copyName, isNameTaken } from '@/lib/utils';
 
@@ -41,6 +41,17 @@ export type GroupListSeparatorRow = {
 };
 
 export type GroupListRow = GroupListModRow | GroupListSeparatorRow;
+
+export type PlannedGroupEntry =
+	| { kind: 'mod'; mod: Mod }
+	| {
+			kind: 'separator';
+			separator: Pick<
+				Separator,
+				'title' | 'background_color' | 'text_color'
+			>;
+			collapsed: boolean;
+	  };
 
 export class GroupsStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
@@ -212,6 +223,40 @@ export class GroupsStore extends ConnectionStore {
 			return created;
 		});
 		this.#selectedId = group.id;
+		return group;
+	}
+
+	async createWithEntries(
+		name: string,
+		color: TagColor | null,
+		planned: readonly PlannedGroupEntry[],
+		tx: Transaction
+	): Promise<Group> {
+		const group = await this.insertGroup(name, { color }, tx);
+		const separated = planned.flatMap((item) =>
+			item.kind === 'separator' ? [item] : []
+		);
+		const separators = await Separator.createMany(
+			separated.map((item) => Separator.copyOf(item.separator)),
+			tx
+		);
+		const positions = spreadKeys(planned.length);
+		await GroupEntry.createMany(
+			planned.map((item, index) =>
+				item.kind === 'mod'
+					? GroupsStore.entryOf(group, positions[index], {
+							mod_id: item.mod.id,
+						})
+					: {
+							...GroupsStore.entryOf(group, positions[index], {
+								separator_id:
+									separators[separated.indexOf(item)].id,
+							}),
+							collapsed: item.collapsed,
+						}
+			),
+			tx
+		);
 		return group;
 	}
 

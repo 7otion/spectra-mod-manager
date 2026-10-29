@@ -20,6 +20,7 @@ mod migrations;
 mod nexus;
 mod paths;
 mod process;
+mod profiles;
 mod progress;
 mod s7forge;
 mod saves;
@@ -119,6 +120,9 @@ fn main() {
             nexus::nexus_mod_details::nexus_mod_details,
             nexus::resolve_nxm_link::resolve_nxm_link,
             nexus::set_nxm_handler::set_nxm_handler,
+            profiles::parse_shared_profile::parse_shared_profile,
+            profiles::read_shared_profile::read_shared_profile,
+            profiles::write_shared_profile::write_shared_profile,
             s7forge::install_s7forge::install_s7forge,
             s7forge::latest_s7forge_version::latest_s7forge_version,
             s7forge::s7forge_installed::s7forge_installed,

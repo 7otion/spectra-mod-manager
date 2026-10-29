@@ -20,6 +20,7 @@ without it.
   ordered lists drawn from it, with separators, and switching between them is instant.
 - **Groups.** Mods that belong together stay together. A group can be linked into several
   profiles, and a change to it reaches all of them.
+- **Share profiles.** Send a profile to a friend as a file or as copied text.
 - **Conflicts you can read.** See which files each mod wins and loses against the others,
   and which database records collide. Record conflicts open in a tree and grid in the
   manner of xEdit, so you can see exactly which values a mod overrides.

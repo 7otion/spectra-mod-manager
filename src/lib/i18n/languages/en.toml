@@ -23,6 +23,7 @@ retry = "Retry"
 pin = "Pin"
 unpin = "Unpin"
 new = "New"
+import = "Import"
 add = "Add"
 cancel = "Cancel"
 done = "Done"
@@ -192,6 +193,7 @@ empty = "No separators or groups yet."
 [sidebar.profiles]
 title = "Profiles"
 newTooltip = "New profile"
+importTooltip = "Import a shared profile"
 
 [sidebar.groups]
 title = "Groups"
@@ -794,6 +796,78 @@ copyDescription = "Same mods, order, separators and group links."
 chooseProfile = "Choose a profile"
 makeActive = "Make it the active profile"
 create = "Create profile"
+
+[profiles.share]
+action = "Share…"
+title = "Share “{name}”"
+description = "{mods} mods, {enabled} of them on. Send the file or the copied text to a friend; Spectra imports it as a new profile."
+onlyEnabled = "Only mods that are on"
+onlyEnabledHint = "Leaves out switched-off mods, and separators and groups left with nothing in them."
+copy = "Copy to clipboard"
+save = "Save file…"
+fileFilter = "Spectra profile"
+saved = "“{name}” saved."
+copied = "“{name}” copied to the clipboard."
+
+[profiles.import]
+action = "Import"
+title = "Import a shared profile"
+done = "Profile imported"
+forGame = "for {game}"
+sourceHint = "Choose a profile file someone shared with you, or paste one they copied. You can also drop the file on the window."
+loading = "Reading the shared profile"
+paste = "Paste from clipboard"
+chooseFile = "Choose file…"
+otherFile = "Other file…"
+name = "Profile name"
+otherGame = "This profile is for {game}. Switch to that game to import it."
+whatToImport = "What comes in"
+subscribe = { one = "Subscribe to the {count} Steam mod you don't have", other = "Subscribe to the {count} Steam mods you don't have" }
+subscribeHint = "They download in the background and take their places in the profile right away."
+nexusTitle = "Nexus mods you don't have"
+nexusHint = "Download them from their pages. Each one leaves this list once it's installed; anything still missing is left out."
+localTitle = "Local mods you don't have"
+localHint = "These were installed by hand and can't be fetched. They're left out."
+openPage = "Open page"
+groups = "Groups"
+titles = "Use their custom titles and tags"
+titlesHint = "Renames your copies the way they named them and adds their tags. A title you set yourself is kept."
+confirm = "Import profile"
+importing = "Importing the profile"
+skippedTitle = "Left out"
+skippedHint = "Not in your library. Install them and add them to the profile from the Library."
+
+[profiles.import.errors]
+invalid = "This isn't a shared Spectra profile."
+newer = "This profile was shared from a newer Spectra. Update Spectra to import it."
+
+[profiles.import.steps]
+source = "Source"
+preview = "Preview"
+import = "Import"
+summary = "Summary"
+
+[profiles.import.items]
+inLibrary = "In your library"
+steam = "Steam, not subscribed"
+nexus = "Nexus, not installed"
+local = "Local, not available"
+separators = "Separators"
+groups = "Groups"
+
+[profiles.import.groupModes]
+recreate = "Recreate as groups"
+flatten = "Add as plain mods"
+
+[profiles.import.groupModeHints]
+recreate = "Each group is created in your Groups and linked to the profile. A name you already use gets a number."
+flatten = "Group members land in the profile as ordinary mods, the groups' separators as ordinary separators."
+
+[profiles.import.summaryItems]
+created = "“{name}” created"
+mods = { one = "{count} mod placed", other = "{count} mods placed" }
+groups = { one = "{count} group created", other = "{count} groups created" }
+subscribed = { one = "{count} Steam mod downloading", other = "{count} Steam mods downloading" }
 
 [profiles.manage]
 title = "Manage profiles"

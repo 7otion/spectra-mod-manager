@@ -17,6 +17,7 @@
 	import { Button } from '@/components/ui/button';
 
 	import ImportV1Dialog from '@/shell/settings/import-v1-dialog.svelte';
+	import ImportProfileDialog from '@/shell/sidebar/import-profile-dialog.svelte';
 	import ManageGroupsDialog from '@/shell/sidebar/manage-groups-dialog.svelte';
 	import ManageProfilesDialog from '@/shell/sidebar/manage-profiles-dialog.svelte';
 
@@ -194,4 +195,5 @@
 <ManageProfilesDialog bind:open={isManagingProfiles} />
 <ManageGroupsDialog bind:open={isManagingGroups} />
 <ImportV1Dialog />
+<ImportProfileDialog />
 <WorkshopDownloadsDialog />

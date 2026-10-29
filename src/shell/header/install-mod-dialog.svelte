@@ -28,6 +28,7 @@
 		listenToInstallProgress,
 	} from '@/lib/install-progress';
 	import { subscribeWhileAlive } from '@/lib/listen.svelte';
+	import { SHARED_PROFILE_EXTENSION } from '@/lib/shared-profile';
 	import {
 		AppStore,
 		GamesStore,
@@ -128,6 +129,13 @@
 			}
 			isDragOver = false;
 			if (event.payload.type !== 'drop') return;
+			const shared = event.payload.paths.find((dropped) =>
+				dropped.toLowerCase().endsWith(`.${SHARED_PROFILE_EXTENSION}`)
+			);
+			if (shared) {
+				appStore.openImportProfile(shared);
+				return;
+			}
 			if (install.step === 'installing') return;
 			const path = event.payload.paths.find((dropped) =>
 				install.isSupported(dropped)

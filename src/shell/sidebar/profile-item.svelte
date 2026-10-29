@@ -8,8 +8,13 @@
 	import { LibraryStore, ProfilesStore } from '@/lib/store';
 	import { cn, nameError } from '@/lib/utils';
 
-	let { profile, ondelete }: { profile: Profile; ondelete: () => void } =
-		$props();
+	type Props = {
+		profile: Profile;
+		onshare: () => void;
+		ondelete: () => void;
+	};
+
+	let { profile, onshare, ondelete }: Props = $props();
 
 	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
@@ -96,6 +101,9 @@
 			>
 				<ContextMenu.Item onSelect={startRename}>
 					{t('common.rename')}
+				</ContextMenu.Item>
+				<ContextMenu.Item onSelect={onshare}>
+					{t('profiles.share.action')}
 				</ContextMenu.Item>
 				<ContextMenu.Item
 					variant="destructive"

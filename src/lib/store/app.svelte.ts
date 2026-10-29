@@ -8,9 +8,11 @@ export class AppStore extends Store {
 	version = $state('');
 	isInstallingMod = $state(false);
 	isImportingV1 = $state(false);
+	isImportingProfile = $state(false);
 	isSettingsOpen = $state(false);
 	v1Folder = $state<string | null>(null);
 	installPath = $state<string | null>(null);
+	sharedProfilePath = $state<string | null>(null);
 
 	constructor() {
 		super();
@@ -42,6 +44,11 @@ export class AppStore extends Store {
 		this.isSettingsOpen = false;
 		this.v1Folder = folder;
 		this.isImportingV1 = true;
+	}
+
+	openImportProfile(path: string | null = null): void {
+		this.sharedProfilePath = path;
+		this.isImportingProfile = true;
 	}
 
 	async openLogsFolder(): Promise<void> {

@@ -4,6 +4,7 @@
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
 	import { diamond } from '@/components/markers.svelte';
@@ -25,10 +26,12 @@
 		index: number;
 		canDrag: boolean;
 		selection: Selection<number>;
+		onshare: () => void;
 		ondelete: () => void;
 	};
 
-	let { profile, index, canDrag, selection, ondelete }: Props = $props();
+	let { profile, index, canDrag, selection, onshare, ondelete }: Props =
+		$props();
 
 	const libraryStore = LibraryStore.get();
 	const profilesStore = ProfilesStore.get();
@@ -206,6 +209,11 @@
 			onclick={startRename}
 		/>
 		<IconAction label={t('common.clone')} icon={CopyIcon} onclick={clone} />
+		<IconAction
+			label={t('profiles.share.action')}
+			icon={Share2Icon}
+			onclick={onshare}
+		/>
 		{#if isActive}
 			<Tooltip.Root>
 				<Tooltip.Trigger>

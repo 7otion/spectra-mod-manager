@@ -1,4 +1,4 @@
-import { ConnectionStore, Model } from '@7otion-tauri/orm';
+import { ConnectionStore, Model, type Transaction } from '@7otion-tauri/orm';
 
 import { t } from '@/lib/i18n';
 import { Profile } from '@/lib/models';
@@ -37,6 +37,21 @@ export class ProfilesStore extends ConnectionStore {
 		copyOf: Profile | null,
 		makeActive: boolean
 	): Promise<void> {
+		await this.createWith(
+			name,
+			copyOf
+				? (created, tx) =>
+						this.#loadOrderStore().copyEntries(copyOf, created, tx)
+				: null,
+			makeActive
+		);
+	}
+
+	async createWith(
+		name: string,
+		fill: ((created: Profile, tx: Transaction) => Promise<unknown>) | null,
+		makeActive: boolean
+	): Promise<Profile> {
 		const game = this.#gamesStore.current!;
 		const profile = await Model.database.transaction(async (tx) => {
 			const last = await Profile.query()
@@ -52,11 +67,11 @@ export class ProfilesStore extends ConnectionStore {
 				},
 				tx
 			);
-			if (copyOf)
-				await this.#loadOrderStore().copyEntries(copyOf, created, tx);
+			if (fill) await fill(created, tx);
 			return created;
 		});
 		if (makeActive) await this.activate(profile);
+		return profile;
 	}
 
 	async activate(profile: Profile): Promise<void> {

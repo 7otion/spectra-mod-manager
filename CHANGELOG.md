@@ -9,6 +9,7 @@ what changed from the old app.
 
 - Library and profiles: all your mods live in one library, and each profile holds only the mods it uses. Before, every profile listed every mod you owned.
 - Groups: mods that belong together stay together, in their own order, and can be linked into several profiles at once.
+- Share profiles with friends: save a profile as a file or copy it.
 - Much faster, front to back: the interface and the engine underneath were both rebuilt (React to Svelte, a new backend).
 - Steam no longer shows the game as running while Spectra is open.
 - Record conflicts, in the style of xEdit: see which mods change the same game data (a unit's stats, a building's cost) and which value wins.
@@ -69,7 +70,6 @@ what changed from the old app.
 
 - Mount & Blade: Bannerlord, for now.
 - The Pack File Viewer. The Conflicts page covers what most players used it for.
-- Profile export and import, not yet back.
 
 ### Coming from TW Mod Organizer
 

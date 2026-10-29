@@ -347,7 +347,9 @@
 		{/if}
 	{/if}
 	{#if table.isNumbered}
-		<span class="text-center font-mono italic tabular-nums text-orange-100">{number}</span>
+		<span class="text-center font-mono text-orange-100 italic tabular-nums"
+			>{number}</span
+		>
 	{/if}
 	{#if table.enable}
 		<span class="grid place-items-center">
