@@ -511,6 +511,43 @@ export class NoticesStore extends ConnectionStore {
 		}
 	}
 
+	async switchOnRequirements(
+		notices: readonly InactiveNotice[]
+	): Promise<void> {
+		const off = Map.groupBy(
+			notices.flatMap((notice) =>
+				notice.requirements.flatMap(({ slot }) => (slot ? [slot] : []))
+			),
+			(slot) => slot.key
+		);
+		if (!off.size) return;
+		await this.#loadOrderStore.setEnabled(
+			[...off.values()].map(([slot]) => slot),
+			true
+		);
+	}
+
+	async addRequirements(notices: readonly InactiveNotice[]): Promise<void> {
+		const added: Record<number, true> = {};
+		for (const notice of notices) {
+			const dependant = this.#loadOrderStore.slotsByModId[notice.mod.id];
+			const mods = notice.requirements.flatMap(({ mod, slot }) =>
+				slot || added[mod.id] ? [] : [mod]
+			);
+			if (!dependant || !mods.length) continue;
+			for (const mod of mods) added[mod.id] = true;
+			await this.#loadOrderStore.insertBefore(mods, dependant);
+		}
+	}
+
+	async loadAll(): Promise<void> {
+		const notices = this.shown.filter(
+			(notice): notice is InactiveNotice => notice.category === 'inactive'
+		);
+		await this.switchOnRequirements(notices);
+		await this.addRequirements(notices);
+	}
+
 	toSubscribe(requirements: readonly ModDependency[]): ModDependency[] {
 		const pending = this.#downloadsStore.pending.map(
 			(item) => item.source_ref

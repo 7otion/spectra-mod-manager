@@ -7,6 +7,8 @@
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import LocateIcon from '@lucide/svelte/icons/locate';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import PowerIcon from '@lucide/svelte/icons/power';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
 	import { Button } from '@/components/ui/button';
@@ -190,6 +192,42 @@
 							{@render sourceIcon('nexus', 14)}
 							{t('notices.actions.downloadFromNexus', {
 								count: nexusPages.length,
+							})}
+						</Button>
+					{/if}
+				{:else if notice.category === 'inactive'}
+					{@const inactiveNotice = notice}
+					{@const off = notice.requirements.filter(
+						({ slot }) => slot
+					)}
+					{@const outside = notice.requirements.filter(
+						({ slot }) => !slot
+					)}
+					{#if off.length}
+						<Button
+							variant="secondary"
+							size="xs-tall"
+							onclick={() =>
+								noticesStore.switchOnRequirements([
+									inactiveNotice,
+								])}
+						>
+							<PowerIcon />
+							{t('notices.actions.switchOn', {
+								count: off.length,
+							})}
+						</Button>
+					{/if}
+					{#if outside.length}
+						<Button
+							variant="secondary"
+							size="xs-tall"
+							onclick={() =>
+								noticesStore.addRequirements([inactiveNotice])}
+						>
+							<PlusIcon />
+							{t('notices.actions.addToProfile', {
+								count: outside.length,
 							})}
 						</Button>
 					{/if}

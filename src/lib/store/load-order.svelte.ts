@@ -607,6 +607,24 @@ export class LoadOrderStore extends ConnectionStore {
 		return created.map((entry) => entry.id);
 	}
 
+	async insertBefore(mods: readonly Mod[], row: ModRow): Promise<void> {
+		const present = this.slotsByModId;
+		const added = mods.filter((mod) => !(mod.id in present));
+		if (!added.length) return;
+		const entries = this.entries;
+		const at = entries.indexOf(row.entry);
+		const keys = keysBetween(
+			entries[at - 1]?.position ?? null,
+			row.entry.position,
+			added.length
+		);
+		await ProfileEntry.createMany(
+			added.map((mod, offset) =>
+				this.entryFor(keys[offset], { mod_id: mod.id }, true)
+			)
+		);
+	}
+
 	async appendMods(
 		profileId: number,
 		mods: readonly Mod[],

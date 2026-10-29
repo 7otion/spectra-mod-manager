@@ -418,6 +418,8 @@ subscribeAll = "Subscribe to all"
 downloadFromNexus = { one = "Download from Nexus", other = "Download {count} from Nexus" }
 remove = "Remove from library"
 openFolder = "Open folder"
+switchOn = { one = "Switch on", other = "Switch on {count}" }
+addToProfile = { one = "Add to profile", other = "Add {count} to profile" }
 moveToFix = "Move to fix"
 moveAllToFix = "Move all to fix"
 seen = "Seen"
