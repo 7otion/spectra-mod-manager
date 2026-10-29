@@ -72,9 +72,6 @@
 					</span>
 				</span>
 			</div>
-			<p class="text-xs text-muted-foreground">
-				{t('sidebar.downloads.hint')}
-			</p>
 			<Button
 				variant="ghost"
 				size="sm"
@@ -85,9 +82,6 @@
 				{t('settings.accounts.nexus.disconnect')}
 			</Button>
 		{:else}
-			<p class="text-xs text-muted-foreground">
-				{t('sidebar.downloads.hint')}
-			</p>
 			<Button
 				variant="pink"
 				size="sm"

@@ -952,7 +952,6 @@ done = "{title} downloaded"
 show = "Show"
 nexus = "Nexus Mods"
 connected = "Connected"
-hint = "“Mod Manager Download” links on Nexus open in Spectra."
 connect = "Connect Nexus Mods"
 steamHint = "Steam Workshop items download through Steam; their progress shows in Library and Load order."
 

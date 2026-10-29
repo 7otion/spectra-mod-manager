@@ -960,7 +960,6 @@ export type MessageKey =
 	| 'shortcuts.ctrlPlus'
 	| 'sidebar.downloads.connect'
 	| 'sidebar.downloads.connected'
-	| 'sidebar.downloads.hint'
 	| 'sidebar.downloads.nexus'
 	| 'sidebar.downloads.show'
 	| 'sidebar.downloads.steamHint'
