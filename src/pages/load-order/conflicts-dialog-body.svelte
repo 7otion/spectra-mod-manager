@@ -80,8 +80,8 @@
 	);
 	const files = $derived(conflictsStore.totalsOf(mod, 'files'));
 	const rivalCounts = $derived({
-		loses: conflicts.loses.length,
-		beats: conflicts.beats.length,
+		loses: conflicts.loses.filter((rival) => rival.files > 0).length,
+		beats: conflicts.beats.filter((rival) => rival.files > 0).length,
 		superseded: [...conflicts.loses, ...conflicts.beats].filter(
 			(rival) => rival.superseded > 0
 		).length,
