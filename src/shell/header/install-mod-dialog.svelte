@@ -639,7 +639,7 @@
 						{t('library.installMod.duplicate.keepBoth')}
 					</Button>
 				{/if}
-				{#if install.currentDuplicate?.owner.folder}
+				{#if install.currentDuplicate?.owner.folder && install.currentDuplicate.owner.source !== 'steam'}
 					<Button
 						onclick={() =>
 							void install.replaceDuplicate().then(finish)}

@@ -166,7 +166,16 @@ impl Install {
         self.report(index, &item.name, InstallStep::Adding, 0, 0);
         self.check_cancelled()?;
         let folder = match &item.replace_folder {
-            Some(existing) => staged.replace_into(&self.mods_folder.resolve(existing))?,
+            Some(existing) => {
+                let existing = self.mods_folder.resolve(existing);
+                if !self.mods_folder.holds(&existing)? {
+                    return Err(AppError::Custom(format!(
+                        "{} isn't a mod folder inside the mods folder, so it can't be replaced",
+                        existing.display()
+                    )));
+                }
+                staged.replace_into(&existing)?
+            }
             None => {
                 let folder = self.mods_folder.new_mod_folder(&item.name);
                 staged.move_to(&folder)?;
