@@ -213,7 +213,7 @@ export class LibraryScanStore extends ConnectionStore {
 			});
 			if (!scan) return;
 			const scannedAt = performance.now();
-			const createdRefs = await this.applyScan(game, scan);
+			await this.applyScan(game, scan);
 			if (import.meta.env.DEV)
 				console.debug(
 					`scan ${full ? 'full' : 'light'}: rust ${Math.round(scannedAt - startedAt)} ms, store ${Math.round(performance.now() - scannedAt)} ms, ${scan.mods.length} mods, ${scan.pending_details.length} to enrich`
@@ -225,7 +225,6 @@ export class LibraryScanStore extends ConnectionStore {
 					game,
 					scanId,
 					scan.pending_details,
-					createdRefs,
 					full
 				);
 				if (enriched.isDone && full)
@@ -325,8 +324,7 @@ export class LibraryScanStore extends ConnectionStore {
 	private async applyScan(
 		game: GameEntry,
 		scan: LibraryScan
-	): Promise<ReadonlySet<string>> {
-		const createdRefs = new SvelteSet<string>();
+	): Promise<void> {
 		await Model.database.transaction(async (tx) => {
 			const known = await Mod.query()
 				.where('game_id', game.app_id)
@@ -405,11 +403,8 @@ export class LibraryScanStore extends ConnectionStore {
 					created,
 					tx
 				);
-			for (const mod of added)
-				if (mod.source === 'steam') createdRefs.add(mod.source_ref);
 			await game.row!.update({ scanned_at: now }, tx);
 		});
-		return createdRefs;
 	}
 
 	private async indexMods(game: GameEntry, scanId: symbol): Promise<void> {
@@ -450,7 +445,6 @@ export class LibraryScanStore extends ConnectionStore {
 		game: GameEntry,
 		scanId: symbol,
 		refs: readonly string[],
-		createdRefs: ReadonlySet<string>,
 		full: boolean
 	): Promise<Enriched> {
 		const enriched: Enriched = { isDone: false, isPreviewChanged: false };
@@ -476,14 +470,7 @@ export class LibraryScanStore extends ConnectionStore {
 						known_ids: knownIds,
 					}
 				);
-				if (
-					await this.applyDetails(
-						game.app_id,
-						details,
-						createdRefs,
-						library
-					)
-				)
+				if (await this.applyDetails(game.app_id, details, library))
 					enriched.isPreviewChanged = true;
 				progress = {
 					...progress,
@@ -516,7 +503,6 @@ export class LibraryScanStore extends ConnectionStore {
 	private async applyDetails(
 		gameId: number,
 		details: readonly ModDetails[],
-		createdRefs: ReadonlySet<string>,
 		library: SteamTitles
 	): Promise<boolean> {
 		let isPreviewChanged = false;
@@ -531,11 +517,14 @@ export class LibraryScanStore extends ConnectionStore {
 				.toArray(tx);
 			const byRef = Map.groupBy(mods, (mod) => mod.source_ref);
 			const detailed: { mod: Mod; steam: SteamDetails }[] = [];
+			const tagged: { mod: Mod; names: string[] }[] = [];
 			for (const { source_ref, steam } of details) {
 				const mod = byRef.get(source_ref)?.[0];
 				if (!mod) continue;
 				if (mod.preview_url !== steam.preview_url)
 					isPreviewChanged = true;
+				if (mod.seen_updated_at === null)
+					tagged.push({ mod, names: steam.tags });
 				mod.fill({
 					...LibraryScanStore.steamColumns(steam),
 					...(mod.seen_updated_at === null && {
@@ -548,13 +537,7 @@ export class LibraryScanStore extends ConnectionStore {
 				detailed.map(({ mod }) => mod),
 				tx
 			);
-			await this.#tagsStore.applyTags(
-				gameId,
-				detailed
-					.filter(({ mod }) => createdRefs.has(mod.source_ref))
-					.map(({ mod, steam }) => ({ mod, names: steam.tags })),
-				tx
-			);
+			await this.#tagsStore.applyTags(gameId, tagged, tx);
 			await LibraryScanStore.saveSteamDependencies(detailed, library, tx);
 		});
 		return isPreviewChanged;
