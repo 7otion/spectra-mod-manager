@@ -361,6 +361,10 @@ watches = "What Notices watches"
 name = "Missing requirements"
 description = "A mod needs another mod that is not in your library. Clears itself when the requirement arrives."
 
+[notices.categories.inactive]
+name = "Inactive requirements"
+description = "A mod that is on needs a mod from your library that is switched off or not in this profile. Clears itself when the requirement loads."
+
 [notices.categories.broken]
 name = "Missing or broken"
 description = "A mod's folder is gone or cannot be used. Clears itself when the folder is back or the mod is removed."
@@ -386,6 +390,9 @@ missing = "Needs {title}, which is not in your library"
 needs = "Needs {title}"
 mustLoadAfter = "Must load after"
 missingMore = "Needs {title} and {count} more, not in your library"
+inactiveOff = "Needs {title}, which is switched off"
+inactiveNotInProfile = "Needs {title}, which is not in this profile"
+inactiveMore = "Needs {title} and {count} more, not loaded"
 gone = "Gone from disk · {problem}"
 broken = "Can't be used · {problem}"
 order = "Must load after {title} {number}"
@@ -397,6 +404,7 @@ subscribing = "Subscribing to {title}"
 
 [notices.resolved]
 missing = "Resolved, the requirement is in your library"
+inactive = "Resolved, the requirement loads"
 broken = "Resolved"
 order = "Fixed, now loads after {title}"
 duplicate = "Resolved"

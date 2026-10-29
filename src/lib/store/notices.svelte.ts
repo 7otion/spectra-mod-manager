@@ -21,10 +21,12 @@ import {
 	LoadOrderStore,
 	ProfilesStore,
 	WorkshopDownloadsStore,
+	type ModRow,
 } from '@/lib/store';
 
 export const NOTICE_CATEGORIES = [
 	'missing',
+	'inactive',
 	'broken',
 	'order',
 	'duplicate',
@@ -47,6 +49,7 @@ export type NoticeCategoryRule = {
 export const NOTICE_CATEGORY_RULES: Record<NoticeCategory, NoticeCategoryRule> =
 	{
 		missing: { group: 'action', scope: 'library', isCounted: true },
+		inactive: { group: 'action', scope: 'profile', isCounted: true },
 		broken: { group: 'action', scope: 'library', isCounted: true },
 		order: { group: 'action', scope: 'profile', isCounted: true },
 		duplicate: { group: 'action', scope: 'profile', isCounted: true },
@@ -62,6 +65,16 @@ type NoticeBase = {
 export type MissingNotice = NoticeBase & {
 	category: 'missing';
 	requirements: readonly ModDependency[];
+};
+
+export type InactiveRequirement = {
+	mod: Mod;
+	slot: ModRow | null;
+};
+
+export type InactiveNotice = NoticeBase & {
+	category: 'inactive';
+	requirements: readonly InactiveRequirement[];
 };
 
 export type BrokenNotice = NoticeBase & {
@@ -101,6 +114,7 @@ export type NexusNotice = NoticeBase & {
 
 export type Notice =
 	| MissingNotice
+	| InactiveNotice
 	| BrokenNotice
 	| OrderNotice
 	| DuplicateNotice
@@ -166,6 +180,38 @@ export class NoticesStore extends ConnectionStore {
 			];
 		})
 	);
+	readonly #inactive = $derived.by((): InactiveNotice[] => {
+		const slots = this.#loadOrderStore.slotsByModId;
+		return this.#loadOrderStore.modRows.flatMap((slot) => {
+			if (!slot.isEnabled || slots[slot.mod.id] !== slot) return [];
+			const byModId: Record<number, InactiveRequirement> = {};
+			for (const { dependency, mod } of this.#libraryStore.requirementsOf(
+				slot.mod
+			)) {
+				if (
+					!mod ||
+					mod === slot.mod ||
+					mod.isBroken ||
+					dependency.optional ||
+					dependency.isExternal
+				)
+					continue;
+				const required = slots[mod.id] ?? null;
+				if (required?.isEnabled) continue;
+				byModId[mod.id] = { mod, slot: required };
+			}
+			const requirements = Object.values(byModId);
+			if (!requirements.length) return [];
+			return [
+				{
+					key: `inactive:${slot.mod.id}`,
+					category: 'inactive',
+					mod: slot.mod,
+					requirements,
+				},
+			];
+		});
+	});
 	readonly #broken = $derived.by((): BrokenNotice[] =>
 		this.#libraryStore.list.flatMap((mod) =>
 			mod.isBroken
@@ -267,6 +313,7 @@ export class NoticesStore extends ConnectionStore {
 
 	readonly #all = $derived<readonly Notice[]>([
 		...this.#missing,
+		...this.#inactive,
 		...this.#broken,
 		...this.#order,
 		...this.#duplicate,

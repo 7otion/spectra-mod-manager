@@ -3,6 +3,7 @@ import {
 	CIRCLE_ALERT,
 	CIRCLE_ARROW_UP,
 	COPY,
+	PUZZLE,
 	REFRESH_CW,
 	UNLINK,
 	type IconNode,
@@ -17,6 +18,7 @@ export type NoticeCategoryLook = {
 export const NOTICE_CATEGORY_LOOKS: Record<NoticeCategory, NoticeCategoryLook> =
 	{
 		missing: { icon: UNLINK, color: 'var(--st-missing)' },
+		inactive: { icon: PUZZLE, color: 'var(--st-warn)' },
 		broken: { icon: CIRCLE_ALERT, color: 'var(--st-missing)' },
 		order: { icon: ARROW_UP_DOWN, color: 'var(--st-lose)' },
 		duplicate: { icon: COPY, color: 'var(--st-lose)' },

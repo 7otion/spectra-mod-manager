@@ -61,6 +61,8 @@
 		switch (notice.category) {
 			case 'missing':
 				return t('notices.resolved.missing');
+			case 'inactive':
+				return t('notices.resolved.inactive');
 			case 'broken':
 				return t('notices.resolved.broken');
 			case 'order':

@@ -3,13 +3,27 @@
 	import ListOrderedIcon from '@lucide/svelte/icons/list-ordered';
 
 	import { formatWhen, problemText, t } from '@/lib/i18n';
+	import type { MessageKey } from '@/lib/i18n/message-key';
 	import Message from '@/lib/i18n/message.svelte';
 	import { icon } from '@/lib/mod-table/row-icons.svelte';
-	import type { Notice, NoticeCategory, NoticeScope } from '@/lib/store';
+	import type {
+		InactiveNotice,
+		Notice,
+		NoticeCategory,
+		NoticeScope,
+	} from '@/lib/store';
 
 	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
 
 	export { categoryIcon, reason, scopeChip };
+
+	function inactiveReasonKey(notice: InactiveNotice): MessageKey {
+		if (notice.requirements.length > 1)
+			return 'notices.reason.inactiveMore';
+		return notice.requirements[0].slot
+			? 'notices.reason.inactiveOff'
+			: 'notices.reason.inactiveNotInProfile';
+	}
 </script>
 
 {#snippet categoryIcon(category: NoticeCategory, className: string)}
@@ -47,6 +61,19 @@
 					t('modDetails.dependencies.unknownTitle', {
 						id: first.required_ref,
 					}),
+				count: notice.requirements.length - 1,
+			}}
+		>
+			{#snippet value(text)}
+				{@render bold(text)}
+			{/snippet}
+		</Message>
+	{:else if notice.category === 'inactive'}
+		{@const [first] = notice.requirements}
+		<Message
+			key={inactiveReasonKey(notice)}
+			values={{
+				title: first.mod.displayTitle,
 				count: notice.requirements.length - 1,
 			}}
 		>
