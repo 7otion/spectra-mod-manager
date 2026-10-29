@@ -171,6 +171,11 @@
 			</Dialog.Footer>
 		{:else if importer.step === 'preview' && importer.shared}
 			<div class="flex flex-col gap-4">
+				{#if importer.error}
+					<p class="text-sm text-status-missing">
+						{t(`profiles.import.errors.${importer.error}`)}
+					</p>
+				{/if}
 				{#if importer.isOtherGame}
 					<p
 						class="flex items-start gap-2 text-sm text-status-missing"
