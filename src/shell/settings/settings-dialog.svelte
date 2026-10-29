@@ -6,7 +6,7 @@
 	import * as Dialog from '@/components/ui/dialog';
 
 	import { t } from '@/lib/i18n';
-	import type { MessageKey } from '@/lib/i18n/message-key';
+	import { GamesStore, SchemasStore } from '@/lib/store';
 	import { cn } from '@/lib/utils';
 
 	import AboutCard from './about-card.svelte';
@@ -14,39 +14,57 @@
 	import DisplayCard from './display-card.svelte';
 	import FoldersCard from './folders-card.svelte';
 	import ImportCard from './import-card.svelte';
+	import SeriesCard from './series-card.svelte';
+
+	type Section = {
+		id: string;
+		label: string;
+		card: Component;
+	};
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
-	const SECTIONS: {
-		id: string;
-		labelKey: MessageKey;
-		card: Component;
-	}[] = [
-		{
-			id: 'folders',
-			labelKey: 'settings.sections.folders',
-			card: FoldersCard,
-		},
-		{
-			id: 'display',
-			labelKey: 'settings.sections.display',
-			card: DisplayCard,
-		},
-		{
-			id: 'accounts',
-			labelKey: 'settings.sections.accounts',
-			card: AccountsCard,
-		},
-		{
-			id: 'import',
-			labelKey: 'settings.sections.import',
-			card: ImportCard,
-		},
-		{ id: 'about', labelKey: 'settings.sections.about', card: AboutCard },
-	];
+	const gamesStore = GamesStore.get();
+	const schemasStore = SchemasStore.get();
+
+	const sections = $derived.by((): Section[] => {
+		const series = schemasStore.isSupported
+			? gamesStore.current?.series
+			: undefined;
+		return [
+			{
+				id: 'folders',
+				label: t('settings.sections.folders'),
+				card: FoldersCard,
+			},
+			{
+				id: 'display',
+				label: t('settings.sections.display'),
+				card: DisplayCard,
+			},
+			{
+				id: 'accounts',
+				label: t('settings.sections.accounts'),
+				card: AccountsCard,
+			},
+			...(series
+				? [{ id: 'series', label: series, card: SeriesCard }]
+				: []),
+			{
+				id: 'import',
+				label: t('settings.sections.import'),
+				card: ImportCard,
+			},
+			{
+				id: 'about',
+				label: t('settings.sections.about'),
+				card: AboutCard,
+			},
+		];
+	});
 
 	let viewport = $state<HTMLElement | null>(null);
-	let activeId = $state(SECTIONS[0].id);
+	let activeId = $state('folders');
 	let isJumping = false;
 
 	$effect(() => {
@@ -99,7 +117,7 @@
 			aria-label={t('settings.sectionsLabel')}
 			class="flex w-56 shrink-0 flex-col gap-px border-r bg-tone-1 px-2 py-4"
 		>
-			{#each SECTIONS as section (section.id)}
+			{#each sections as section (section.id)}
 				{@const isActive = section.id === activeId}
 				<Button
 					variant="ghost"
@@ -111,7 +129,7 @@
 					)}
 				>
 					{@render diamond(isActive)}
-					{t(section.labelKey)}
+					{section.label}
 				</Button>
 			{/each}
 		</nav>
@@ -128,7 +146,7 @@
 
 			<div class="min-h-0 flex-1 overflow-y-auto" bind:this={viewport}>
 				<div class="flex flex-col gap-4 px-6 pb-6">
-					{#each SECTIONS as section (section.id)}
+					{#each sections as section (section.id)}
 						<section
 							data-section={section.id}
 							class={[

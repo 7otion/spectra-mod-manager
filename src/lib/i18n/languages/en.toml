@@ -975,16 +975,15 @@ description = "Talks to Steam for workshop features, without keeping your game m
 updating = "Updating…"
 updateTo = "Update to v{version}"
 
-[settings.accounts.schemas]
-title = "Table schemas"
-description = "The game's table definitions from the community schema repository, needed for record conflicts. Checked daily and updated on their own."
-unavailable = "Not available for this game"
+[settings.recordConflicts]
+title = "Record conflicts"
+description = "Finding mods that change the same game data, such as a unit's stats or a building's cost, needs a description of the game's data, kept by the RPFM community. Checked daily and updated on its own."
 download = "Download"
 downloaded = "Downloaded {date} · {size}"
 update = "Update"
 check = "Check now"
 updating = "Downloading…"
-remove = "Remove the table schema"
+remove = "Remove the record conflict data"
 
 # RPFM is Rusted PackFile Manager, a tool for editing .pack files.
 [settings.import]
