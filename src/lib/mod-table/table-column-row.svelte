@@ -18,6 +18,9 @@
 
 	let { layout, column, index }: Props = $props();
 
+	const id = $props.id();
+	const isLocked = $derived(column.key === 'mod');
+
 	const sortable = createSortable({
 		get id() {
 			return column.key;
@@ -51,16 +54,24 @@
 		<GripVerticalIcon class="size-4" />
 	</span>
 	<Checkbox
+		{id}
 		checked={column.isVisible}
-		disabled={column.key === 'mod'}
+		disabled={isLocked}
 		aria-label={t('modTable.settings.show', {
 			column: t(MOD_COLUMN_SPECS[column.key].labelKey),
 		})}
 		onCheckedChange={(isChecked) =>
 			layout.setVisible(column.key, isChecked)}
 	/>
-	<span class={cn(!column.isVisible && 'text-muted-foreground')}>
+	<label
+		for={id}
+		class={cn(
+			'select-none',
+			!isLocked && 'cursor-pointer',
+			!column.isVisible && 'text-muted-foreground'
+		)}
+	>
 		{t(MOD_COLUMN_SPECS[column.key].labelKey)}
-	</span>
+	</label>
 	<span class="font-mono text-xs text-muted-foreground">{widthLabel}</span>
 </li>
