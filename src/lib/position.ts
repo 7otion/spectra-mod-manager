@@ -76,8 +76,13 @@ export function spreadKeys(count: number): string[] {
 
 export function rekeyOrder<Id>(ordered: readonly Keyed<Id>[]): Map<Id, string> {
 	const changes = new Map<Id, string>();
+	const taken = ordered.map((item) => item.key).sort(compareKeys);
 	if (ordered.some((item) => item.key.length > MAX_KEY_LENGTH)) {
-		const keys = spreadKeys(ordered.length);
+		const keys = freeKeys(
+			spreadKeys(ordered.length * 2),
+			taken,
+			ordered.length
+		);
 		ordered.forEach((item, index) => changes.set(item.id, keys[index]));
 		return changes;
 	}
@@ -93,7 +98,16 @@ export function rekeyOrder<Id>(ordered: readonly Keyed<Id>[]): Map<Id, string> {
 		let end = index;
 		while (end < ordered.length && !kept.has(end)) end++;
 		const next = end < ordered.length ? ordered[end].key : null;
-		const keys = keysBetween(previous, next, end - index);
+		const count = end - index;
+		const keys = freeKeys(
+			keysBetween(
+				previous,
+				next,
+				count + takenBetween(taken, previous, next)
+			),
+			taken,
+			count
+		);
 		for (let offset = 0; offset < keys.length; offset++)
 			changes.set(ordered[index + offset].id, keys[offset]);
 		previous = keys.at(-1) ?? previous;
@@ -129,6 +143,54 @@ function longestIncreasingRun(keys: readonly string[]): Set<number> {
 	for (let index = tails.at(-1) ?? -1; index >= 0; index = previous[index])
 		kept.add(index);
 	return kept;
+}
+
+function freeKeys(
+	candidates: readonly string[],
+	taken: readonly string[],
+	count: number
+): string[] {
+	const free = candidates.filter((key) => !isTaken(taken, key));
+	return Array.from(
+		{ length: count },
+		(_, index) => free[Math.floor((index * free.length) / count)]
+	);
+}
+
+function takenBetween(
+	taken: readonly string[],
+	a: string | null,
+	b: string | null
+): number {
+	const low = a === null ? 0 : firstAfter(taken, a);
+	const high = b === null ? taken.length : firstAtOrAfter(taken, b);
+	return Math.max(high - low, 0);
+}
+
+function isTaken(taken: readonly string[], key: string): boolean {
+	return taken[firstAtOrAfter(taken, key)] === key;
+}
+
+function firstAtOrAfter(sorted: readonly string[], key: string): number {
+	let low = 0;
+	let high = sorted.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (sorted[middle] < key) low = middle + 1;
+		else high = middle;
+	}
+	return low;
+}
+
+function firstAfter(sorted: readonly string[], key: string): number {
+	let low = 0;
+	let high = sorted.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (sorted[middle] <= key) low = middle + 1;
+		else high = middle;
+	}
+	return low;
 }
 
 function midpoint(a: string, b: string | null): string {
