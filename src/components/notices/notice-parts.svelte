@@ -81,6 +81,25 @@
 				{/if}
 			{/snippet}
 		</Message>
+	{:else if notice.category === 'duplicate'}
+		<Message
+			key="notices.reason.duplicate"
+			values={{
+				name: notice.name,
+				count: notice.slots.length,
+				numbers: notice.slots
+					.map((slot) => t('notices.number', { number: slot.number }))
+					.join(', '),
+			}}
+		>
+			{#snippet value(text, name)}
+				{#if name === 'numbers'}
+					<span class="font-mono text-foreground-2">{text}</span>
+				{:else}
+					{@render bold(text)}
+				{/if}
+			{/snippet}
+		</Message>
 	{:else if notice.category === 'nexus'}
 		{t('notices.reason.nexus', {
 			version: notice.version ?? '?',

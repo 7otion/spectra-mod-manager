@@ -14,6 +14,16 @@
 		['path', { d: 'm16 12-4-4-4 4' }],
 		['path', { d: 'M12 16V8' }],
 	];
+	export const COPY: IconNode = [
+		[
+			'rect',
+			{ width: '14', height: '14', x: '8', y: '8', rx: '2', ry: '2' },
+		],
+		[
+			'path',
+			{ d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' },
+		],
+	];
 	export const LINK: IconNode = [
 		[
 			'path',

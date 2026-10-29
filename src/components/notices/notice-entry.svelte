@@ -50,11 +50,13 @@
 	const isWorking = $derived(
 		notice.category === 'missing' && noticesStore.isWorking(notice)
 	);
-	const rightLabel = $derived(
-		notice.category === 'order'
-			? t('notices.number', { number: notice.number })
-			: t(`library.sources.${mod.source}`)
-	);
+	const rightLabel = $derived.by(() => {
+		if (notice.category === 'order')
+			return t('notices.number', { number: notice.number });
+		if (notice.category === 'duplicate')
+			return t('notices.number', { number: notice.slots[0].number });
+		return t(`library.sources.${mod.source}`);
+	});
 	const resolvedText = $derived.by(() => {
 		switch (notice.category) {
 			case 'missing':
@@ -65,6 +67,8 @@
 				return t('notices.resolved.order', {
 					title: notice.requirement.displayTitle,
 				});
+			case 'duplicate':
+				return t('notices.resolved.duplicate');
 			case 'steam':
 				return t('notices.resolved.steam');
 			case 'nexus':
@@ -221,6 +225,27 @@
 						<ArrowUpDownIcon />
 						{t('notices.actions.moveToFix')}
 					</Button>
+				{:else if notice.category === 'duplicate'}
+					{#each notice.slots as slot (slot.mod.id)}
+						<Button
+							variant="secondary"
+							size="xs-tall"
+							onclick={() =>
+								noticesStore.locateMod(
+									slot.mod.id,
+									NOTICE_CATEGORY_LOOKS.duplicate.color,
+									'/load-order'
+								)}
+						>
+							{@render sourceIcon(slot.mod.source, 14)}
+							<LocateIcon />
+							{t('notices.actions.showNumber', {
+								number: t('notices.number', {
+									number: slot.number,
+								}),
+							})}
+						</Button>
+					{/each}
 				{:else if notice.category === 'nexus'}
 					<Button
 						variant="secondary"
@@ -248,19 +273,21 @@
 						{t('notices.actions.seen')}
 					</Button>
 				{/if}
-				<Button
-					variant="ghost"
-					size="xs-tall"
-					class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
-					onclick={() =>
-						noticesStore.locate(
-							notice,
-							NOTICE_CATEGORY_LOOKS[notice.category].color
-						)}
-				>
-					<LocateIcon />
-					{t('notices.actions.showInTable')}
-				</Button>
+				{#if notice.category !== 'duplicate'}
+					<Button
+						variant="ghost"
+						size="xs-tall"
+						class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
+						onclick={() =>
+							noticesStore.locate(
+								notice,
+								NOTICE_CATEGORY_LOOKS[notice.category].color
+							)}
+					>
+						<LocateIcon />
+						{t('notices.actions.showInTable')}
+					</Button>
+				{/if}
 			</span>
 		{/if}
 	</span>

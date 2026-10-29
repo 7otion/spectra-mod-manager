@@ -369,6 +369,10 @@ description = "A mod's folder is gone or cannot be used. Clears itself when the 
 name = "Order violations"
 description = "A requirement sits on the wrong side of the mod that needs it in this profile. Clears itself when the order changes."
 
+[notices.categories.duplicate]
+name = "Same file twice"
+description = "Two mods in this profile have the same file name, so the game can only load one of them. Clears itself when one of them leaves the profile."
+
 [notices.categories.nexus]
 name = "Nexus update available"
 description = "A newer file is on Nexus for a mod you installed from there."
@@ -385,6 +389,7 @@ missingMore = "Needs {title} and {count} more, not in your library"
 gone = "Gone from disk · {problem}"
 broken = "Can't be used · {problem}"
 order = "Must load after {title} {number}"
+duplicate = "{name} is in this profile {count} times: {numbers}"
 orderGame = "The mod itself names {title} as a dependency, so the game may load {title} first on its own. Conflict numbers between the two may not be what the game does."
 steam = "Steam updated it {when}"
 nexus = "v{version} is on Nexus, you have v{installed}"
@@ -394,6 +399,7 @@ subscribing = "Subscribing to {title}"
 missing = "Resolved, the requirement is in your library"
 broken = "Resolved"
 order = "Fixed, now loads after {title}"
+duplicate = "Resolved"
 steam = "Marked as seen"
 nexus = "Marked as seen"
 
@@ -409,6 +415,7 @@ moveAllToFix = "Move all to fix"
 seen = "Seen"
 markAllSeen = "Mark all as seen"
 showInTable = "Show in table"
+showNumber = "Show {number} in table"
 openOnNexus = "Open on Nexus"
 
 [notices.steam]

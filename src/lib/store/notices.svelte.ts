@@ -27,6 +27,7 @@ export const NOTICE_CATEGORIES = [
 	'missing',
 	'broken',
 	'order',
+	'duplicate',
 	'nexus',
 	'steam',
 ] as const;
@@ -48,6 +49,7 @@ export const NOTICE_CATEGORY_RULES: Record<NoticeCategory, NoticeCategoryRule> =
 		missing: { group: 'action', scope: 'library', isCounted: true },
 		broken: { group: 'action', scope: 'library', isCounted: true },
 		order: { group: 'action', scope: 'profile', isCounted: true },
+		duplicate: { group: 'action', scope: 'profile', isCounted: true },
 		nexus: { group: 'action', scope: 'library', isCounted: true },
 		steam: { group: 'know', scope: 'library', isCounted: false },
 	};
@@ -75,6 +77,17 @@ export type OrderNotice = NoticeBase & {
 	requirementNumber: number;
 };
 
+export type DuplicateSlot = {
+	mod: Mod;
+	number: number;
+};
+
+export type DuplicateNotice = NoticeBase & {
+	category: 'duplicate';
+	name: string;
+	slots: readonly DuplicateSlot[];
+};
+
 export type SteamNotice = NoticeBase & {
 	category: 'steam';
 	updatedAt: Date;
@@ -87,7 +100,12 @@ export type NexusNotice = NoticeBase & {
 };
 
 export type Notice =
-	MissingNotice | BrokenNotice | OrderNotice | SteamNotice | NexusNotice;
+	| MissingNotice
+	| BrokenNotice
+	| OrderNotice
+	| DuplicateNotice
+	| SteamNotice
+	| NexusNotice;
 
 export type NoticesTab = 'all' | NoticeGroup;
 
@@ -195,6 +213,28 @@ export class NoticesStore extends ConnectionStore {
 			return Object.values(byRequirement);
 		});
 	});
+	readonly #duplicate = $derived.by((): DuplicateNotice[] => {
+		const slots = Object.values(this.#loadOrderStore.slotsByModId).filter(
+			(slot) => slot.mod.game_ref !== null && !slot.mod.isMissing
+		);
+		const byName = Map.groupBy(slots, (slot) =>
+			slot.mod.game_ref!.toLowerCase()
+		);
+		return [...byName.values()].flatMap((shared) => {
+			if (shared.length < 2) return [];
+			const sorted = shared.toSorted((a, b) => a.number - b.number);
+			const [first] = sorted;
+			return [
+				{
+					key: `duplicate:${first.mod.id}`,
+					category: 'duplicate',
+					mod: first.mod,
+					name: first.mod.game_ref!,
+					slots: sorted.map(({ mod, number }) => ({ mod, number })),
+				},
+			];
+		});
+	});
 	readonly #nexus = $derived.by((): NexusNotice[] =>
 		this.#libraryStore.list.flatMap((mod) =>
 			mod.source === 'nexus' && mod.hasUnseenUpdate && !mod.isBroken
@@ -229,6 +269,7 @@ export class NoticesStore extends ConnectionStore {
 		...this.#missing,
 		...this.#broken,
 		...this.#order,
+		...this.#duplicate,
 		...this.#nexus,
 		...this.#steam,
 	]);
@@ -282,9 +323,13 @@ export class NoticesStore extends ConnectionStore {
 			}
 		}
 	});
-	readonly #byModId = $derived(
-		Map.groupBy(this.list, (notice) => notice.mod.id)
-	);
+	readonly #byModId = $derived.by(() => {
+		const byModId: Record<number, Notice[]> = {};
+		for (const notice of this.list)
+			for (const mod of NoticesStore.modsOf(notice))
+				(byModId[mod.id] ??= []).push(notice);
+		return byModId;
+	});
 	readonly counts = $derived(NoticesStore.countBy(this.list));
 	readonly badgeCount = $derived(
 		NOTICE_CATEGORIES.filter(
@@ -308,7 +353,8 @@ export class NoticesStore extends ConnectionStore {
 		if (!filterMod && !query) return this.list;
 		return this.list.filter(
 			(notice) =>
-				(!filterMod || notice.mod === filterMod) &&
+				(!filterMod ||
+					NoticesStore.modsOf(notice).includes(filterMod)) &&
 				(!query ||
 					this.#libraryStore.searchTextOf(notice.mod).includes(query))
 		);
@@ -323,7 +369,7 @@ export class NoticesStore extends ConnectionStore {
 	);
 
 	noticesOf(mod: Mod): readonly Notice[] {
-		return this.#byModId.get(mod.id) ?? NO_NOTICES;
+		return this.#byModId[mod.id] ?? NO_NOTICES;
 	}
 
 	flagsOf(mod: Mod): NoticeCategory[] {
@@ -457,6 +503,12 @@ export class NoticesStore extends ConnectionStore {
 				notice.category === 'steam' ? [notice.mod] : []
 			)
 		);
+	}
+
+	static modsOf(notice: Notice): readonly Mod[] {
+		return notice.category === 'duplicate'
+			? notice.slots.map((slot) => slot.mod)
+			: [notice.mod];
 	}
 
 	static categoriesIn(group: NoticeGroup): NoticeCategory[] {
