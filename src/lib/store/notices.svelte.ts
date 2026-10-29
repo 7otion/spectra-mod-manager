@@ -183,14 +183,14 @@ export class NoticesStore extends ConnectionStore {
 	readonly #order = $derived.by((): OrderNotice[] => {
 		const slots = this.#loadOrderStore.slotsByModId;
 		return this.#loadOrderStore.modRows.flatMap((slot) => {
-			if (!slot.isEnabled || slots[slot.mod.id] !== slot) return [];
+			if (slots[slot.mod.id] !== slot) return [];
 			const byRequirement: Record<number, OrderNotice> = {};
 			for (const { dependency, mod } of this.#libraryStore.requirementsOf(
 				slot.mod
 			)) {
 				const required = mod ? slots[mod.id] : undefined;
 				if (
-					!required?.isEnabled ||
+					!required ||
 					required.mod === slot.mod ||
 					required.number < slot.number
 				)
