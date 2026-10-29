@@ -10,7 +10,6 @@ use crate::time::unix_seconds;
 
 pub mod check_schema_update;
 pub mod install_schema;
-pub mod remove_schema;
 pub mod schema_status;
 
 const FOLDER: &str = "schemas";

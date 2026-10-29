@@ -1,6 +1,5 @@
 <script lang="ts">
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import XIcon from '@lucide/svelte/icons/x';
 
 	import { Button } from '@/components/ui/button';
 	import * as Card from '@/components/ui/card';
@@ -68,14 +67,6 @@
 							{t('settings.recordConflicts.check')}
 						</Button>
 					{/if}
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={t('settings.recordConflicts.remove')}
-						onclick={() => schemasStore.remove()}
-					>
-						<XIcon />
-					</Button>
 				{:else}
 					<Button
 						variant="secondary"

@@ -123,7 +123,6 @@ pub fn run() {
             s7forge::s7forge_version::s7forge_version,
             schemas::check_schema_update::check_schema_update,
             schemas::install_schema::install_schema,
-            schemas::remove_schema::remove_schema,
             schemas::schema_status::schema_status,
             saves::delete_save::delete_save,
             saves::list_saves::list_saves,

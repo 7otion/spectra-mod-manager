@@ -945,7 +945,6 @@ export type MessageKey =
 	| 'settings.recordConflicts.description'
 	| 'settings.recordConflicts.download'
 	| 'settings.recordConflicts.downloaded'
-	| 'settings.recordConflicts.remove'
 	| 'settings.recordConflicts.title'
 	| 'settings.recordConflicts.update'
 	| 'settings.recordConflicts.updating'

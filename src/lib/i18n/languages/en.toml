@@ -983,7 +983,6 @@ downloaded = "Downloaded {date} · {size}"
 update = "Update"
 check = "Check now"
 updating = "Downloading…"
-remove = "Remove the record conflict data"
 
 # RPFM is Rusted PackFile Manager, a tool for editing .pack files.
 [settings.import]

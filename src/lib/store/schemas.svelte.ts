@@ -121,19 +121,6 @@ export class SchemasStore extends Store {
 		}
 	}
 
-	async remove(): Promise<void> {
-		const game = this.game;
-		if (!game) return;
-		await invoke('remove_schema', { app_id: game.app_id });
-		await this.#uiStateStore.set(
-			SchemasStore.updateField(game.app_id),
-			false
-		);
-		await this.refresh(game.app_id);
-		if (this.game?.app_id === game.app_id)
-			void this.#libraryScanStore().scan();
-	}
-
 	async checkUpdate(force = false): Promise<void> {
 		const game = this.game;
 		if (!game || !this.installed || this.isChecking || this.isInstalling)
