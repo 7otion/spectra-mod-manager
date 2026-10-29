@@ -77,13 +77,6 @@ export class ProfileImport {
 			(mod) => mod.game_ref!.toLowerCase()
 		)
 	);
-	readonly #modsByNexusId = $derived(
-		Map.groupBy(
-			this.#libraryStore.list.filter((mod) => mod.nexus_mod_id !== null),
-			(mod) => mod.nexus_mod_id!
-		)
-	);
-
 	readonly rows = $derived.by((): SharedModRow[] => {
 		if (!this.shared) return [];
 		const seen: Record<string, true> = {};
@@ -349,13 +342,10 @@ export class ProfileImport {
 	}
 
 	private matchOf(shared: SharedMod): Mod | null {
-		const direct =
-			shared.source === 'nexus' && shared.nexus_mod_id !== null
-				? this.#modsByNexusId.get(shared.nexus_mod_id)?.[0]
-				: this.#libraryStore.modBySource(
-						shared.source,
-						shared.source_ref
-					);
+		const direct = this.#libraryStore.modBySource(
+			shared.source,
+			shared.source_ref
+		);
 		if (direct) return direct;
 		if (shared.game_ref === null) return null;
 		return (
