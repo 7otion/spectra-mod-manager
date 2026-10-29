@@ -763,14 +763,31 @@ export class LoadOrderStore extends ConnectionStore {
 		rows: readonly LoadOrderRow[],
 		number: number
 	): Promise<void> {
-		await this.moveUnits(rows, (rest) => {
-			let counted = 0;
-			for (const [index, row] of rest.entries()) {
-				if (counted >= number - 1) return index;
-				counted += LoadOrderStore.modCountOf(row);
+		const hidden = this.#hiddenBySection;
+		const moved = Map.groupBy(
+			rows.flatMap((row) => [row.entry, ...(hidden[row.entry.id] ?? [])]),
+			(entry) => entry.id
+		);
+		if (!moved.size) return;
+		const units = this.#units;
+		const rest = units.filter((unit) => !moved.has(unit.entry.id));
+		let counted = 0;
+		let at = rest.length;
+		for (const [index, unit] of rest.entries()) {
+			if (counted >= number - 1) {
+				at = index;
+				break;
 			}
-			return rest.length;
-		});
+			counted += LoadOrderStore.modCountOf(unit);
+		}
+		const kept = rest.map((unit) => unit.entry);
+		await this.rekey([
+			...kept.slice(0, at),
+			...units
+				.filter((unit) => moved.has(unit.entry.id))
+				.map((unit) => unit.entry),
+			...kept.slice(at),
+		]);
 	}
 
 	async linkGroup(group: Group, profile = this.profile!): Promise<void> {
@@ -943,13 +960,10 @@ export class LoadOrderStore extends ConnectionStore {
 		return [entries[at - 1] ?? null, row.entry];
 	}
 
-	private static modCountOf(row: LoadOrderRow): number {
-		if (row.kind === 'mod') return 1;
-		if (row.kind === 'group')
-			return row.entry.collapsed ? row.members.length : 0;
-		if (row.kind === 'separator')
-			return row.entry.collapsed ? row.mods.length : 0;
-		return 0;
+	private static modCountOf(unit: Unit): number {
+		const [head] = unit.rows;
+		if (head.kind === 'mod') return 1;
+		return head.kind === 'group' ? head.members.length : 0;
 	}
 
 	private static count(
