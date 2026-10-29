@@ -11,6 +11,15 @@ const CONFIG_FILE = join(ROOT, 'src-tauri', 'tauri.conf.json');
 const CHANGELOG_FILE = join(ROOT, 'CHANGELOG.md');
 const KEYS_DIR = join(Bun.env.USERPROFILE ?? '', '.tauri');
 const ITEM = /^[-*]\s+(.+)$/;
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const VERSION_FILES = [
+	{ path: CONFIG_FILE, field: /("version":\s*")([^"]+)(")/ },
+	{ path: join(ROOT, 'package.json'), field: /("version":\s*")([^"]+)(")/ },
+	{
+		path: join(ROOT, 'src-tauri', 'Cargo.toml'),
+		field: /^(version\s*=\s*")([^"]+)(")/m,
+	},
+];
 const BUNDLE_DIR = join(
 	ROOT,
 	'src-tauri',
@@ -30,6 +39,31 @@ class Release {
 
 	static async read(): Promise<Release> {
 		return new Release(await Bun.file(CONFIG_FILE).json());
+	}
+
+	static async prepareBuild(): Promise<boolean> {
+		const current = (await Release.read()).#config.version;
+		const answer = prompt(`Version to build:`, current)?.trim() || current;
+		if (!VERSION.test(answer))
+			throw new Error(
+				`"${answer}" is not a version like 1.0.0 or 1.0.0-beta.2.`
+			);
+		if (answer !== current) await Release.setVersion(answer);
+		if ((await Release.changelogOf(answer)).length) return true;
+		return confirm(
+			`CHANGELOG.md has no "## ${answer}" with "- " items, so the update shows no changelog. Build anyway?`
+		);
+	}
+
+	private static async setVersion(version: string): Promise<void> {
+		for (const { path, field } of VERSION_FILES) {
+			const file = Bun.file(path);
+			const text = await file.text();
+			if (!field.test(text))
+				throw new Error(`No version field found in ${path}.`);
+			await Bun.write(path, text.replace(field, `$1${version}$3`));
+			console.log(`${path}: ${version}`);
+		}
 	}
 
 	async sign(): Promise<void> {
@@ -140,10 +174,11 @@ const command = args[0];
 if (command === 'sign') await (await Release.read()).sign();
 else if (command === 'manifest') await (await Release.read()).writeManifest();
 else {
+	const isRelease = command === 'build' && !args.includes('--debug');
+	if (isRelease && !(await Release.prepareBuild())) process.exit(0);
 	const tauri = Bun.spawnSync(['tauri', ...args], {
 		stdio: ['inherit', 'inherit', 'inherit'],
 	});
 	if (tauri.exitCode !== 0) process.exit(tauri.exitCode ?? 1);
-	if (command === 'build' && !args.includes('--debug'))
-		await (await Release.read()).writeManifest();
+	if (isRelease) await (await Release.read()).writeManifest();
 }
