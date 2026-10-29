@@ -1,5 +1,6 @@
 import { ConnectionStore, Model } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
+import { untrack } from 'svelte';
 
 import { t } from '@/lib/i18n';
 import { Mod } from '@/lib/models';
@@ -89,6 +90,7 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 	#needsScan = false;
 	#isStopping = $state(false);
 	#failedPolls = $state(0);
+	#idleWaiters: (() => void)[] = [];
 
 	readonly #rate = new TransferRate(RATE_WINDOW_MS, POLL_EVERY_MS);
 	readonly #isCurrentGame = $derived(
@@ -135,6 +137,18 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		return Math.max(0, Math.round(remaining / rate));
 	});
 
+	constructor() {
+		super();
+		$effect(() => {
+			if (this.isActive) return;
+			untrack(() => {
+				const waiters = this.#idleWaiters;
+				this.#idleWaiters = [];
+				for (const resolve of waiters) resolve();
+			});
+		});
+	}
+
 	static isDone(item: WorkshopDownload): boolean {
 		return isOneOf(DONE, item.status);
 	}
@@ -145,6 +159,7 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 
 	async subscribe(items: readonly WatchItem[]): Promise<void> {
 		const game = this.#gamesStore.current!;
+		if (this.#kind === 'update') await this.untilIdle();
 		const result = await invoke<SubscribedMods>('subscribe_mods', {
 			app_id: game.app_id,
 			item_ids: items.map((item) => Number(item.source_ref)),
@@ -152,25 +167,33 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		const failures = Map.groupBy(result.failures, (failure) =>
 			String(failure.item_id)
 		);
-		this.start(
-			game.app_id,
-			'import',
-			items.map((item) => {
-				const reason = failures.get(item.source_ref)?.[0].reason;
-				return WorkshopDownloadsStore.entry(
-					item,
-					reason === undefined ? 'queued' : 'subscribe_failed',
-					reason ?? null,
-					null
-				);
-			})
-		);
+		const entries = items.map((item) => {
+			const reason = failures.get(item.source_ref)?.[0].reason;
+			return WorkshopDownloadsStore.entry(
+				item,
+				reason === undefined ? 'queued' : 'subscribe_failed',
+				reason ?? null,
+				null
+			);
+		});
+		if (
+			this.#appId === game.app_id &&
+			this.isActive &&
+			this.#kind !== 'update'
+		) {
+			const tracked = Map.groupBy(this.#items, (item) => item.source_ref);
+			this.#items = [
+				...this.#items,
+				...entries.filter((entry) => !tracked.has(entry.source_ref)),
+			];
+		} else this.start(game.app_id, 'import', entries);
 		this.isOpen = true;
 		if (result.subscribed.length) await this.#scanStore.scan();
 	}
 
 	async forceUpdate(items: readonly UpdateItem[]): Promise<void> {
 		const game = this.#gamesStore.current!;
+		await this.untilIdle();
 		this.start(
 			game.app_id,
 			'update',
@@ -298,6 +321,13 @@ export class WorkshopDownloadsStore extends ConnectionStore {
 		this.#needsScan = false;
 		this.#failedPolls = 0;
 		if (poll) this.schedule(0);
+	}
+
+	private untilIdle(): Promise<void> {
+		if (!this.isActive) return Promise.resolve();
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.#idleWaiters.push(resolve);
+		return promise;
 	}
 
 	private schedule(delay: number): void {
