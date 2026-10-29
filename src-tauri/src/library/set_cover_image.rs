@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager};
 use crate::blocking;
 use crate::error::AppError;
 use crate::paths::extension_of;
+use crate::time::millis_now;
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn set_cover_image(
@@ -18,14 +19,17 @@ pub async fn set_cover_image(
         fs::create_dir_all(&folder)?;
         let extension = extension_of(&source)
             .ok_or_else(|| AppError::Custom("The image has no file extension.".to_owned()))?;
-        let cover = folder.join(format!("{mod_id}.{extension}"));
-        if cover.exists() && cover.canonicalize()? == source.canonicalize()? {
-            return Ok(cover);
-        }
         let previous = previous_covers(&folder, mod_id)?;
+        let chosen = source.canonicalize()?;
+        for cover in &previous {
+            if cover.canonicalize()? == chosen {
+                return Ok(cover.clone());
+            }
+        }
         if !previous.is_empty() {
             trash::delete_all(&previous)?;
         }
+        let cover = folder.join(format!("{mod_id}-{}.{extension}", millis_now()));
         fs::copy(&source, &cover)?;
         Ok(cover)
     })
@@ -33,13 +37,16 @@ pub async fn set_cover_image(
 }
 
 fn previous_covers(folder: &Path, mod_id: i64) -> Result<Vec<PathBuf>, AppError> {
+    let bare = mod_id.to_string();
+    let stamped = format!("{mod_id}-");
     let mut covers = Vec::new();
     for entry in fs::read_dir(folder)? {
         let file = entry?.path();
         let stem = file
             .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned());
-        if stem.as_deref() == Some(mod_id.to_string().as_str()) {
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if stem == bare || stem.starts_with(&stamped) {
             covers.push(file);
         }
     }
