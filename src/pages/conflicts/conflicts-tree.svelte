@@ -81,6 +81,7 @@
 	);
 	const rows = $derived(
 		loadOrderStore.modRows.filter((row) => {
+			if (loadOrderStore.slotsByModId[row.mod.id] !== row) return false;
 			if (row.mod.folder === null || row.mod.isMissing) return false;
 			if (!conflictsStore.hasConflicts(row.mod, tab)) return false;
 			if (!query) return true;

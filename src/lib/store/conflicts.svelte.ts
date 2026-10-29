@@ -167,11 +167,11 @@ export class ConflictsStore extends ConnectionStore {
 	error = $state<string | null>(null);
 
 	readonly #profileMods = $derived.by((): ProfileMod[] => {
-		const seen: Record<number, true> = {};
-		return this.#loadOrderStore.modRows.flatMap(({ mod }) => {
-			if (mod.folder === null || mod.isMissing || mod.id in seen)
+		const slots = this.#loadOrderStore.slotsByModId;
+		return this.#loadOrderStore.modRows.flatMap((row) => {
+			const { mod } = row;
+			if (mod.folder === null || mod.isMissing || slots[mod.id] !== row)
 				return [];
-			seen[mod.id] = true;
 			return [{ mod_id: mod.id, folder: mod.folder }];
 		});
 	});
