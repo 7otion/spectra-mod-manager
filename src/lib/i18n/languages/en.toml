@@ -1165,6 +1165,7 @@ title = "What's new in {version}"
 [settings.licences]
 description = "Spectra Mod Manager is free software under the GNU General Public License v3.0. It's built on these open-source projects."
 readGpl = "Read the GPL v3.0"
+fullTexts = "Full licence texts"
 
 [settings.licences.groups]
 interface = "Interface"

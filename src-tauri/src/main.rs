@@ -14,6 +14,7 @@ mod import_v1;
 mod languages;
 mod launch;
 mod library;
+mod licences;
 mod load_order;
 mod logs;
 mod migrations;
@@ -109,6 +110,7 @@ fn main() {
             library::request_thumbnails::request_thumbnails,
             library::scan_library::scan_library,
             library::set_cover_image::set_cover_image,
+            licences::open_third_party_licences::open_third_party_licences,
             load_order::sort_load_order::sort_load_order,
             logs::log_frontend_error::log_frontend_error,
             logs::open_logs_folder::open_logs_folder,

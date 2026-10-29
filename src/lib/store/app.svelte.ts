@@ -54,4 +54,8 @@ export class AppStore extends Store {
 	async openLogsFolder(): Promise<void> {
 		await invoke('open_logs_folder');
 	}
+
+	async openThirdPartyLicences(): Promise<void> {
+		await invoke('open_third_party_licences');
+	}
 }

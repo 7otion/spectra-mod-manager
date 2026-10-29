@@ -1008,6 +1008,7 @@ export type MessageKey =
 	| 'settings.import.v1.transferHint'
 	| 'settings.import.v1.whatToImport'
 	| 'settings.licences.description'
+	| 'settings.licences.fullTexts'
 	| 'settings.licences.groups.backend'
 	| 'settings.licences.groups.fonts'
 	| 'settings.licences.groups.interface'

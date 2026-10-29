@@ -1,18 +1,22 @@
 <script lang="ts">
 	import { openUrl } from '@tauri-apps/plugin-opener';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+	import FileTextIcon from '@lucide/svelte/icons/file-text';
 
 	import RuledHeading from '@/components/ruled-heading.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as Dialog from '@/components/ui/dialog';
 
 	import { t } from '@/lib/i18n';
+	import { AppStore } from '@/lib/store';
 
 	import { LICENCES } from './licences';
 
 	const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
+
+	const appStore = AppStore.get();
 </script>
 
 <Dialog.Root bind:open>
@@ -47,6 +51,13 @@
 		</div>
 
 		<Dialog.Footer>
+			<Button
+				variant="ghost"
+				onclick={() => appStore.openThirdPartyLicences()}
+			>
+				<FileTextIcon />
+				{t('settings.licences.fullTexts')}
+			</Button>
 			<Button variant="ghost" onclick={() => openUrl(GPL_URL)}>
 				<ExternalLinkIcon />
 				{t('settings.licences.readGpl')}
