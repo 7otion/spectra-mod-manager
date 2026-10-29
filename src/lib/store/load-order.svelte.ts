@@ -952,6 +952,8 @@ export class LoadOrderStore extends ConnectionStore {
 		if (index >= rows.length) return [entries.at(-1) ?? null, null];
 		const row = rows[index];
 		const at = entries.indexOf(row.entry);
+		if (row.kind === 'groupSeparator')
+			return [row.entry, entries[at + 1] ?? null];
 		if (row.kind === 'mod' && row.member) {
 			const block = this.rowByKey(row.entry.id);
 			const isFirst = block?.kind === 'group' && block.members[0] === row;
