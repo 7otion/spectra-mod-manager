@@ -10,6 +10,8 @@
 		icon?: LucideIcon;
 		titleClass?: ClassValue;
 		description: string;
+		descriptionClass?: ClassValue;
+		isStacked?: boolean;
 		children: Snippet;
 	};
 
@@ -18,12 +20,17 @@
 		icon: Icon,
 		titleClass,
 		description,
+		descriptionClass,
+		isStacked = false,
 		children,
 	}: Props = $props();
 </script>
 
 <div
-	class="grid min-h-13 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t px-3 py-2 first:border-t-0"
+	class={cn(
+		'grid min-h-13 items-center gap-3 border-t px-3 py-2 first:border-t-0',
+		isStacked ? 'grid-cols-1 py-3' : 'grid-cols-[minmax(0,1fr)_auto]'
+	)}
 >
 	<div class="flex min-w-0 flex-col gap-0.5">
 		<span
@@ -37,7 +44,9 @@
 			{/if}
 			{title}
 		</span>
-		<span class="text-xs text-muted-foreground">{description}</span>
+		<span class={cn('text-xs text-muted-foreground', descriptionClass)}>
+			{description}
+		</span>
 	</div>
 	{@render children()}
 </div>

@@ -24,6 +24,8 @@
 		<SettingRow
 			title={t('settings.recordConflicts.title')}
 			description={t('settings.recordConflicts.description')}
+			descriptionClass="text-sm text-orange-100"
+			isStacked
 		>
 			<div class="flex items-center gap-3">
 				{#if schemasStore.isInstalling}
