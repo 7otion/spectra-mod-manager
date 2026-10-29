@@ -13,7 +13,8 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write . && cargo fmt --manifest-path src-tauri/Cargo.toml",
 		"verify": "prettier --write . --cache && bun run --parallel check \"eslint .\"",
-		"tauri": "tauri"
+		"tauri": "bun scripts/tauri.ts",
+		"sign": "bun scripts/tauri.ts sign"
 	},
 	"dependencies": {
 		"@dnd-kit/abstract": "0.5.1",

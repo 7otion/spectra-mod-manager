@@ -19,6 +19,11 @@ export default defineConfig({
 						: true,
 			},
 			adapter: adapter({ fallback: 'index.html' }),
+			typescript: {
+				config: (config) => {
+					config.include.push('../scripts/**/*.ts');
+				},
+			},
 			alias: {
 				'@': 'src',
 				'@7otion-tauri/orm': '../7otion-tauri/orm/api/src/index.ts',

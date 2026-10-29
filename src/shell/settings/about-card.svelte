@@ -37,7 +37,7 @@
 		>
 			<div class="flex gap-1.5">
 				{#if update}
-					{#if update.body}
+					{#if appUpdateStore.changelog.length}
 						<Button
 							variant="secondary"
 							size="sm"
@@ -96,5 +96,9 @@
 
 <LicencesDialog bind:open={isShowingLicences} />
 {#if update}
-	<WhatsNewDialog bind:open={isShowingWhatsNew} {update} />
+	<WhatsNewDialog
+		bind:open={isShowingWhatsNew}
+		version={update.version}
+		changelog={appUpdateStore.changelog}
+	/>
 {/if}

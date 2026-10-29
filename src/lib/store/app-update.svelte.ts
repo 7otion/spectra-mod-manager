@@ -22,6 +22,8 @@ export class AppUpdateStore extends Store {
 	isCheckedThisRun = $state(false);
 	isInstalling = $state(false);
 
+	readonly changelog = $derived(AppUpdateStore.changelogOf(this.update));
+
 	constructor() {
 		super();
 		$effect(() => {
@@ -55,5 +57,14 @@ export class AppUpdateStore extends Store {
 		} finally {
 			this.isInstalling = false;
 		}
+	}
+
+	private static changelogOf(update: Update | null): string[] {
+		const changelog = update?.rawJson.changelog;
+		if (!Array.isArray(changelog)) return [];
+		return changelog.filter(
+			(item): item is string =>
+				typeof item === 'string' && item.trim() !== ''
+		);
 	}
 }
