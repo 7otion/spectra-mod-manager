@@ -292,7 +292,10 @@ export class LibraryScanStore extends ConnectionStore {
 		const known = this.#followUps[gameId];
 		if (known) return known.promise;
 		const { promise, resolve } = Promise.withResolvers<void>();
-		this.#followUps = { ...this.#followUps, [gameId]: { promise, resolve } };
+		this.#followUps = {
+			...this.#followUps,
+			[gameId]: { promise, resolve },
+		};
 		return promise;
 	}
 
@@ -321,10 +324,7 @@ export class LibraryScanStore extends ConnectionStore {
 		this.#enrichment = enrichment;
 	}
 
-	private async applyScan(
-		game: GameEntry,
-		scan: LibraryScan
-	): Promise<void> {
+	private async applyScan(game: GameEntry, scan: LibraryScan): Promise<void> {
 		await Model.database.transaction(async (tx) => {
 			const known = await Mod.query()
 				.where('game_id', game.app_id)

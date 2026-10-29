@@ -83,7 +83,9 @@ export class ProfileShare {
 						group,
 						(mod) =>
 							!entry.enabled ||
-							disabled.has(ProfileShare.disabledKey(group.id, mod.id))
+							disabled.has(
+								ProfileShare.disabledKey(group.id, mod.id)
+							)
 					),
 				},
 			];
