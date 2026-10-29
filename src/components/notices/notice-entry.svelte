@@ -201,6 +201,7 @@
 						<Button
 							variant="secondary"
 							size="xs-tall"
+							disabled={!mod.folder}
 							onclick={() => libraryStore.openFolder(mod)}
 						>
 							<FolderOpenIcon />
