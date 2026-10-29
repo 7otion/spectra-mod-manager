@@ -79,8 +79,11 @@ export class ProfileShare {
 					name: group.name,
 					color: group.color,
 					collapsed: entry.collapsed,
-					entries: this.membersOf(group, (mod) =>
-						disabled.has(ProfileShare.disabledKey(group.id, mod.id))
+					entries: this.membersOf(
+						group,
+						(mod) =>
+							!entry.enabled ||
+							disabled.has(ProfileShare.disabledKey(group.id, mod.id))
 					),
 				},
 			];
