@@ -127,6 +127,7 @@ export class ProfileShare {
 			custom_title: mod.custom_title,
 			tags: this.#libraryStore.tagsOf(mod).map((tag) => tag.name),
 			nexus_mod_id: mod.nexus_mod_id,
+			nexus_file_id: mod.nexus_file_id,
 			page_url: mod.page_url,
 			enabled,
 		};

@@ -13,6 +13,7 @@ export type SharedMod = {
 	custom_title: string | null;
 	tags: string[];
 	nexus_mod_id: number | null;
+	nexus_file_id: number | null;
 	page_url: string | null;
 	enabled: boolean;
 };

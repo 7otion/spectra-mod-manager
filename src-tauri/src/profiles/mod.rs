@@ -56,6 +56,7 @@ struct SharedMod {
     #[serde(default)]
     tags: Vec<String>,
     nexus_mod_id: Option<i64>,
+    nexus_file_id: Option<i64>,
     page_url: Option<String>,
     enabled: bool,
 }
