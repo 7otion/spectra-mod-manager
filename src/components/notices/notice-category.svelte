@@ -4,6 +4,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import DownloadIcon from '@lucide/svelte/icons/download';
+	import PowerIcon from '@lucide/svelte/icons/power';
 
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
@@ -172,6 +173,15 @@
 			>
 				<DownloadIcon />
 				{t('notices.actions.subscribeAll')}
+			</Button>
+		{:else if category === 'inactive' && notices.length}
+			<Button
+				variant="ghost"
+				size="xs"
+				onclick={() => noticesStore.loadAll()}
+			>
+				<PowerIcon />
+				{t('notices.actions.loadAll')}
 			</Button>
 		{:else if category === 'order' && notices.length}
 			<Button

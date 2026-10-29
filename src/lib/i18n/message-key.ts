@@ -629,6 +629,7 @@ export type MessageKey =
 	| 'nexus.connect.waitingTitle'
 	| 'notices.actions.addToProfile'
 	| 'notices.actions.downloadFromNexus'
+	| 'notices.actions.loadAll'
 	| 'notices.actions.markAllSeen'
 	| 'notices.actions.moveAllToFix'
 	| 'notices.actions.moveToFix'

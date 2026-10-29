@@ -420,6 +420,7 @@ remove = "Remove from library"
 openFolder = "Open folder"
 switchOn = { one = "Switch on", other = "Switch on {count}" }
 addToProfile = { one = "Add to profile", other = "Add {count} to profile" }
+loadAll = "Load all"
 moveToFix = "Move to fix"
 moveAllToFix = "Move all to fix"
 seen = "Seen"
