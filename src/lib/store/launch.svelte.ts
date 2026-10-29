@@ -51,10 +51,10 @@ export class LaunchStore extends ConnectionStore {
 
 	constructor() {
 		super();
-		listenWhileAlive<number>('game-exited', (appId) => {
-			const launch = this.current;
-			if (launch && launch.game_id === appId) void this.close(launch);
-		});
+		listenWhileAlive<number>(
+			'game-exited',
+			(appId) => void this.closeOpen(appId)
+		);
 		$effect(() => {
 			if (!this.isRunning) return;
 			this.#now = unixNow();
@@ -138,6 +138,14 @@ export class LaunchStore extends ConnectionStore {
 			app_id: launch.game_id,
 		});
 		if (!running) await this.close(launch);
+	}
+
+	private async closeOpen(appId: number): Promise<void> {
+		const open = await Launch.query()
+			.where('game_id', appId)
+			.whereNull('ended_at')
+			.toArray();
+		for (const launch of open) await this.close(launch);
 	}
 
 	private async close(launch: Launch): Promise<void> {
