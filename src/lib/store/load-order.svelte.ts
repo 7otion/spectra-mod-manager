@@ -508,12 +508,15 @@ export class LoadOrderStore extends ConnectionStore {
 			entries[entry.id] = entry;
 		};
 		const askedByBlock: Record<number, ModRow[]> = {};
-		const mods = rows.flatMap((row) => {
-			if (row.kind === 'separator') return row.mods;
-			if (row.kind === 'group') return row.members;
-			return row.kind === 'mod' ? [row] : [];
-		});
-		for (const row of mods) {
+		const mods = Map.groupBy(
+			rows.flatMap((row) => {
+				if (row.kind === 'separator') return row.mods;
+				if (row.kind === 'group') return row.members;
+				return row.kind === 'mod' ? [row] : [];
+			}),
+			(row) => row.key
+		);
+		for (const [row] of mods.values()) {
 			if (row.member) (askedByBlock[row.entry.id] ??= []).push(row);
 			else setEntry(row.entry, isEnabled);
 		}
