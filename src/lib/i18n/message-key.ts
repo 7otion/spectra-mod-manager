@@ -1012,6 +1012,7 @@ export type MessageKey =
 	| 'settings.licences.groups.fonts'
 	| 'settings.licences.groups.interface'
 	| 'settings.licences.groups.steam'
+	| 'settings.licences.groups.totalWar'
 	| 'settings.licences.readGpl'
 	| 'settings.recordConflicts.check'
 	| 'settings.recordConflicts.description'

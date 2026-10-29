@@ -1170,6 +1170,7 @@ readGpl = "Read the GPL v3.0"
 interface = "Interface"
 backend = "Backend"
 fonts = "Fonts"
+totalWar = "Total War"
 steam = "Steam"
 
 [library]
