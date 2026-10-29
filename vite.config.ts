@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { createViteLicensePlugin } from 'rollup-license-plugin';
 import { defineConfig } from 'vite';
 
 import { languagePacks } from './src/lib/i18n/language-packs-plugin.ts';
@@ -28,6 +29,10 @@ export default defineConfig({
 				'@': 'src',
 				'@7otion-tauri/orm': '../7otion-tauri/orm/api/src/index.ts',
 			},
+		}),
+		createViteLicensePlugin({
+			outputFilename: 'frontend-licenses.json',
+			licenseOverrides: { 'svelte-toolbelt': 'MIT', runed: 'MIT' },
 		}),
 	],
 	resolve: {

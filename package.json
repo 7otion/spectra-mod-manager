@@ -13,6 +13,7 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write . && cargo fmt --manifest-path src-tauri/Cargo.toml",
 		"verify": "prettier --write . --cache && bun run --parallel check \"eslint .\"",
+		"licenses": "vite build && bun scripts/licenses.ts",
 		"tauri": "bun scripts/tauri.ts",
 		"sign": "bun scripts/tauri.ts sign"
 	},
@@ -56,6 +57,7 @@
 		"prettier": "^3.8.3",
 		"prettier-plugin-svelte": "^4.1.0",
 		"prettier-plugin-tailwindcss": "^0.8.0",
+		"rollup-license-plugin": "3.2.1",
 		"shadcn-svelte": "^1.7.0",
 		"smol-toml": "1.9.1",
 		"svelte": "^5.56.1",
