@@ -22,6 +22,7 @@
 	} from '@/lib/store';
 
 	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
+	import MissingNoticeEntry from './missing-notice-entry.svelte';
 	import NoticeEntry from './notice-entry.svelte';
 	import { categoryIcon, scopeChip } from './notice-parts.svelte';
 
@@ -206,13 +207,20 @@
 	{#if !isCollapsed && !isEmpty}
 		<ul class="flex flex-col">
 			{#each shown as notice (notice.key)}
-				<NoticeEntry
-					{notice}
-					isResolved={resolvedKeys.has(notice.key)}
-					{onremove}
-					{onsubscribe}
-					onmove={(orderNotice) => (moving = orderNotice)}
-				/>
+				{#if notice.category === 'missing'}
+					<MissingNoticeEntry
+						{notice}
+						isResolved={resolvedKeys.has(notice.key)}
+						{onsubscribe}
+					/>
+				{:else}
+					<NoticeEntry
+						{notice}
+						isResolved={resolvedKeys.has(notice.key)}
+						{onremove}
+						onmove={(orderNotice) => (moving = orderNotice)}
+					/>
+				{/if}
 			{/each}
 		</ul>
 		{#if all.length > shown.length}

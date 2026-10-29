@@ -50,18 +50,14 @@
 
 {#snippet reason(notice: Notice)}
 	{#if notice.category === 'missing'}
-		{@const [first] = notice.requirements}
 		<Message
-			key={notice.requirements.length > 1
-				? 'notices.reason.missingMore'
-				: 'notices.reason.missing'}
+			key="notices.reason.missing"
 			values={{
 				title:
-					first.required_title ??
+					notice.requirement.required_title ??
 					t('modDetails.dependencies.unknownTitle', {
-						id: first.required_ref,
+						id: notice.requirement.required_ref,
 					}),
-				count: notice.requirements.length - 1,
 			}}
 		>
 			{#snippet value(text)}

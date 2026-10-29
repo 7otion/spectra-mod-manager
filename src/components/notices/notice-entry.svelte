@@ -2,10 +2,8 @@
 	import { openUrl } from '@tauri-apps/plugin-opener';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import CheckIcon from '@lucide/svelte/icons/check';
-	import DownloadIcon from '@lucide/svelte/icons/download';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
-	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import LocateIcon from '@lucide/svelte/icons/locate';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import PowerIcon from '@lucide/svelte/icons/power';
@@ -17,9 +15,8 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
 	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
-	import type { Mod, ModDependency } from '@/lib/models';
+	import type { Mod } from '@/lib/models';
 	import {
-		GamesStore,
 		LibraryStore,
 		NoticesStore,
 		type Notice,
@@ -33,13 +30,11 @@
 		notice: Notice;
 		isResolved: boolean;
 		onremove: (mod: Mod) => void;
-		onsubscribe: (requirements: readonly ModDependency[]) => void;
 		onmove: (notice: OrderNotice) => void;
 	};
 
-	let { notice, isResolved, onremove, onsubscribe, onmove }: Props = $props();
+	let { notice, isResolved, onremove, onmove }: Props = $props();
 
-	const gamesStore = GamesStore.get();
 	const libraryStore = LibraryStore.get();
 	const noticesStore = NoticesStore.get();
 
@@ -49,9 +44,6 @@
 	);
 	const isSeen = $derived(isResolved && isSeenKind);
 	const isFixed = $derived(isResolved && !isSeenKind);
-	const isWorking = $derived(
-		notice.category === 'missing' && noticesStore.isWorking(notice)
-	);
 	const rightLabel = $derived.by(() => {
 		if (notice.category === 'order')
 			return t('notices.number', { number: notice.number });
@@ -118,19 +110,6 @@
 					<CheckIcon class="-mt-px mr-1 inline size-3.5" />
 				{/if}
 				{resolvedText}
-			{:else if notice.category === 'missing' && isWorking}
-				<Message
-					key="notices.reason.subscribing"
-					values={{
-						title:
-							notice.requirements[0].required_title ??
-							notice.requirements[0].required_ref,
-					}}
-				>
-					{#snippet value(text)}
-						<b class="font-semibold text-foreground">{text}</b>
-					{/snippet}
-				</Message>
 			{:else}
 				{@render reason(notice)}
 				{#if notice.category === 'order' && notice.origin === 'game'}
@@ -149,53 +128,7 @@
 		</span>
 		{#if !isResolved}
 			<span class="flex items-center gap-1 pt-1.5">
-				{#if notice.category === 'missing'}
-					{@const subscribable = notice.requirements.filter(
-						(requirement) => requirement.origin === 'steam'
-					)}
-					{@const nexusPages = notice.requirements.filter(
-						(requirement) =>
-							requirement.origin === 'nexus' &&
-							!requirement.isExternal
-					)}
-					{#if subscribable.length}
-						<Button
-							variant="secondary"
-							size="xs-tall"
-							disabled={isWorking}
-							onclick={() => onsubscribe(subscribable)}
-						>
-							{#if isWorking}
-								<LoaderCircleIcon class="animate-spin" />
-								{t('notices.actions.subscribing')}
-							{:else}
-								<DownloadIcon />
-								{t('notices.actions.subscribe', {
-									count: subscribable.length,
-								})}
-							{/if}
-						</Button>
-					{/if}
-					{#if nexusPages.length}
-						<Button
-							variant="secondary"
-							size="xs-tall"
-							onclick={() => {
-								for (const requirement of nexusPages)
-									void openUrl(
-										gamesStore.nexusPageUrl(
-											requirement.required_ref
-										)
-									);
-							}}
-						>
-							{@render sourceIcon('nexus', 14)}
-							{t('notices.actions.downloadFromNexus', {
-								count: nexusPages.length,
-							})}
-						</Button>
-					{/if}
-				{:else if notice.category === 'inactive'}
+				{#if notice.category === 'inactive'}
 					{@const inactiveNotice = notice}
 					{@const off = notice.requirements.filter(
 						({ slot }) => slot

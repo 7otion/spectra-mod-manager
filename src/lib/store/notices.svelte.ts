@@ -64,7 +64,8 @@ type NoticeBase = {
 
 export type MissingNotice = NoticeBase & {
 	category: 'missing';
-	requirements: readonly ModDependency[];
+	requirement: ModDependency;
+	dependants: readonly Mod[];
 };
 
 export type InactiveRequirement = {
@@ -165,21 +166,36 @@ export class NoticesStore extends ConnectionStore {
 	search = $state('');
 	readonly collapsed = new SvelteSet<NoticeCategory>();
 
-	readonly #missing = $derived.by((): MissingNotice[] =>
-		this.#libraryStore.list.flatMap((mod) => {
-			if (mod.isBroken) return [];
-			const requirements = this.#libraryStore.missingRequirementsOf(mod);
-			if (!requirements.length) return [];
-			return [
-				{
-					key: `missing:${mod.id}`,
-					category: 'missing',
-					mod,
-					requirements,
-				},
-			];
-		})
-	);
+	readonly #missing = $derived.by((): MissingNotice[] => {
+		const byKey: Record<
+			string,
+			{ requirement: ModDependency; dependants: Mod[] }
+		> = {};
+		for (const mod of this.#libraryStore.list) {
+			if (mod.isBroken) continue;
+			for (const requirement of this.#libraryStore.missingRequirementsOf(
+				mod
+			)) {
+				const known = (byKey[requirement.requirementKey] ??= {
+					requirement,
+					dependants: [],
+				});
+				if (
+					known.requirement.required_title === null &&
+					requirement.required_title !== null
+				)
+					known.requirement = requirement;
+				if (!known.dependants.includes(mod)) known.dependants.push(mod);
+			}
+		}
+		return Object.entries(byKey).map(([key, missing]) => ({
+			key: `missing:${key}`,
+			category: 'missing',
+			mod: missing.dependants[0],
+			requirement: missing.requirement,
+			dependants: missing.dependants,
+		}));
+	});
 	readonly #inactive = $derived.by((): InactiveNotice[] => {
 		const slots = this.#loadOrderStore.slotsByModId;
 		return this.#loadOrderStore.modRows.flatMap((slot) => {
@@ -361,12 +377,18 @@ export class NoticesStore extends ConnectionStore {
 					this.#groupsStore.modsOf(scope.group),
 					({ mod }) => mod.id
 				);
-				return inScope.filter((notice) => members.has(notice.mod.id));
+				return inScope.filter((notice) =>
+					NoticesStore.modsOf(notice).some((mod) =>
+						members.has(mod.id)
+					)
+				);
 			}
 			case 'profile': {
 				if (!scope.profile) return [];
 				const slots = this.#loadOrderStore.slotsByModId;
-				return inScope.filter((notice) => notice.mod.id in slots);
+				return inScope.filter((notice) =>
+					NoticesStore.modsOf(notice).some((mod) => mod.id in slots)
+				);
 			}
 		}
 	});
@@ -402,13 +424,12 @@ export class NoticesStore extends ConnectionStore {
 			(notice) =>
 				(!filterMod ||
 					NoticesStore.modsOf(notice).includes(filterMod)) &&
-				(!query ||
-					this.#libraryStore.searchTextOf(notice.mod).includes(query))
+				(!query || this.matches(notice, query))
 		);
 	});
 	readonly missingRequirements = $derived(
 		this.shown.flatMap((notice) =>
-			notice.category === 'missing' ? notice.requirements : []
+			notice.category === 'missing' ? [notice.requirement] : []
 		)
 	);
 	readonly checkedAt = $derived(
@@ -493,10 +514,8 @@ export class NoticesStore extends ConnectionStore {
 	}
 
 	isWorking(notice: MissingNotice): boolean {
-		return this.#downloadsStore.pending.some((item) =>
-			notice.requirements.some(
-				(requirement) => requirement.required_ref === item.source_ref
-			)
+		return this.#downloadsStore.pending.some(
+			(item) => item.source_ref === notice.requirement.required_ref
 		);
 	}
 
@@ -590,9 +609,30 @@ export class NoticesStore extends ConnectionStore {
 	}
 
 	static modsOf(notice: Notice): readonly Mod[] {
-		return notice.category === 'duplicate'
-			? notice.slots.map((slot) => slot.mod)
-			: [notice.mod];
+		switch (notice.category) {
+			case 'missing':
+				return notice.dependants;
+			case 'duplicate':
+				return notice.slots.map((slot) => slot.mod);
+			default:
+				return [notice.mod];
+		}
+	}
+
+	private matches(notice: Notice, query: string): boolean {
+		if (
+			notice.category === 'missing' &&
+			(
+				notice.requirement.required_title ??
+				notice.requirement.required_ref
+			)
+				.toLowerCase()
+				.includes(query)
+		)
+			return true;
+		return NoticesStore.modsOf(notice).some((mod) =>
+			this.#libraryStore.searchTextOf(mod).includes(query)
+		);
 	}
 
 	static categoriesIn(group: NoticeGroup): NoticeCategory[] {

@@ -47,11 +47,7 @@
 	const lines = $derived(
 		notices.flatMap((notice): PopupLine[] =>
 			notice.category === 'missing'
-				? notice.requirements.map((requirement) => ({
-						key: `${notice.key}:${requirement.id}`,
-						notice,
-						requirement,
-					}))
+				? [{ key: notice.key, notice, requirement: notice.requirement }]
 				: [{ key: notice.key, notice, requirement: null }]
 		)
 	);
