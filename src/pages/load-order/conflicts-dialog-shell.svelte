@@ -50,7 +50,7 @@
 			<Dialog.Title class="flex items-baseline gap-3">
 				{title}
 				<span
-					class="min-w-0 truncate text-sm font-normal text-muted-foreground"
+					class="min-w-0 truncate text-md font-normal text-orange-100 italic"
 				>
 					{mod?.displayTitle}
 				</span>
