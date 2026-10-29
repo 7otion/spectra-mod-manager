@@ -12,7 +12,7 @@
 	import FlagTooltip, { type FlagTarget } from './flag-tooltip.svelte';
 	import ModRow from './mod-row.svelte';
 	import ModTableHeader from './mod-table-header.svelte';
-	import { ROW_INSETS, type ModTable } from './mod-table-state.svelte';
+	import { BAND_INSETS, type ModTable } from './mod-table-state.svelte';
 	import RenameModDialog from './rename-mod-dialog.svelte';
 	import TableSettingsDialog from './table-settings-dialog.svelte';
 
@@ -125,8 +125,8 @@
 		data-separator-line={table.layout.hasSeparatorLine || undefined}
 		data-pulse={(!isGhost && table.pulsedKey === key) || undefined}
 		class={cn(
-			'absolute top-0 transition-[background-color,transform] duration-150 ease-out select-none',
-			ROW_INSETS[table.inset],
+			'absolute inset-x-0 top-0 transition-[background-color,transform] duration-150 ease-out select-none',
+			BAND_INSETS[table.inset],
 			liftTop !== null &&
 				'z-10 bg-surface-2 shadow-pop transition-[background-color]',
 			liftTop === null && drag?.isLifted(key) && !isGhost && 'opacity-35',
@@ -168,9 +168,25 @@
 {/snippet}
 
 <div
-	class="relative flex min-h-0 flex-1 flex-col"
+	class="relative flex min-h-0 flex-1 flex-col border-t border-b border-pink/12"
 	style:--table-columns={table.columnLayout.template}
 >
+	<span
+		aria-hidden="true"
+		class="pointer-events-none absolute -top-px -left-px z-20 size-5 border-t-2 border-l-2 border-pink"
+	></span>
+	<span
+		aria-hidden="true"
+		class="pointer-events-none absolute -top-px -right-px z-20 size-5 border-t-2 border-r-2 border-pink"
+	></span>
+	<span
+		aria-hidden="true"
+		class="pointer-events-none absolute -bottom-px -left-px z-20 size-5 border-b-2 border-l-2 border-pink"
+	></span>
+	<span
+		aria-hidden="true"
+		class="pointer-events-none absolute -right-px -bottom-px z-20 size-5 border-r-2 border-b-2 border-pink"
+	></span>
 	{#if hasHeader}
 		<ModTableHeader {table} />
 	{/if}

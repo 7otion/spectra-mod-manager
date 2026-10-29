@@ -26,7 +26,11 @@ import {
 	type ModColumn,
 	type ModSort,
 } from './mod-columns';
-import { RowDrag, type RowDragOptions } from './row-drag.svelte';
+import {
+	type LineInset,
+	RowDrag,
+	type RowDragOptions,
+} from './row-drag.svelte';
 
 export type ModTableSort = {
 	readonly key: ModSort | null;
@@ -100,15 +104,23 @@ const GRIP_WIDTH = '16px';
 const NUMBER_WIDTH = '28px';
 const ENABLE_WIDTH = '20px';
 const LOCATE_MS = 1200;
-const LINE_INSETS: Record<TableInset, number> = { page: 24, drawer: 10 };
+const LINE_INSETS: Record<TableInset, LineInset> = {
+	page: { start: 12, end: 24 },
+	drawer: { start: 10, end: 10 },
+};
 
 export const ROW_INSETS: Record<TableInset, string> = {
-	page: 'left-6 right-3.5',
-	drawer: 'left-2.5 right-0',
+	page: 'pl-3 pr-3.5',
+	drawer: 'pl-2.5',
+};
+
+export const BAND_INSETS: Record<TableInset, string> = {
+	page: '*:pl-3 *:pr-3.5',
+	drawer: '*:pl-2.5',
 };
 
 export const HEADER_INSETS: Record<TableInset, string> = {
-	page: 'mx-6',
+	page: 'ps-3 pe-6',
 	drawer: 'mx-2.5',
 };
 
@@ -122,7 +134,7 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	readonly layout: TableLayout<ModColumn>;
 	readonly settingsTitleKey: MessageKey;
 	readonly inset: TableInset;
-	readonly lineInset: number;
+	readonly lineInset: LineInset;
 	readonly hasFlags: boolean;
 	readonly enable: ModTableEnable<Row> | null;
 	readonly isNumbered: boolean;

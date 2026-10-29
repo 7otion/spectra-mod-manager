@@ -1,6 +1,4 @@
 <script lang="ts" module>
-	import { CHECK, MINUS, icon } from './row-icons.svelte';
-
 	export type EnableBoxState = boolean | 'mixed';
 
 	export { enableBox };
@@ -16,19 +14,20 @@
 		role="checkbox"
 		aria-checked={state === 'mixed' ? 'mixed' : state}
 		aria-label={label}
-		class={[
-			'grid size-4 cursor-pointer place-items-center rounded-[5px] outline-0 transition-[background-color,box-shadow] duration-120',
-			state === false
-				? 'shadow-[inset_0_0_0_1.5px_var(--text-4)] hover:shadow-[inset_0_0_0_1.5px_var(--text-3)]'
-				: 'bg-foreground text-background',
-		]}
+		class="group/enable grid size-4 cursor-pointer place-items-center outline-0"
 		{onclick}
 		ondblclick={(event) => event.stopPropagation()}
 	>
-		{#if state === true}
-			{@render icon(CHECK, 'size-3')}
-		{:else if state === 'mixed'}
-			{@render icon(MINUS, 'size-3')}
-		{/if}
+		<span
+			class={[
+				'size-2.5 rotate-45 rounded-[2px] transition-[background-color,box-shadow] duration-120',
+				state === true &&
+					'bg-pink shadow-[0_0_4px_var(--pink),0_0_10px_rgba(255,77,148,0.55)]',
+				state === 'mixed' &&
+					'bg-pink/25 shadow-[inset_0_0_0_1.5px_var(--pink)]',
+				state === false &&
+					'shadow-[inset_0_0_0_1.5px_var(--text-4)] group-hover/enable:shadow-[inset_0_0_0_1.5px_var(--text-3)]',
+			]}
+		></span>
 	</button>
 {/snippet}

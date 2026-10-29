@@ -229,7 +229,7 @@
 		{#snippet belowHeader()}
 			<div
 				class={cn(
-					'mx-6 h-px',
+					'h-px',
 					libraryScanStore.isScanning &&
 						'animate-pulse bg-status-update'
 				)}

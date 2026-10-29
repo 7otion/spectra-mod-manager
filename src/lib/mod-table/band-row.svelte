@@ -113,7 +113,7 @@
 			)}
 		{/if}
 	</span>
-	<div class="col-[4/-1] flex min-w-0 items-center gap-2 pr-2">
+	<div class="col-[4/-1] flex min-w-0 items-center gap-2">
 		{#if kind === 'group'}
 			<LayersIcon class="size-4 shrink-0 text-(--c)" />
 		{:else}
@@ -126,7 +126,13 @@
 		<span class="truncate text-xs font-medium text-muted-foreground"
 			>{meta}</span
 		>
-		<span class="flex-1"></span>
+		{#if kind === 'separator'}
+			<span
+				class="mx-1 h-px min-w-6 flex-1 bg-linear-to-r from-(--c)/60 to-transparent"
+			></span>
+		{:else}
+			<span class="flex-1"></span>
+		{/if}
 		{#if flags.length}
 			{@render flagPills(flags, 'band', false, openFlag)}
 		{/if}
@@ -136,7 +142,7 @@
 			</span>
 		{/if}
 		{#if editLabel && onedit}
-			<Button variant="ghost" size="xs" onclick={onedit}>
+			<Button variant="ghost" size="xs" class="-me-2" onclick={onedit}>
 				{editLabel}
 			</Button>
 		{/if}

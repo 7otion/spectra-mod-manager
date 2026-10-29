@@ -305,7 +305,7 @@
 	data-row={isGhost ? undefined : key}
 	data-disabled={isDisabled || undefined}
 	class={cn(
-		'group absolute top-0 grid grid-cols-(--table-columns) items-center gap-x-3 text-sm text-muted-foreground transition-[background-color,transform] duration-150 ease-out select-none hover:bg-fill-1',
+		'group absolute inset-x-0 top-0 grid grid-cols-(--table-columns) items-center gap-x-3 text-sm text-muted-foreground transition-[background-color,transform] duration-150 ease-out select-none hover:bg-fill-1 ',
 		ROW_INSETS[table.inset],
 		table.classOf(row),
 		table.drag && !table.drag.hasHandle && !isDisabled && 'cursor-grab',
@@ -335,7 +335,7 @@
 					isDisabled && 'invisible',
 				]}
 			>
-				{@render icon(GRIP_VERTICAL, 'size-5')}
+				{@render icon(GRIP_VERTICAL, 'size-5 text-pink-100/20')}
 			</span>
 		{:else}
 			<span
@@ -347,7 +347,7 @@
 		{/if}
 	{/if}
 	{#if table.isNumbered}
-		<span class="text-center font-mono italic tabular-nums">{number}</span>
+		<span class="text-center font-mono italic tabular-nums text-orange-100">{number}</span>
 	{/if}
 	{#if table.enable}
 		<span class="grid place-items-center">

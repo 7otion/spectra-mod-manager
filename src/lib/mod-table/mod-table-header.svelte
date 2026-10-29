@@ -48,7 +48,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class={cn(
-		'grid h-8 shrink-0 grid-cols-(--table-columns) items-center gap-x-3 border-b text-sm font-semibold text-muted-foreground',
+		'grid h-9.5 shrink-0 grid-cols-(--table-columns) items-center gap-x-3 border-b text-sm font-semibold text-muted-foreground',
 		HEADER_INSETS[table.inset]
 	)}
 	oncontextmenu={() => (table.isSettingsOpen = true)}

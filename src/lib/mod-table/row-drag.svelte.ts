@@ -41,13 +41,18 @@ export type RowDragOptions = {
 	canReorder?(): boolean;
 };
 
+export type LineInset = {
+	start: number;
+	end: number;
+};
+
 export type DragTable<Row> = {
 	readonly rows: readonly Row[];
 	readonly keys: readonly number[];
 	readonly baseRows: readonly Row[];
 	readonly baseKeys: readonly number[];
 	readonly rowHeight: number;
-	readonly lineInset: number;
+	readonly lineInset: LineInset;
 	readonly selection: Selection<number> | null;
 	readonly viewport: HTMLElement | null;
 	readonly virtualList: VirtualList;
@@ -396,8 +401,8 @@ export class RowDrag<Row> implements DragHost {
 				rect.bottom,
 				Math.max(rect.top, rect.top + top - scrollTop)
 			),
-			left: rect.left + inset,
-			width: rect.width - inset * 2,
+			left: rect.left + inset.start,
+			width: rect.width - inset.start - inset.end,
 			count,
 		};
 	}
