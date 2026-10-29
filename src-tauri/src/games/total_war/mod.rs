@@ -351,6 +351,7 @@ impl TotalWar {
             .map(|folder| format!("add_working_directory \"{folder}\";\n"));
         let lines = mods
             .iter()
+            .rev()
             .map(|item| format!("mod \"{}\";\n", item.game_ref));
         directories.chain(lines).collect()
     }
