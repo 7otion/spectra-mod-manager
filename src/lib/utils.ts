@@ -87,8 +87,9 @@ export async function copyToClipboard(
 
 const REFUSED_ARGUMENT = /^invalid args `[^`]*` for command `[^`]*`: /;
 export function toastError(error: unknown): void {
+	const message = error instanceof Error ? error.message : String(error);
 	toast.error(t('common.error'), {
-		description: String(error).replace(REFUSED_ARGUMENT, ''),
+		description: message.replace(REFUSED_ARGUMENT, ''),
 	});
 	logError(error);
 }

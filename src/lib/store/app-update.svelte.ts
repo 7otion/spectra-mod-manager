@@ -2,6 +2,7 @@ import { Store } from '@7otion-tauri/orm';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { untrack } from 'svelte';
 
+import { t } from '@/lib/i18n';
 import { UiStateStore } from '@/lib/store';
 import { UiStateField } from '@/lib/ui-state-field';
 import { logError } from '@/lib/utils';
@@ -53,10 +54,26 @@ export class AppUpdateStore extends Store {
 	async install(): Promise<void> {
 		this.isInstalling = true;
 		try {
-			await this.update!.downloadAndInstall();
+			const update = await check();
+			this.update = update;
+			if (!update) return;
+			await update.downloadAndInstall();
+		} catch (error) {
+			throw new Error(
+				t('app.update.failed', {
+					reason: AppUpdateStore.reasonOf(error),
+				}),
+				{ cause: error }
+			);
 		} finally {
 			this.isInstalling = false;
 		}
+	}
+
+	private static reasonOf(error: unknown): string {
+		return String(error)
+			.trim()
+			.replace(/^`(.*)`$/s, '$1');
 	}
 
 	private static changelogOf(update: Update | null): string[] {

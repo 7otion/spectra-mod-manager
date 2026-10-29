@@ -73,7 +73,9 @@
 						loading: t('app.update.installing'),
 						error: (error) => {
 							logError(error);
-							return String(error);
+							return error instanceof Error
+								? error.message
+								: String(error);
 						},
 					}),
 			},

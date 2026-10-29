@@ -94,7 +94,7 @@ class Release {
 			platforms: {
 				[PLATFORM]: {
 					signature: (await signature.text()).trim(),
-					url: `${this.repository()}/releases/download/v${version}/${installer.replaceAll(' ', '.')}`,
+					url: `${this.repository()}/releases/latest/download/${installer.replaceAll(' ', '.')}`,
 				},
 			},
 		};

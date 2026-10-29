@@ -66,6 +66,7 @@ available = "Spectra {version} is available"
 current = "You have {version}."
 install = "Update & restart"
 installing = "Downloading the update… Spectra restarts when it's installed."
+failed = "Couldn't install the update: {reason}"
 
 # The left rail. Each label also appears as a tooltip with its shortcut.
 [nav]

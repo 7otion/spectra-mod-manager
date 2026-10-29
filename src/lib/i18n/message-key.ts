@@ -8,6 +8,7 @@ export type MessageKey =
 	| 'app.s7forge.updating'
 	| 'app.update.available'
 	| 'app.update.current'
+	| 'app.update.failed'
 	| 'app.update.install'
 	| 'app.update.installing'
 	| 'colorPicker.change'
