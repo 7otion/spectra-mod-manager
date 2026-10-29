@@ -611,6 +611,7 @@ export type MessageKey =
 	| 'nav.loadOrder'
 	| 'nav.manageTags'
 	| 'nav.rescan'
+	| 'nav.rescanStarted'
 	| 'nav.saves'
 	| 'nav.sections'
 	| 'nexus.connect.connectedHint'

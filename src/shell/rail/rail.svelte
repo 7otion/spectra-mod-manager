@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import TagIcon from '@lucide/svelte/icons/tag';
+	import { toast } from 'svelte-sonner';
 
 	import * as Tooltip from '@/components/ui/tooltip';
 
@@ -22,6 +23,11 @@
 	const nexusDownloadsStore = NexusDownloadsStore.get();
 
 	let isManagingTags = $state(false);
+
+	function rescan(): void {
+		toast.info(t('nav.rescanStarted'));
+		void libraryScanStore.scan({ full: true });
+	}
 
 	function isAt(path: string): boolean {
 		const location = page.url.pathname;
@@ -78,7 +84,7 @@
 			iconClass={libraryScanStore.isScanning
 				? 'animate-spin text-status-lose'
 				: 'text-status-ok'}
-			onclick={() => libraryScanStore.scan({ full: true })}
+			onclick={rescan}
 		/>
 		<NoticesRailButton />
 		<SettingsRailButton />

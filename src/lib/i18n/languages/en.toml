@@ -78,6 +78,7 @@ saves = "Saves"
 downloads = "Downloads"
 manageTags = "Manage tags"
 rescan = "Rescan library"
+rescanStarted = "Rescanning library"
 
 # Window buttons in the title bar (screen reader labels).
 [window]
