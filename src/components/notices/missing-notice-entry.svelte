@@ -10,7 +10,12 @@
 	import Message from '@/lib/i18n/message.svelte';
 	import { sourceIcon } from '@/lib/mod-table/mod-source-icon.svelte';
 	import type { ModDependency } from '@/lib/models';
-	import { GamesStore, NoticesStore, type MissingNotice } from '@/lib/store';
+	import {
+		GamesStore,
+		LibraryStore,
+		NoticesStore,
+		type MissingNotice,
+	} from '@/lib/store';
 
 	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
 	import { categoryIcon } from './notice-parts.svelte';
@@ -26,6 +31,7 @@
 	let { notice, isResolved, onsubscribe }: Props = $props();
 
 	const gamesStore = GamesStore.get();
+	const libraryStore = LibraryStore.get();
 	const noticesStore = NoticesStore.get();
 
 	let isExpanded = $state(false);
@@ -41,11 +47,18 @@
 	const isNexusPage = $derived(
 		requirement.origin === 'nexus' && !requirement.isExternal
 	);
+	const hasPage = $derived(requirement.origin === 'steam' || isNexusPage);
 	const dependants = $derived(
 		isExpanded
 			? notice.dependants
 			: notice.dependants.slice(0, SHOWN_DEPENDANTS)
 	);
+
+	function openPage(): void {
+		if (requirement.origin === 'steam')
+			void libraryStore.openWorkshopItem(requirement.required_ref);
+		else void openUrl(gamesStore.nexusPageUrl(requirement.required_ref));
+	}
 </script>
 
 <li
@@ -63,11 +76,21 @@
 	</span>
 	<span class="flex min-w-0 flex-col gap-px">
 		<span class="flex items-baseline justify-between gap-1.5">
-			<span
-				class="min-w-0 truncate text-sm font-semibold text-foreground"
-			>
-				{title}
-			</span>
+			{#if hasPage}
+				<button
+					type="button"
+					class="min-w-0 cursor-pointer truncate text-left text-sm font-semibold text-foreground decoration-foreground-4 underline-offset-3 group-hover/entry:underline hover:underline"
+					onclick={openPage}
+				>
+					{title}
+				</button>
+			{:else}
+				<span
+					class="min-w-0 truncate text-sm font-semibold text-foreground"
+				>
+					{title}
+				</span>
+			{/if}
 			{#if requirement.origin !== 'game'}
 				<span class="shrink-0 text-2xs text-foreground-4">
 					{t(`library.sources.${requirement.origin}`)}
