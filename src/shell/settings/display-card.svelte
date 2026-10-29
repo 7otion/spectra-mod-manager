@@ -1,17 +1,13 @@
 <script lang="ts">
 	import { open, save } from '@tauri-apps/plugin-dialog';
 	import { toast } from 'svelte-sonner';
-	import Columns3Icon from '@lucide/svelte/icons/columns-3';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
 
 	import { Button } from '@/components/ui/button';
 	import * as Card from '@/components/ui/card';
 	import * as Select from '@/components/ui/select';
-	import { Switch } from '@/components/ui/switch';
-	import * as ToggleGroup from '@/components/ui/toggle-group';
 
 	import { formatDate, t } from '@/lib/i18n';
-	import { COVER_SIZES } from '@/lib/mod-table/mod-columns';
 	import { DATE_FORMATS, type DateFormat } from '@/lib/models';
 	import {
 		LanguageStore,
@@ -36,9 +32,6 @@
 			name: languageStore.current.name,
 		})
 	);
-
-	let coverSize = $state('compact');
-	let coverPreview = $state(true);
 
 	function example(format: DateFormat): string {
 		const pattern =
@@ -183,46 +176,6 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
-			</SettingRow>
-		</Card.Content>
-	</Card.Root>
-
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>{t('settings.display.table.title')}</Card.Title>
-		</Card.Header>
-		<Card.Content class="gap-0 p-0">
-			<SettingRow
-				title={t('settings.display.table.columns.title')}
-				description={t('settings.display.table.columns.description')}
-			>
-				<Button variant="secondary" size="sm">
-					<Columns3Icon />
-					{t('modTable.settingsButton')}
-				</Button>
-			</SettingRow>
-			<SettingRow
-				title={t('settings.display.table.coverSize.title')}
-				description={t('settings.display.table.coverSize.description')}
-			>
-				<ToggleGroup.Root type="single" bind:value={coverSize}>
-					{#each COVER_SIZES as size (size)}
-						<ToggleGroup.Item value={size}>
-							{t(`coverSizes.${size}`)}
-						</ToggleGroup.Item>
-					{/each}
-				</ToggleGroup.Root>
-			</SettingRow>
-			<SettingRow
-				title={t('settings.display.table.coverPreview.title')}
-				description={t(
-					'settings.display.table.coverPreview.description'
-				)}
-			>
-				<Switch
-					bind:checked={coverPreview}
-					aria-label={t('settings.display.table.coverPreview.title')}
-				/>
 			</SettingRow>
 		</Card.Content>
 	</Card.Root>

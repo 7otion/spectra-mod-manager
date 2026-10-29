@@ -874,21 +874,6 @@ title = "Date format"
 description = "Every date Spectra shows. System follows your Windows region settings."
 system = "System · {date}"
 
-[settings.display.table]
-title = "Mod Table"
-
-[settings.display.table.columns]
-title = "Table columns"
-description = "Visible columns, their order and widths"
-
-[settings.display.table.coverSize]
-title = "Cover size"
-description = "Rows grow with the cover"
-
-[settings.display.table.coverPreview]
-title = "Cover preview on hover"
-description = "Larger preview after a short delay"
-
 [settings.accounts.steam]
 description = "Used for subscriptions, updates and launching"
 checking = "Checking…"
