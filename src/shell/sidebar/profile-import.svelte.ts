@@ -177,6 +177,7 @@ export class ProfileImport {
 						title: row.shared.title,
 					}))
 				);
+			await this.#libraryStore.settledList();
 			let groups = 0;
 			await this.#profilesStore.createWith(
 				this.name,

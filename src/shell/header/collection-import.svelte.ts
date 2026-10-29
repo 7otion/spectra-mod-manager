@@ -152,7 +152,7 @@ export class CollectionImport {
 		refs: readonly string[]
 	): Promise<void> {
 		const byRef = Object.fromEntries(
-			this.#libraryStore.list
+			(await this.#libraryStore.settledList())
 				.filter((mod) => mod.source === 'steam')
 				.map((mod) => [mod.source_ref, mod])
 		) as Record<string, Mod | undefined>;

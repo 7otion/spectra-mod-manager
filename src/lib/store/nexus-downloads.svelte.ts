@@ -273,7 +273,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 				this.targetOf(item) === sourcePath
 		);
 		if (!download) return;
-		const mods = this.#libraryStore.list.filter(
+		const mods = (await this.#libraryStore.settledList()).filter(
 			(mod) => mod.folder !== null && folders.includes(mod.folder)
 		);
 		if (!mods.length) return;

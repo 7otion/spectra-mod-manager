@@ -128,6 +128,11 @@ export type Thumbnail = {
 	height: number;
 };
 
+type FollowUp = {
+	promise: Promise<void>;
+	resolve: () => void;
+};
+
 const STEAM_SYNC_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 const DETAILS_CHUNK = 300;
 
@@ -141,6 +146,7 @@ export class LibraryScanStore extends ConnectionStore {
 	#scanProgress = $state.raw<ScanProgress | null>(null);
 	#enrichment = $state.raw<Enrichment | null>(null);
 	#requested: Readonly<Record<number, ScanOptions>> = {};
+	#followUps: Readonly<Record<number, FollowUp>> = {};
 
 	indexVersion = $state(0);
 
@@ -193,7 +199,7 @@ export class LibraryScanStore extends ConnectionStore {
 					full: options.full || this.#requested[game.app_id]?.full,
 				},
 			};
-			return;
+			return this.followUpOf(game.app_id);
 		}
 		const scanId = Symbol();
 		this.#scans = { ...this.#scans, [game.app_id]: scanId };
@@ -271,6 +277,7 @@ export class LibraryScanStore extends ConnectionStore {
 	private cancel(gameId: number): void {
 		this.#scans = LibraryScanStore.without(this.#scans, gameId);
 		this.#requested = LibraryScanStore.without(this.#requested, gameId);
+		this.takeFollowUp(gameId)?.resolve();
 		void invoke('cancel_library_scan', { app_id: gameId });
 	}
 
@@ -278,7 +285,22 @@ export class LibraryScanStore extends ConnectionStore {
 		const requested = this.#requested[gameId];
 		if (!requested) return;
 		this.#requested = LibraryScanStore.without(this.#requested, gameId);
-		void this.scan(requested);
+		const followUp = this.takeFollowUp(gameId);
+		void this.scan(requested).finally(() => followUp?.resolve());
+	}
+
+	private followUpOf(gameId: number): Promise<void> {
+		const known = this.#followUps[gameId];
+		if (known) return known.promise;
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.#followUps = { ...this.#followUps, [gameId]: { promise, resolve } };
+		return promise;
+	}
+
+	private takeFollowUp(gameId: number): FollowUp | null {
+		const followUp = this.#followUps[gameId] ?? null;
+		this.#followUps = LibraryScanStore.without(this.#followUps, gameId);
+		return followUp;
 	}
 
 	private isShown(thumbnail: Thumbnail): boolean {

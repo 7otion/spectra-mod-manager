@@ -224,10 +224,8 @@ export class V1Import {
 		this.error = null;
 		try {
 			const { folders, failed } = await this.installLocalMods(data);
-			if (Object.keys(folders).length) {
-				this.phase = 'scan';
-				await this.#libraryScanStore.scan();
-			}
+			this.phase = 'scan';
+			await this.#libraryScanStore.scan();
 			this.phase = 'database';
 			this.summary = await this.write(data, folders, failed);
 			this.step = 'summary';
@@ -297,7 +295,7 @@ export class V1Import {
 		failed: string[]
 	): Promise<V1Summary> {
 		const game = this.#gamesStore.current!;
-		const mods = this.#libraryStore.list;
+		const mods = await this.#libraryStore.settledList();
 		const steamByRef = Object.fromEntries(
 			mods
 				.filter((mod) => mod.source === 'steam')
