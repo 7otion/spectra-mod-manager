@@ -15,6 +15,7 @@ type CargoMetadata = {
 const ROOT = join(import.meta.dir, '..');
 const TAURI_DIR = join(ROOT, 'src-tauri');
 const FRONTEND_FILE = join(ROOT, 'build', 'frontend-licenses.json');
+const BACKEND_FILE = join(ROOT, 'build', 'backend-licenses.txt');
 const OUTPUT_FILE = join(TAURI_DIR, 'THIRD-PARTY-LICENSES.txt');
 const RULE = '-'.repeat(80);
 const EXTRA_PACKAGE_DIRS = [
@@ -44,7 +45,7 @@ const BACKEND_HEADING = [
 class ThirdPartyLicences {
 	static async write(): Promise<void> {
 		const frontend = await ThirdPartyLicences.frontend();
-		const backend = ThirdPartyLicences.backend();
+		const backend = await ThirdPartyLicences.backend();
 		const unrar = await ThirdPartyLicences.unrar();
 		await Bun.write(
 			OUTPUT_FILE,
@@ -141,7 +142,7 @@ class ThirdPartyLicences {
 		].join('\n');
 	}
 
-	private static backend(): string {
+	private static async backend(): Promise<string> {
 		const result = Bun.spawnSync(
 			[
 				'cargo',
@@ -151,6 +152,8 @@ class ThirdPartyLicences {
 				join(TAURI_DIR, 'Cargo.toml'),
 				'--config',
 				join(TAURI_DIR, 'about.toml'),
+				'--output-file',
+				BACKEND_FILE,
 				join(TAURI_DIR, 'about.hbs'),
 			],
 			{ cwd: TAURI_DIR, stderr: 'pipe' }
@@ -159,7 +162,9 @@ class ThirdPartyLicences {
 			throw new Error(
 				`cargo about failed (is cargo-about installed?):\n${result.stderr.toString()}`
 			);
-		return result.stdout.toString();
+		const text = await Bun.file(BACKEND_FILE).text();
+		await rm(BACKEND_FILE);
+		return text;
 	}
 }
 
