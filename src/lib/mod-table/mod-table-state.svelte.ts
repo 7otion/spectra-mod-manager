@@ -406,7 +406,7 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 
 	scrollToKey(key: number): void {
 		const index = this.keys.indexOf(key);
-		if (index >= 0) this.virtualList.scrollToIndex(index);
+		if (index >= 0) this.virtualList.scrollToIndex(index, 'center');
 	}
 
 	pulse(key: number): void {

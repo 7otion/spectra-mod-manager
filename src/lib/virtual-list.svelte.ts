@@ -2,6 +2,7 @@ import {
 	elementScroll,
 	observeElementOffset,
 	observeElementRect,
+	type ScrollToOptions,
 	type VirtualItem,
 	Virtualizer,
 	type VirtualizerOptions,
@@ -71,8 +72,11 @@ export class VirtualList {
 		return this.#options.paddingStart ?? 0;
 	}
 
-	scrollToIndex(index: number): void {
-		this.#virtualizer.scrollToIndex(index, { align: 'auto' });
+	scrollToIndex(
+		index: number,
+		align: ScrollToOptions['align'] = 'auto'
+	): void {
+		this.#virtualizer.scrollToIndex(index, { align });
 	}
 
 	scrollToOffset(offset: number): void {
