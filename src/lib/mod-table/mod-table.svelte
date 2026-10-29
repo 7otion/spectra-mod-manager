@@ -5,6 +5,7 @@
 
 	import { t } from '@/lib/i18n';
 	import type { Selection } from '@/lib/selection.svelte';
+	import { SmoothWheel } from '@/lib/smooth-wheel';
 	import type { NoticeCategory } from '@/lib/store';
 	import { cn } from '@/lib/utils';
 
@@ -53,6 +54,12 @@
 	let flagTimer: ReturnType<typeof setTimeout> | null = null;
 
 	$effect(() => table.register());
+
+	$effect(() => {
+		const viewport = table.viewport;
+		if (!viewport) return;
+		return new SmoothWheel(viewport).attach();
+	});
 
 	function pickMenuRows(event: MouseEvent): void {
 		const element =
