@@ -265,13 +265,12 @@ export class LoadOrderStore extends ConnectionStore {
 		)
 	);
 	readonly modRows = $derived.by((): ModRow[] =>
-		this.#units.flatMap((unit) =>
-			unit.rows.flatMap((row) => {
-				if (row.kind === 'mod') return [row];
-				if (row.kind === 'group') return row.members;
-				return [];
-			})
-		)
+		this.#units.flatMap((unit) => {
+			const [head] = unit.rows;
+			if (head.kind === 'mod') return [head];
+			if (head.kind === 'group') return head.members;
+			return [];
+		})
 	);
 	readonly enableRows = $derived.by((): LoadOrderRow[] =>
 		this.#units.flatMap((unit) => {
