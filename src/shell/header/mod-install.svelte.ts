@@ -273,6 +273,7 @@ export class ModInstall {
 	private async run(): Promise<number> {
 		const inspection = this.inspection!;
 		const only = this.onlySelected;
+		const token = this.#inspectionToken;
 		this.step = 'installing';
 		this.progress = null;
 		this.error = null;
@@ -293,8 +294,9 @@ export class ModInstall {
 					})),
 				},
 			});
-			this.installedFolders = result.installed;
 			if (result.installed.length) await this.#libraryScanStore.scan();
+			if (token !== this.#inspectionToken) return 0;
+			this.installedFolders = result.installed;
 			if (result.problem)
 				this.error = t('library.installMod.problem', {
 					name: result.problem.name,
@@ -306,6 +308,7 @@ export class ModInstall {
 			}
 			return result.installed.length;
 		} catch (error) {
+			if (token !== this.#inspectionToken) return 0;
 			this.error = String(error);
 			this.step = 'choose';
 			return 0;
