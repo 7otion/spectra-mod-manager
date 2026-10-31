@@ -67,6 +67,8 @@ type Block = {
 	grabbedOffset: number;
 	others: readonly number[];
 	mids: readonly number[];
+	minTop: number;
+	maxTop: number;
 	at: number;
 };
 
@@ -311,6 +313,8 @@ export class RowDrag<Row> implements DragHost {
 			grabbedOffset: offsets[payload.grabbed],
 			others,
 			mids,
+			minTop: table.virtualList.paddingStart,
+			maxTop: start,
 			at: -1,
 		};
 		this.placeBlock(blockTop);
@@ -332,8 +336,9 @@ export class RowDrag<Row> implements DragHost {
 		this.placeBlock(top);
 	}
 
-	private placeBlock(top: number): void {
+	private placeBlock(wantedTop: number): void {
 		const block = this.#block!;
+		const top = Math.min(Math.max(wantedTop, block.minTop), block.maxTop);
 		this.lift = { top, offsets: block.offsets };
 		let at = 0;
 		while (at < block.mids.length && block.mids[at] <= top) at++;
