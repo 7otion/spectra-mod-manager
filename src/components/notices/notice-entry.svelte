@@ -3,6 +3,8 @@
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import LocateIcon from '@lucide/svelte/icons/locate';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -29,11 +31,12 @@
 	type Props = {
 		notice: Notice;
 		isResolved: boolean;
+		isIgnored: boolean;
 		onremove: (mod: Mod) => void;
 		onmove: (notice: OrderNotice) => void;
 	};
 
-	let { notice, isResolved, onremove, onmove }: Props = $props();
+	let { notice, isResolved, isIgnored, onremove, onmove }: Props = $props();
 
 	const libraryStore = LibraryStore.get();
 	const noticesStore = NoticesStore.get();
@@ -81,7 +84,7 @@
 		isFixed && 'bg-status-ok/9',
 	]}
 >
-	{#if isSeenKind && !isResolved}
+	{#if isSeenKind && !isResolved && !isIgnored}
 		<span
 			class="absolute top-4 -left-px size-1.5 rounded-full bg-status-update"
 		></span>
@@ -128,7 +131,16 @@
 		</span>
 		{#if !isResolved}
 			<span class="flex items-center gap-1 pt-1.5">
-				{#if notice.category === 'inactive'}
+				{#if isIgnored}
+					<Button
+						variant="secondary"
+						size="xs-tall"
+						onclick={() => noticesStore.unignore(notice)}
+					>
+						<EyeIcon />
+						{t('notices.actions.stopIgnoring')}
+					</Button>
+				{:else if notice.category === 'inactive'}
 					{@const inactiveNotice = notice}
 					{@const off = notice.requirements.filter(
 						({ slot }) => slot
@@ -259,6 +271,17 @@
 					>
 						<LocateIcon />
 						{t('notices.actions.showInTable')}
+					</Button>
+				{/if}
+				{#if !isIgnored}
+					<Button
+						variant="ghost"
+						size="xs-tall"
+						class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
+						onclick={() => noticesStore.ignore(notice)}
+					>
+						<EyeOffIcon />
+						{t('notices.actions.ignore')}
 					</Button>
 				{/if}
 			</span>

@@ -10,6 +10,7 @@ export * from './load-order.svelte';
 export * from './navigation.svelte';
 export * from './nexus-downloads.svelte';
 export * from './nexus.svelte';
+export * from './notice-ignores.svelte';
 export * from './notices.svelte';
 export * from './profiles.svelte';
 export * from './s7forge.svelte';

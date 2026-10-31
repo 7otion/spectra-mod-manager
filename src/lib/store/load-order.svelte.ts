@@ -127,14 +127,17 @@ export class LoadOrderStore extends ConnectionStore {
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #groupsStore = GroupsStore.get();
 	readonly #disabled = this.query(() =>
-		ProfileGroupDisabled.query().where(
+		ProfileGroupDisabled.query().whereIn(
 			'profile_id',
-			this.#profilesStore.active?.id ?? 0
+			this.#profilesStore.list.map((profile) => profile.id)
 		)
 	);
 	readonly #disabledKeys = $derived(
-		Map.groupBy(this.#disabled.rows, (row) =>
-			LoadOrderStore.disabledKey(row.group_id, row.mod_id)
+		Map.groupBy(
+			this.#disabled.rows.filter(
+				(row) => row.profile_id === this.#profilesStore.active?.id
+			),
+			(row) => LoadOrderStore.disabledKey(row.group_id, row.mod_id)
 		)
 	);
 

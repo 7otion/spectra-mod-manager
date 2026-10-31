@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { ConnectionStore } from '@7otion-tauri/orm';
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { SvelteSet } from 'svelte/reactivity';
 
@@ -19,6 +19,7 @@ import {
 	GroupsStore,
 	LibraryStore,
 	LoadOrderStore,
+	NoticeIgnoresStore,
 	ProfilesStore,
 	WorkshopDownloadsStore,
 	type ModRow,
@@ -122,7 +123,7 @@ export type Notice =
 	| SteamNotice
 	| NexusNotice;
 
-export type NoticesTab = 'all' | NoticeGroup;
+export type NoticesTab = 'all' | NoticeGroup | 'ignored';
 
 export type NoticesScope =
 	| { kind: 'library' }
@@ -145,6 +146,13 @@ type PendingLocate = {
 	path: string;
 };
 
+type IgnoredSubject = {
+	category: NoticeCategory;
+	modIds: readonly number[];
+};
+
+type Partition = [Notice | null, Notice | null];
+
 const NO_NOTICES: readonly Notice[] = [];
 const NO_FLAGS: NoticeCategory[] = [];
 
@@ -155,11 +163,14 @@ export class NoticesStore extends ConnectionStore {
 	readonly #groupsStore = GroupsStore.get();
 	readonly #downloadsStore = WorkshopDownloadsStore.get();
 	readonly #loadOrderStore = LoadOrderStore.get();
+	readonly #ignoresStore = NoticeIgnoresStore.get();
 
 	#filterModId = $state<number | null>(null);
 	#detailsModId = $state<number | null>(null);
 	#pageTable: LocateTarget | null = null;
 	#pendingLocate: PendingLocate | null = null;
+	#tracked: Record<string, IgnoredSubject> = {};
+	#trackedScope = '';
 
 	isOpen = $state(false);
 	tab = $state<NoticesTab>('all');
@@ -336,6 +347,16 @@ export class NoticesStore extends ConnectionStore {
 		...this.#nexus,
 		...this.#steam,
 	]);
+	readonly #partitioned = $derived.by(() => {
+		const active: Notice[] = [];
+		const ignored: Notice[] = [];
+		for (const notice of this.#all) {
+			const [kept, dropped] = this.partition(notice);
+			if (kept) active.push(kept);
+			if (dropped) ignored.push(dropped);
+		}
+		return { active, ignored };
+	});
 	readonly scope = $derived.by((): NoticesScope => {
 		const path = page.url.pathname;
 		if (path.startsWith('/library')) return { kind: 'library' };
@@ -362,36 +383,8 @@ export class NoticesStore extends ConnectionStore {
 						NOTICE_CATEGORY_RULES[category].scope === 'library'
 				)
 	);
-	readonly list = $derived.by((): readonly Notice[] => {
-		const scope = this.scope;
-		const categories = this.categories;
-		const inScope = this.#all.filter((notice) =>
-			categories.includes(notice.category)
-		);
-		switch (scope.kind) {
-			case 'library':
-				return inScope;
-			case 'group': {
-				if (!scope.group) return [];
-				const members = Map.groupBy(
-					this.#groupsStore.modsOf(scope.group),
-					({ mod }) => mod.id
-				);
-				return inScope.filter((notice) =>
-					NoticesStore.modsOf(notice).some((mod) =>
-						members.has(mod.id)
-					)
-				);
-			}
-			case 'profile': {
-				if (!scope.profile) return [];
-				const slots = this.#loadOrderStore.slotsByModId;
-				return inScope.filter((notice) =>
-					NoticesStore.modsOf(notice).some((mod) => mod.id in slots)
-				);
-			}
-		}
-	});
+	readonly list = $derived(this.inScope(this.#partitioned.active));
+	readonly ignored = $derived(this.inScope(this.#partitioned.ignored));
 	readonly #byModId = $derived.by(() => {
 		const byModId: Record<number, Notice[]> = {};
 		for (const notice of this.list)
@@ -416,17 +409,8 @@ export class NoticesStore extends ConnectionStore {
 			? null
 			: this.#libraryStore.modById(this.#detailsModId)
 	);
-	readonly shown = $derived.by((): readonly Notice[] => {
-		const filterMod = this.filterMod;
-		const query = this.search.trim().toLowerCase();
-		if (!filterMod && !query) return this.list;
-		return this.list.filter(
-			(notice) =>
-				(!filterMod ||
-					NoticesStore.modsOf(notice).includes(filterMod)) &&
-				(!query || this.matches(notice, query))
-		);
-	});
+	readonly shown = $derived(this.filtered(this.list));
+	readonly ignoredShown = $derived(this.filtered(this.ignored));
 	readonly missingRequirements = $derived(
 		this.shown.flatMap((notice) =>
 			notice.category === 'missing' ? [notice.requirement] : []
@@ -435,6 +419,15 @@ export class NoticesStore extends ConnectionStore {
 	readonly checkedAt = $derived(
 		this.#gamesStore.current?.row?.scanned_at ?? null
 	);
+
+	constructor() {
+		super();
+		$effect(() => {
+			const ignored = this.#partitioned.ignored;
+			const scope = `${this.#gamesStore.currentId}:${this.#profilesStore.active?.id ?? 0}`;
+			untrack(() => this.trackIgnored(ignored, scope));
+		});
+	}
 
 	noticesOf(mod: Mod): readonly Notice[] {
 		return this.#byModId[mod.id] ?? NO_NOTICES;
@@ -457,7 +450,7 @@ export class NoticesStore extends ConnectionStore {
 		if (opening.category)
 			for (const category of NOTICE_CATEGORIES)
 				if (category !== opening.category) this.collapsed.add(category);
-		if (opening.mod) this.tab = 'all';
+		if (opening.mod || this.tab === 'ignored') this.tab = 'all';
 	}
 
 	toggleCollapsed(category: NoticeCategory): void {
@@ -608,6 +601,24 @@ export class NoticesStore extends ConnectionStore {
 		);
 	}
 
+	async ignore(notice: Notice): Promise<void> {
+		const keys = NoticesStore.ignoreKeysOf(notice);
+		await this.#ignoresStore.ignore(keys);
+		toast(
+			t('notices.ignoredToast', { title: NoticesStore.titleOf(notice) }),
+			{
+				action: {
+					label: t('common.undo'),
+					onClick: () => void this.#ignoresStore.unignore(keys),
+				},
+			}
+		);
+	}
+
+	async unignore(notice: Notice): Promise<void> {
+		await this.#ignoresStore.unignore(NoticesStore.ignoreKeysOf(notice));
+	}
+
 	static modsOf(notice: Notice): readonly Mod[] {
 		switch (notice.category) {
 			case 'missing':
@@ -617,6 +628,134 @@ export class NoticesStore extends ConnectionStore {
 			default:
 				return [notice.mod];
 		}
+	}
+
+	private static ignoreKeysOf(notice: Notice): string[] {
+		switch (notice.category) {
+			case 'missing':
+				return notice.dependants.map((mod) =>
+					NoticesStore.missingKey(mod, notice.requirement)
+				);
+			case 'inactive':
+				return notice.requirements.map(({ mod }) =>
+					NoticesStore.inactiveKey(notice.mod, mod)
+				);
+			case 'broken':
+				return [`broken:${notice.mod.id}:${notice.problem}`];
+			case 'duplicate':
+				return [
+					`duplicate:${notice.slots.map((slot) => slot.mod.id).join(',')}`,
+				];
+			default:
+				return [notice.key];
+		}
+	}
+
+	private inScope(notices: readonly Notice[]): readonly Notice[] {
+		const scope = this.scope;
+		const categories = this.categories;
+		const watched = notices.filter((notice) =>
+			categories.includes(notice.category)
+		);
+		switch (scope.kind) {
+			case 'library':
+				return watched;
+			case 'group': {
+				if (!scope.group) return [];
+				const members = Map.groupBy(
+					this.#groupsStore.modsOf(scope.group),
+					({ mod }) => mod.id
+				);
+				return watched.filter((notice) =>
+					NoticesStore.modsOf(notice).some((mod) =>
+						members.has(mod.id)
+					)
+				);
+			}
+			case 'profile': {
+				if (!scope.profile) return [];
+				const slots = this.#loadOrderStore.slotsByModId;
+				return watched.filter((notice) =>
+					NoticesStore.modsOf(notice).some((mod) => mod.id in slots)
+				);
+			}
+		}
+	}
+
+	private filtered(notices: readonly Notice[]): readonly Notice[] {
+		const filterMod = this.filterMod;
+		const query = this.search.trim().toLowerCase();
+		if (!filterMod && !query) return notices;
+		return notices.filter(
+			(notice) =>
+				(!filterMod ||
+					NoticesStore.modsOf(notice).includes(filterMod)) &&
+				(!query || this.matches(notice, query))
+		);
+	}
+
+	private partition(notice: Notice): Partition {
+		const ignoresStore = this.#ignoresStore;
+		switch (notice.category) {
+			case 'missing': {
+				const parts = Map.groupBy(notice.dependants, (mod) =>
+					ignoresStore.has(
+						NoticesStore.missingKey(mod, notice.requirement)
+					)
+				);
+				const part = (dependants?: Mod[]): MissingNotice | null =>
+					dependants
+						? { ...notice, mod: dependants[0], dependants }
+						: null;
+				return [part(parts.get(false)), part(parts.get(true))];
+			}
+			case 'inactive': {
+				const parts = Map.groupBy(notice.requirements, ({ mod }) =>
+					ignoresStore.has(NoticesStore.inactiveKey(notice.mod, mod))
+				);
+				const part = (
+					requirements?: InactiveRequirement[]
+				): InactiveNotice | null =>
+					requirements ? { ...notice, requirements } : null;
+				return [part(parts.get(false)), part(parts.get(true))];
+			}
+			default:
+				return ignoresStore.has(NoticesStore.ignoreKeysOf(notice)[0])
+					? [null, notice]
+					: [notice, null];
+		}
+	}
+
+	private trackIgnored(ignored: readonly Notice[], scope: string): void {
+		const gameId = this.#gamesStore.currentId;
+		const previous = this.#tracked;
+		this.#tracked = {};
+		for (const notice of ignored) {
+			if (notice.mod.game_id !== gameId) continue;
+			const subject: IgnoredSubject = {
+				category: notice.category,
+				modIds: NoticesStore.involvedModIds(notice),
+			};
+			for (const key of NoticesStore.ignoreKeysOf(notice))
+				this.#tracked[key] = subject;
+		}
+		if (scope !== this.#trackedScope) {
+			this.#trackedScope = scope;
+			return;
+		}
+		const resolved = Object.entries(previous).flatMap(([key, subject]) =>
+			key in this.#tracked || !this.isResolved(subject) ? [] : [key]
+		);
+		if (resolved.length) void this.#ignoresStore.unignore(resolved);
+	}
+
+	private isResolved(subject: IgnoredSubject): boolean {
+		return (
+			subject.category === 'broken' ||
+			!subject.modIds.some(
+				(modId) => this.#libraryStore.modById(modId)?.isBroken
+			)
+		);
 	}
 
 	private matches(notice: Notice, query: string): boolean {
@@ -649,5 +788,37 @@ export class NoticesStore extends ConnectionStore {
 		) as Record<NoticeCategory, number>;
 		for (const notice of notices) counts[notice.category]++;
 		return counts;
+	}
+
+	private static missingKey(mod: Mod, requirement: ModDependency): string {
+		return `missing:${mod.id}:${requirement.requirementKey}`;
+	}
+
+	private static inactiveKey(mod: Mod, requirement: Mod): string {
+		return `inactive:${mod.id}:${requirement.id}`;
+	}
+
+	private static involvedModIds(notice: Notice): number[] {
+		const mods = NoticesStore.modsOf(notice).map((mod) => mod.id);
+		switch (notice.category) {
+			case 'inactive':
+				return [
+					...mods,
+					...notice.requirements.map(({ mod }) => mod.id),
+				];
+			case 'order':
+				return [...mods, notice.requirement.id];
+			default:
+				return mods;
+		}
+	}
+
+	private static titleOf(notice: Notice): string {
+		if (notice.category === 'missing')
+			return (
+				notice.requirement.required_title ??
+				notice.requirement.required_ref
+			);
+		return notice.mod.displayTitle;
 	}
 }

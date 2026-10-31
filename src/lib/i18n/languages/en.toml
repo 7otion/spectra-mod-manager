@@ -328,6 +328,7 @@ moreHint = "Click to see all in Notices"
 moreFlags = { one = "{count} more notice", other = "{count} more notices" }
 more = "{count} more"
 number = "No. {number}"
+ignoredToast = "{title} ignored, it moved to the Ignored tab"
 
 # What the drawer covers: the whole library on Library, the selected group on Groups,
 # the active profile on Load order.
@@ -349,6 +350,11 @@ profile = "Active profile"
 all = "All"
 action = "Needs action"
 know = "Good to know"
+ignored = "Ignored"
+
+[notices.ignored]
+hint = "Hidden from the bell, flags and counts. An ignored notice stays here until you stop ignoring it or the problem goes away."
+empty = "Nothing ignored. A notice you ignore moves here."
 
 [notices.groups]
 action = "Needs action"
@@ -433,6 +439,8 @@ markAllSeen = "Mark all as seen"
 showInTable = "Show in table"
 showNumber = "Show {number} in table"
 openOnNexus = "Open on Nexus"
+ignore = "Ignore"
+stopIgnoring = "Stop ignoring"
 
 [notices.steam]
 seenToast = "{title} marked as seen"

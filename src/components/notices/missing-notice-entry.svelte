@@ -2,6 +2,8 @@
 	import { openUrl } from '@tauri-apps/plugin-opener';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import DownloadIcon from '@lucide/svelte/icons/download';
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 
 	import { Button } from '@/components/ui/button';
@@ -25,10 +27,11 @@
 	type Props = {
 		notice: MissingNotice;
 		isResolved: boolean;
+		isIgnored: boolean;
 		onsubscribe: (requirements: readonly ModDependency[]) => void;
 	};
 
-	let { notice, isResolved, onsubscribe }: Props = $props();
+	let { notice, isResolved, isIgnored, onsubscribe }: Props = $props();
 
 	const gamesStore = GamesStore.get();
 	const libraryStore = LibraryStore.get();
@@ -140,9 +143,18 @@
 				</Button>
 			{/if}
 		{/if}
-		{#if !isResolved && (requirement.origin === 'steam' || isNexusPage)}
+		{#if !isResolved}
 			<span class="flex items-center gap-1 pt-1.5">
-				{#if requirement.origin === 'steam'}
+				{#if isIgnored}
+					<Button
+						variant="secondary"
+						size="xs-tall"
+						onclick={() => noticesStore.unignore(notice)}
+					>
+						<EyeIcon />
+						{t('notices.actions.stopIgnoring')}
+					</Button>
+				{:else if requirement.origin === 'steam'}
 					<Button
 						variant="secondary"
 						size="xs-tall"
@@ -170,6 +182,17 @@
 					>
 						{@render sourceIcon('nexus', 14)}
 						{t('notices.actions.downloadFromNexus', { count: 1 })}
+					</Button>
+				{/if}
+				{#if !isIgnored}
+					<Button
+						variant="ghost"
+						size="xs-tall"
+						class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
+						onclick={() => noticesStore.ignore(notice)}
+					>
+						<EyeOffIcon />
+						{t('notices.actions.ignore')}
 					</Button>
 				{/if}
 			</span>

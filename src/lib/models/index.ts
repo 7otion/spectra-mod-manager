@@ -7,6 +7,7 @@ export * from './launch-entry';
 export * from './mod';
 export * from './mod-dependency';
 export * from './mod-tag';
+export * from './notice-ignore';
 export * from './profile';
 export * from './profile-entry';
 export * from './profile-group-disabled';

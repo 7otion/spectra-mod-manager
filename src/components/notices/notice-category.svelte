@@ -30,14 +30,21 @@
 		category: NoticeCategory;
 		notices: readonly Notice[];
 		resolved: readonly Notice[];
+		isIgnored?: boolean;
 		onremove: (mod: Mod) => void;
 		onsubscribe: (requirements: readonly ModDependency[]) => void;
 	};
 
 	const FOLDED_ENTRIES = 2;
 
-	let { category, notices, resolved, onremove, onsubscribe }: Props =
-		$props();
+	let {
+		category,
+		notices,
+		resolved,
+		isIgnored = false,
+		onremove,
+		onsubscribe,
+	}: Props = $props();
 
 	const groupsStore = GroupsStore.get();
 	const loadOrderStore = LoadOrderStore.get();
@@ -66,6 +73,7 @@
 		Map.groupBy(resolved, (notice) => notice.key)
 	);
 	const isEmpty = $derived(!all.length);
+	const hasActions = $derived(!isIgnored && notices.length > 0);
 	const shown = $derived(
 		rule.group === 'know' && !isExpanded
 			? all.slice(0, FOLDED_ENTRIES)
@@ -163,7 +171,7 @@
 		{#if isEmpty}
 			{@render scopeChip(rule.scope)}
 		{/if}
-		{#if category === 'missing' && notices.length}
+		{#if category === 'missing' && hasActions}
 			<Button
 				variant="ghost"
 				size="xs"
@@ -175,7 +183,7 @@
 				<DownloadIcon />
 				{t('notices.actions.subscribeAll')}
 			</Button>
-		{:else if category === 'inactive' && notices.length}
+		{:else if category === 'inactive' && hasActions}
 			<Button
 				variant="ghost"
 				size="xs"
@@ -184,7 +192,7 @@
 				<PowerIcon />
 				{t('notices.actions.loadAll')}
 			</Button>
-		{:else if category === 'order' && notices.length}
+		{:else if category === 'order' && hasActions}
 			<Button
 				variant="ghost"
 				size="xs"
@@ -193,7 +201,7 @@
 				<ArrowUpDownIcon />
 				{t('notices.actions.moveAllToFix')}
 			</Button>
-		{:else if category === 'steam' && notices.length}
+		{:else if category === 'steam' && hasActions}
 			<Button
 				variant="ghost"
 				size="xs"
@@ -211,12 +219,14 @@
 					<MissingNoticeEntry
 						{notice}
 						isResolved={resolvedKeys.has(notice.key)}
+						{isIgnored}
 						{onsubscribe}
 					/>
 				{:else}
 					<NoticeEntry
 						{notice}
 						isResolved={resolvedKeys.has(notice.key)}
+						{isIgnored}
 						{onremove}
 						onmove={(orderNotice) => (moving = orderNotice)}
 					/>

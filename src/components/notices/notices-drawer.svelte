@@ -37,7 +37,7 @@
 		values: MessageValues;
 	};
 
-	const TABS: NoticesTab[] = ['all', 'action', 'know'];
+	const TABS: NoticesTab[] = ['all', 'action', 'know', 'ignored'];
 
 	const gamesStore = GamesStore.get();
 	const noticesStore = NoticesStore.get();
@@ -50,6 +50,7 @@
 
 	const resolved = new ResolvedNotices({
 		list: () => noticesStore.list,
+		ignored: () => noticesStore.ignored,
 		scopeKey: () => noticesStore.scopeKey,
 	});
 
@@ -71,6 +72,12 @@
 	const resolvedByCategory = $derived(
 		Map.groupBy<NoticeCategory, Notice>(
 			lingeringShown,
+			(notice) => notice.category
+		)
+	);
+	const ignoredByCategory = $derived(
+		Map.groupBy<NoticeCategory, Notice>(
+			noticesStore.ignoredShown,
 			(notice) => notice.category
 		)
 	);
@@ -140,7 +147,14 @@
 	}
 
 	function tabCount(tab: NoticesTab): number {
-		return tab === 'all' ? noticesStore.shown.length : groupCount(tab);
+		switch (tab) {
+			case 'all':
+				return noticesStore.shown.length;
+			case 'ignored':
+				return noticesStore.ignoredShown.length;
+			default:
+				return groupCount(tab);
+		}
 	}
 
 	function askSubscribe(requirements: readonly ModDependency[]): void {
@@ -258,7 +272,34 @@
 			</div>
 		{/if}
 		<div class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-3">
-			{#if isAllClear}
+			{#if noticesStore.tab === 'ignored'}
+				{#if noticesStore.ignoredShown.length}
+					<p class="px-2 pt-3 pb-2 text-xs text-muted-foreground">
+						{t('notices.ignored.hint')}
+					</p>
+					{#each noticesStore.categories as category (category)}
+						{@const ignored = ignoredByCategory.get(category)}
+						{#if ignored}
+							<NoticeCategoryBlock
+								{category}
+								notices={ignored}
+								resolved={[]}
+								isIgnored
+								onremove={(mod) => (removing = mod)}
+								onsubscribe={askSubscribe}
+							/>
+						{/if}
+					{/each}
+				{:else}
+					<p
+						class="px-3 py-6 text-center text-sm text-muted-foreground"
+					>
+						{isFiltered
+							? t('notices.noMatch')
+							: t('notices.ignored.empty')}
+					</p>
+				{/if}
+			{:else if isAllClear}
 				<div
 					class="flex flex-col items-center gap-1.5 px-6 pt-7 pb-4 text-center"
 				>

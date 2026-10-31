@@ -11,6 +11,7 @@ mod create_launches_table;
 mod create_mod_dependencies_table;
 mod create_mod_tags_table;
 mod create_mods_table;
+mod create_notice_ignores_table;
 mod create_profile_entries_table;
 mod create_profile_group_disabled_table;
 mod create_profiles_table;
@@ -31,6 +32,7 @@ use create_launches_table::CreateLaunchesTable;
 use create_mod_dependencies_table::CreateModDependenciesTable;
 use create_mod_tags_table::CreateModTagsTable;
 use create_mods_table::CreateModsTable;
+use create_notice_ignores_table::CreateNoticeIgnoresTable;
 use create_profile_entries_table::CreateProfileEntriesTable;
 use create_profile_group_disabled_table::CreateProfileGroupDisabledTable;
 use create_profiles_table::CreateProfilesTable;
@@ -62,5 +64,6 @@ pub fn app() -> Migrations {
         CreateUiStateTable,
         CreateUiColumnsTable,
         AddEditorPathsToSettings,
+        CreateNoticeIgnoresTable,
     ]
 }

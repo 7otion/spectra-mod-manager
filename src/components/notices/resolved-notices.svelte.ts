@@ -4,6 +4,7 @@ import type { Notice } from '@/lib/store';
 
 export type ResolvedNoticesOptions = {
 	list: () => readonly Notice[];
+	ignored: () => readonly Notice[];
 	scopeKey: () => string;
 };
 
@@ -18,8 +19,9 @@ export class ResolvedNotices {
 	constructor(options: ResolvedNoticesOptions) {
 		$effect(() => {
 			const current = options.list();
+			const ignored = options.ignored();
 			const scope = options.scopeKey();
-			untrack(() => this.track(current, scope));
+			untrack(() => this.track(current, ignored, scope));
 		});
 
 		$effect(() => () => {
@@ -31,7 +33,11 @@ export class ResolvedNotices {
 		return this.#lingering;
 	}
 
-	private track(current: readonly Notice[], scope: string): void {
+	private track(
+		current: readonly Notice[],
+		ignored: readonly Notice[],
+		scope: string
+	): void {
 		const previous = this.#known;
 		this.#known = Object.fromEntries(
 			current.map((notice) => [notice.key, notice])
@@ -40,8 +46,10 @@ export class ResolvedNotices {
 			this.#knownScope = scope;
 			return;
 		}
+		const ignoredKeys = Map.groupBy(ignored, (notice) => notice.key);
 		const gone = Object.values(previous).filter(
-			(notice) => !(notice.key in this.#known)
+			(notice) =>
+				!(notice.key in this.#known) && !ignoredKeys.has(notice.key)
 		);
 		if (!gone.length) return;
 		this.#lingering = [...this.#lingering, ...gone];
