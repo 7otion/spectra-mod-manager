@@ -7,6 +7,7 @@
 
 	import { diamond } from '@/components/markers.svelte';
 	import ModDetailsPanel from '@/components/mod-details/mod-details-panel.svelte';
+	import ModRowMenuItems from '@/components/mod-row-menu-items.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
 	import PageHeader from '@/components/page-header.svelte';
 	import { Button } from '@/components/ui/button';
@@ -274,6 +275,13 @@
 		{/snippet}
 		{#snippet bulkActions(selection)}
 			<LibraryBulkActions {selection} />
+		{/snippet}
+		{#snippet rowMenu(mods)}
+			<ModRowMenuItems
+				{mods}
+				onrename={(mod) => (table.renamingMod = mod)}
+				ondetails={(mod) => table.openDetails(mod)}
+			/>
 		{/snippet}
 	</ModTableView>
 

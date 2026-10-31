@@ -1,6 +1,5 @@
 <script lang="ts">
-	import ModContextMenuItems from '@/components/mod-context-menu-items.svelte';
-	import TagChecklistItems from '@/components/tag-checklist-items.svelte';
+	import ModRowMenuItems from '@/components/mod-row-menu-items.svelte';
 	import * as ContextMenu from '@/components/ui/context-menu';
 
 	import { t } from '@/lib/i18n';
@@ -79,25 +78,7 @@
 			/>
 		</ContextMenu.SubContent>
 	</ContextMenu.Sub>
-	<ContextMenu.Sub>
-		<ContextMenu.SubTrigger
-			>{t('loadOrder.menu.addTag')}</ContextMenu.SubTrigger
-		>
-		<ContextMenu.SubContent class="min-w-44">
-			<TagChecklistItems {mods} menu="context" />
-		</ContextMenu.SubContent>
-	</ContextMenu.Sub>
-	{#if rows.length === 1}
-		<ContextMenu.Separator />
-		<ContextMenu.Item onSelect={() => onrename(first.mod)}>
-			{t('common.rename')}
-		</ContextMenu.Item>
-		<ContextMenu.Item onSelect={() => ondetails(first.mod)}>
-			{t('loadOrder.menu.details')}
-		</ContextMenu.Item>
-		<ContextMenu.Separator />
-		<ModContextMenuItems mod={first.mod} />
-	{/if}
+	<ModRowMenuItems {mods} {onrename} {ondetails} />
 	<ContextMenu.Separator />
 	<ContextMenu.Item
 		variant="destructive"
