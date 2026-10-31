@@ -45,6 +45,21 @@ export class SettingsStore extends ConnectionStore {
 		await this.current!.update({ date_format: format });
 	}
 
+	editorPath(editorId: string): string | null {
+		return this.current?.editor_paths?.[editorId] ?? null;
+	}
+
+	async setEditorPath(editorId: string, path: string | null): Promise<void> {
+		const others = Object.entries(this.current!.editor_paths ?? {}).filter(
+			([id]) => id !== editorId
+		);
+		await this.current!.update({
+			editor_paths: Object.fromEntries(
+				path === null ? others : [...others, [editorId, path]]
+			),
+		});
+	}
+
 	async moveFolder(column: FolderColumn, to: string): Promise<string | null> {
 		const settings = this.current!;
 		if (this.folderMove || settings[column] === to) return null;

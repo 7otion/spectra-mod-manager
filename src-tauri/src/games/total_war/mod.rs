@@ -16,8 +16,8 @@ use rpfm_lib::games::GameInfo as RpfmGameInfo;
 use rpfm_lib::schema::{Definition, FieldType, Schema};
 
 use super::{
-    Candidate, DecodedFragment, Fact, GameInfo, GameSupport, InstallInputs, Installable, LaunchMod,
-    ModContents, ModInfo, ModProblem, RequiredMod, SchemaSource, Selection, SourceEntry,
+    Candidate, DecodedFragment, Editor, Fact, GameInfo, GameSupport, InstallInputs, Installable,
+    LaunchMod, ModContents, ModInfo, ModProblem, RequiredMod, SchemaSource, Selection, SourceEntry,
 };
 use crate::conflicts::hash_bytes;
 use crate::error::AppError;
@@ -59,6 +59,10 @@ const LAUNCH_LIST: &str = "spectra_mod_manager_used_mods.txt";
 const SAVES_ROOT: &str = "The Creative Assembly";
 const SAVES_FOLDER: &str = "save_games";
 const SAVE_EXTENSION: &str = "save";
+const RPFM: Editor = Editor {
+    id: "rpfm",
+    name: "RPFM",
+};
 const NO_PACK_FILE: &str = "no_pack_file";
 const MANY_PACK_FILES: &str = "many_pack_files";
 
@@ -308,6 +312,14 @@ impl GameSupport for TotalWar {
     ) -> Result<(), AppError> {
         unimplemented!("launching the game on this platform")
     }
+
+    fn editor(&self) -> Option<Editor> {
+        Some(RPFM)
+    }
+
+    fn editor_file(&self, folder: &Path) -> Result<PathBuf, AppError> {
+        Self::single_pack(folder)
+    }
 }
 
 impl TotalWar {
@@ -326,6 +338,13 @@ impl TotalWar {
     }
 
     fn open_pack(&self, folder: &Path) -> Result<Pack, AppError> {
+        let pack = Self::single_pack(folder)?;
+        let game = rpfm_game(self.info.app_id)?;
+        Pack::read_and_merge(&[pack], &game, true, false, false)
+            .map_err(|error| AppError::Custom(error.to_string()))
+    }
+
+    fn single_pack(folder: &Path) -> Result<PathBuf, AppError> {
         let contents = FolderContents::read(folder)?;
         let [pack] = contents.pack_files.as_slice() else {
             return Err(AppError::Custom(format!(
@@ -333,9 +352,7 @@ impl TotalWar {
                 folder.display()
             )));
         };
-        let game = rpfm_game(self.info.app_id)?;
-        Pack::read_and_merge(std::slice::from_ref(pack), &game, true, false, false)
-            .map_err(|error| AppError::Custom(error.to_string()))
+        Ok(pack.clone())
     }
 
     fn launch_list(mods: &[LaunchMod]) -> String {

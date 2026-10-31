@@ -6,7 +6,7 @@
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
 	import { workshopPageUrl } from '@/lib/steam-links';
-	import { LibraryStore } from '@/lib/store';
+	import { GamesStore, LibraryStore } from '@/lib/store';
 	import { copyToClipboard } from '@/lib/utils';
 
 	type Props = {
@@ -16,7 +16,10 @@
 
 	let { mod, steamRef }: Props = $props();
 
+	const gamesStore = GamesStore.get();
 	const libraryStore = LibraryStore.get();
+
+	const editor = $derived(gamesStore.current?.editor ?? null);
 
 	const steamId = $derived.by(() => {
 		if (!mod) return steamRef ?? null;
@@ -35,6 +38,14 @@
 	>
 		{t('modDetails.actions.openFolder')}
 	</ContextMenu.Item>
+	{#if editor}
+		<ContextMenu.Item
+			disabled={!mod.folder || mod.isMissing}
+			onSelect={() => libraryStore.openInEditor(mod!)}
+		>
+			{t('modDetails.actions.openIn', { editor: editor.name })}
+		</ContextMenu.Item>
+	{/if}
 {/if}
 {#if steamId}
 	<ContextMenu.Item onSelect={() => libraryStore.openWorkshopItem(steamId)}>

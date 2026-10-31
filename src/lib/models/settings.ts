@@ -25,6 +25,7 @@ export class Settings extends Model<typeof Settings.schema> {
 			language: Column.text(),
 			v1_import_offered_at: Column.date('unix').nullable(),
 			current_game_id: Column.integer().nullable(),
+			editor_paths: Column.json<Record<string, string>>().nullable(),
 		},
 	});
 

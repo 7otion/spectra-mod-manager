@@ -1067,6 +1067,13 @@ description = "Talks to Steam for workshop features, without keeping your game m
 updating = "Updating…"
 updateTo = "Update to v{version}"
 
+[settings.editor]
+description = "The program “Open in {editor}” starts from a mod's menu"
+notSet = "Not set"
+clear = "Forget the {editor} path"
+choose = "Choose"
+fileFilter = "Programs"
+
 [settings.recordConflicts]
 title = "Record conflicts"
 description = "Finding mods that change the same game data, such as a unit's stats or a building's cost, needs a description of the game's data, kept by the RPFM community. Checked daily and updated on its own."
@@ -1561,6 +1568,7 @@ inNoProfile = "in no profile"
 
 [modDetails.actions]
 openFolder = "Open folder"
+openIn = "Open in {editor}"
 openInSteam = "Open in Steam"
 browser = "Open in browser"
 

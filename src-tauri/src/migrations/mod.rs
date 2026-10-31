@@ -1,6 +1,7 @@
 use tauri_plugin_7otion_sqlite::migrate::Migrations;
 use tauri_plugin_7otion_sqlite::migrations;
 
+mod add_editor_paths_to_settings;
 mod create_downloads_table;
 mod create_games_table;
 mod create_group_entries_table;
@@ -20,6 +21,7 @@ mod create_tags_table;
 mod create_ui_columns_table;
 mod create_ui_state_table;
 
+use add_editor_paths_to_settings::AddEditorPathsToSettings;
 use create_downloads_table::CreateDownloadsTable;
 use create_games_table::CreateGamesTable;
 use create_group_entries_table::CreateGroupEntriesTable;
@@ -59,5 +61,6 @@ pub fn app() -> Migrations {
         CreateDownloadsTable,
         CreateUiStateTable,
         CreateUiColumnsTable,
+        AddEditorPathsToSettings,
     ]
 }

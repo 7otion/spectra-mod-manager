@@ -439,6 +439,13 @@ export class LibraryStore extends ConnectionStore {
 		});
 	}
 
+	async openInEditor(mod: Mod): Promise<void> {
+		await invoke('open_in_editor', {
+			app_id: mod.game_id,
+			folder: mod.folder,
+		});
+	}
+
 	private findPlacement(mod: Mod): ModPlacement {
 		const active = this.#profilesStore.active;
 		const profiles = (this.#entriesByModId.get(mod.id) ?? [])

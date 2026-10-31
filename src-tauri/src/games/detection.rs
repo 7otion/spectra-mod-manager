@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use super::{GAMES, GameInfo};
+use super::{Editor, GAMES, GameInfo};
 use crate::error::AppError;
 use crate::s7forge;
 
@@ -17,6 +17,7 @@ type DetectedPaths = HashMap<u32, Option<String>>;
 pub struct DetectedGame {
     #[serde(flatten)]
     game: GameInfo,
+    editor: Option<Editor>,
     mods_folder: &'static str,
     detected_path: Option<String>,
 }
@@ -61,6 +62,7 @@ fn games_with(paths: &DetectedPaths) -> Vec<DetectedGame> {
         let info = game.info();
         games.push(DetectedGame {
             detected_path: paths.get(&info.app_id).cloned().flatten(),
+            editor: game.editor(),
             mods_folder: game.mods_folder_name(),
             game: info,
         });

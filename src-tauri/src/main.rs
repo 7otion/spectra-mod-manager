@@ -105,6 +105,7 @@ fn main() {
             library::inspect_install_source::inspect_install_source,
             library::install_inputs::install_inputs,
             library::install_mod::install_mod,
+            library::open_in_editor::open_in_editor,
             library::open_mod_folder::open_mod_folder,
             library::remove_mods::remove_mods,
             library::request_thumbnails::request_thumbnails,

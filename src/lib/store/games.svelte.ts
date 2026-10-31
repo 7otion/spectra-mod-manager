@@ -14,6 +14,12 @@ export type SupportedGame = {
 	nexus_domain: string;
 	mods_folder: string;
 	detected_path: string | null;
+	editor: GameEditor | null;
+};
+
+export type GameEditor = {
+	id: string;
+	name: string;
 };
 
 type GameList = {

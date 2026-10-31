@@ -27,6 +27,12 @@ pub struct GameInfo {
     pub nexus_domain: &'static str,
 }
 
+#[derive(Clone, Copy, Serialize)]
+pub struct Editor {
+    pub id: &'static str,
+    pub name: &'static str,
+}
+
 #[derive(Deserialize)]
 pub struct LaunchMod {
     pub folder: PathBuf,
@@ -194,6 +200,10 @@ pub trait GameSupport: Sync {
         mods: &[LaunchMod],
         save: Option<&str>,
     ) -> Result<(), AppError>;
+
+    fn editor(&self) -> Option<Editor>;
+
+    fn editor_file(&self, folder: &Path) -> Result<PathBuf, AppError>;
 }
 
 pub static GAMES: [&dyn GameSupport; 3] = [

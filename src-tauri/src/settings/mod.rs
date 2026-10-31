@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -9,6 +10,8 @@ use crate::error::AppError;
 
 pub mod move_folder;
 pub mod system_date_pattern;
+
+const EDITOR_PATHS_COLUMN: &str = "editor_paths";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -64,6 +67,14 @@ pub async fn read_folder(app: &AppHandle, column: FolderColumn) -> Result<PathBu
         .await?
         .map(PathBuf::from)
         .ok_or_else(|| AppError::Custom(format!("The settings hold no {}.", column.name())))
+}
+
+pub async fn editor_path(app: &AppHandle, editor_id: &str) -> Result<Option<PathBuf>, AppError> {
+    let Some(paths) = read_column(app, EDITOR_PATHS_COLUMN).await? else {
+        return Ok(None);
+    };
+    let paths: HashMap<String, PathBuf> = serde_json::from_str(&paths)?;
+    Ok(paths.get(editor_id).cloned())
 }
 
 async fn read_column(app: &AppHandle, column: &str) -> Result<Option<String>, AppError> {
