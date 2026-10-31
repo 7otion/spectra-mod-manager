@@ -10,6 +10,11 @@ use crate::paths::has_extension;
 
 pub mod delete_save;
 pub mod list_saves;
+pub mod open_saves_folder;
+pub mod read_save_slow_extra;
+pub mod read_saves;
+
+const CACHE_FOLDER: &str = "saves";
 
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
@@ -28,6 +33,14 @@ impl SavesFolder {
             path: game.saves_folder(&roaming),
             extension: game.save_extension(),
         })
+    }
+
+    fn cache(app: &AppHandle, app_id: u32) -> Result<PathBuf, AppError> {
+        Ok(app
+            .path()
+            .app_cache_dir()?
+            .join(CACHE_FOLDER)
+            .join(app_id.to_string()))
     }
 
     fn holds_save(&self, file: &Path) -> bool {

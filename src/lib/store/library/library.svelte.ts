@@ -210,6 +210,9 @@ export class LibraryStore extends ConnectionStore {
 		)
 	);
 	readonly #modsById = $derived(this.#mods.collection.keyBy('id'));
+	readonly #modsByGameRef = $derived(
+		Map.groupBy(this.list, (mod) => mod.game_ref)
+	);
 	readonly #searchTexts = $derived(
 		Object.fromEntries(
 			this.list.map((mod): [number, string] => [
@@ -333,6 +336,10 @@ export class LibraryStore extends ConnectionStore {
 
 	async settledList(): Promise<readonly Mod[]> {
 		return (await this.#mods.settled()).rows;
+	}
+
+	modByGameRef(gameRef: string): Mod | null {
+		return this.#modsByGameRef.get(gameRef)?.[0] ?? null;
 	}
 
 	modBySource(source: ModSource, sourceRef: string): Mod | null {

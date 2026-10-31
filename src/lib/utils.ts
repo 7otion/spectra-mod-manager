@@ -26,7 +26,7 @@ export const cn = createCn({
 		},
 		classGroups: {
 			'font-size': [{ text: ['3xs', '2xs', 'md', 'title'] }],
-			shadow: [{ shadow: ['pop', 'modal'] }],
+			shadow: [{ shadow: ['pop', 'modal', 'card'] }],
 			'bg-image': [{ bg: ['fade-black'] }],
 		},
 	},

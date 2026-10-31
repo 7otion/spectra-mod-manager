@@ -5,6 +5,7 @@
 	import ArrowDownWideNarrowIcon from '@lucide/svelte/icons/arrow-down-wide-narrow';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import ComponentIcon from '@lucide/svelte/icons/component';
+	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Layers2Icon from '@lucide/svelte/icons/layers-2';
 	import LayersIcon from '@lucide/svelte/icons/layers';
 	import PackageIcon from '@lucide/svelte/icons/package';
@@ -23,7 +24,12 @@
 
 	import { t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
-	import { AppStore, GroupsStore, LoadOrderStore } from '@/lib/store';
+	import {
+		AppStore,
+		GroupsStore,
+		LoadOrderStore,
+		SavesStore,
+	} from '@/lib/store';
 
 	import ForceUpdateDialog from './force-update-dialog.svelte';
 	import ImportCollectionDialog from './import-collection-dialog.svelte';
@@ -45,6 +51,7 @@
 	const appStore = AppStore.get();
 	const groupsStore = GroupsStore.get();
 	const loadOrderStore = LoadOrderStore.get();
+	const savesStore = SavesStore.get();
 
 	let isImporting = $state(false);
 	let isForceUpdating = $state(false);
@@ -138,7 +145,21 @@
 		},
 	];
 
+	const SAVES_ACTIONS: HeaderAction[] = [
+		{
+			labelKey: 'header.saves.openFolder',
+			icon: FolderIcon,
+			onclick: () => void savesStore.openFolder(),
+		},
+		{
+			labelKey: 'header.saves.rescan',
+			icon: RefreshCwIcon,
+			onclick: () => void savesStore.rescan(),
+		},
+	];
+
 	const isLibrary = $derived(page.url.pathname.startsWith('/library'));
+	const isSaves = $derived(page.url.pathname.startsWith('/saves'));
 	const isConflicts = $derived(
 		page.url.pathname.startsWith('/load-order/conflicts')
 	);
@@ -184,6 +205,10 @@
 		{/each}
 	{:else if isGroups}
 		{#each GROUPS_ACTIONS as action (action.labelKey)}
+			{@render actionButton(action)}
+		{/each}
+	{:else if isSaves}
+		{#each SAVES_ACTIONS as action (action.labelKey)}
 			{@render actionButton(action)}
 		{/each}
 	{/if}

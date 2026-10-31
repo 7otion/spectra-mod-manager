@@ -4,6 +4,7 @@
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
+	import PageHeader from '@/components/page-header.svelte';
 	import SaveVerdict from '@/components/save-verdict.svelte';
 	import * as DropdownMenu from '@/components/ui/dropdown-menu';
 	import * as InputGroup from '@/components/ui/input-group';
@@ -84,12 +85,7 @@
 {/snippet}
 
 <div class="relative flex min-h-0 flex-1 flex-col">
-	<div class="flex items-center gap-6 px-9 pt-7 pb-5">
-		<h1
-			class="font-blackletter text-title leading-none font-medium [text-box:trim-both_cap_alphabetic]"
-		>
-			{t('saves.title')}
-		</h1>
+	<PageHeader title={t('saves.title')}>
 		<p
 			class="flex items-center gap-4 text-md font-medium whitespace-nowrap text-muted-foreground"
 		>
@@ -128,30 +124,30 @@
 				></InputGroup.Addon
 			>
 		</InputGroup.Root>
-	</div>
 
-	<div class="flex items-center gap-2 px-9 pb-3">
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class={chipClasses}>
-				<ArrowDownUpIcon />
-				{t(`saves.sort.${savesStore.sort}`)}
-				<ChevronDownIcon />
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="start" class="min-w-44">
-				<DropdownMenu.RadioGroup
-					value={savesStore.sort}
-					onValueChange={(value) =>
-						(savesStore.sort = value as typeof savesStore.sort)}
-				>
-					{#each SAVE_SORTS as sort (sort)}
-						<DropdownMenu.RadioItem value={sort}>
-							{t(`saves.sort.${sort}`)}
-						</DropdownMenu.RadioItem>
-					{/each}
-				</DropdownMenu.RadioGroup>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-	</div>
+		{#snippet toolbar()}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger class={chipClasses}>
+					<ArrowDownUpIcon />
+					{t(`saves.sort.${savesStore.sort}`)}
+					<ChevronDownIcon />
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="start" class="min-w-44">
+					<DropdownMenu.RadioGroup
+						value={savesStore.sort}
+						onValueChange={(value) =>
+							(savesStore.sort = value as typeof savesStore.sort)}
+					>
+						{#each SAVE_SORTS as sort (sort)}
+							<DropdownMenu.RadioItem value={sort}>
+								{t(`saves.sort.${sort}`)}
+							</DropdownMenu.RadioItem>
+						{/each}
+					</DropdownMenu.RadioGroup>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/snippet}
+	</PageHeader>
 
 	<div class="flex min-h-0 flex-1">
 		<div class="min-h-0 flex-1 overflow-y-auto pb-6">
@@ -223,7 +219,7 @@
 				</ul>
 			{:else}
 				<p class="py-24 text-center text-muted-foreground">
-					{t('saves.empty')}
+					{t('saves.empty.plain')}
 				</p>
 			{/if}
 		</div>

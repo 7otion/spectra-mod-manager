@@ -119,6 +119,10 @@ addMods = "Add mods"
 separator = "Separator"
 manageGroups = "Manage groups"
 
+[header.saves]
+openFolder = "Open save folder"
+rescan = "Rescan"
+
 [header.library]
 installMod = "Install mod"
 importCollection = "Import collection"
@@ -475,18 +479,27 @@ none = "no snapshot"
 [saves]
 title = "Saves"
 search = "Search saves"
-empty = "No saves yet. They appear here after you play with Spectra."
-noGame = "Pick a save to see how it compares with the active profile."
+searchCampaigns = "Search name, faction, race, campaign or turn"
+factionOrRace = "Faction or race"
+anyFaction = "Any faction or race"
+factionsHeading = "Factions"
+racesHeading = "Races"
 
 [saves.stats]
 count = { one = "{count} save", other = "{count} saves" }
+campaigns = { one = "{count} campaign", other = "{count} campaigns" }
+against = "against {profile}"
 withSnapshot = "{count} with snapshot"
+
+[saves.empty]
+plain = "No saves yet. Save a game and it shows up here."
+title = "No saves yet."
+description = "Save a campaign in {game} and it shows up here, grouped by campaign and checked against {profile}. Spectra reads the game's save folder."
 
 [saves.filters]
 all = "All saves"
 compatible = "Compatible with profile"
 different = "With differences"
-noSnapshot = "No snapshot"
 
 [saves.sort]
 newest = "Newest first"
@@ -502,42 +515,107 @@ versus = "Vs. {profile}"
 [saves.compat]
 ok = "Matches"
 order = "Order differs"
-bad = "{count} differences"
-none = "No snapshot"
+bad = { one = "{count} difference", other = "{count} differences" }
+none = "Can't be checked"
+
+[saves.issues]
+missing = { one = "{count} mod missing", other = "{count} mods missing" }
+extra = { one = "{count} extra mod", other = "{count} extra mods" }
+moved = { one = "{count} mod moved", other = "{count} mods moved" }
+version = "Saved on game version {version}"
+
+[saves.campaign]
+summary = { one = "Turn {turn} · {count} save", other = "Turn {turn} · {count} saves" }
+unreadableSummary = { one = "{count} save", other = "{count} saves" }
+map = "Map as saved on turn {turn}"
+noMap = "No picture"
+noMapHint = "Spectra couldn't read this save file, so there is no map, portrait, flag or campaign."
+tick = "Turn {turn} · {name}"
+saves = "Saves in this campaign"
+unreadableSaves = "Saves Spectra couldn't read"
+all = "All"
+namedOnly = "Named only"
+run = "{count} autosaves"
+runTurns = "Turns {from}–{to}"
+turnShort = "T{turn}"
+
+[saves.identity]
+turn = "Turn {turn}"
+ironman = "Ironman"
+fromMod = "Faction from a mod that is not installed · {campaign}"
+noImages = "No portrait or flag: the faction comes from a mod that isn't installed. The save still knows the faction key."
+readingDifficulty = "Reading the difficulty from the save. It takes about a second and fills in on its own."
+readingDifficultyTitle = "Reading the difficulty from the save"
+fileName = "File name · no faction or campaign details"
+regions = { one = "{count} region", other = "{count} regions" }
+regionsMore = "{names}, and {count} more"
+savedOn = "Saved on {version}"
+versionNow = " · the game is now {version}. Old saves often break after big patches."
+
+[saves.facts]
+save = "Save"
+savedByGame = "Saved by the game"
+fileDate = "File date"
+size = "File size"
+gameVersion = "Game version"
+unknown = "unknown"
 
 [saves.details]
 meta = "Saved {when} · {size} · snapshot from “{profile}” ({count} entries then)"
 metaNoSnapshot = "Saved {when} · {size} · no snapshot"
-verdictOk = "Matches {profile}."
-verdictOrder = "Same mods as {profile}, {count} moved."
-verdictBad = "Differs from {profile}: {missing} missing, {extra} extra, {moved} moved."
 noSnapshot = "This save was written while Spectra wasn't launching the game, so there is nothing to compare."
+addedToProfile = "in profile now"
+movedFromTo = "{from} → {to}"
+verdictOk ="Matches {profile}: all {count} mods present, in the same order."
+verdictOrder = "Same mods as {profile}, {count} moved."
+verdictBad = "Differs from {profile}: {missing}, {extra} extra, {moved} moved."
+missingCount = "{count} missing"
+launchRecord = "Checked against the mod list Spectra {recorded} on {when}, since the file itself couldn't be read."
+recorded = "recorded when it launched the game"
+noRecord = "{save} has no launch record either, so it can't be checked. It can still be continued or deleted."
 missing = "Missing now"
 extra = "Extra now"
 moved = "Order changed"
-gone = "not in library"
-notInProfile = "in library, not in profile"
-off = "in profile, turned off"
-addedToProfile = "in profile now"
-movedFromTo = "{from} → {to}"
+saveMods = "Save's mods"
+allGood = "Nothing missing, nothing extra, nothing moved."
+allGoodHint = "All {count} of the save's mods are in {profile}, turned on and in the same order."
+nothingHere = "Nothing here."
+gone = "Not in library"
+notInProfile = "In library, not in profile"
+off = "In profile, turned off"
+movedWas = "was {number}"
+addedTurn = "added on turn {turn}"
+lateHeading = "Added mid-campaign"
+lateHint = "load position not recorded"
+sourceUnknown = "source unknown"
+sourceUnknownHint = "Spectra has never seen this pack, so it has no Steam or Nexus page for it"
 resubscribe = "Resubscribe"
+resubscribeAll = "Resubscribe {count}"
 openOnNexus = "Open on Nexus"
 add = "Add"
+addAll = { one = "Add", other = "Add all {count}" }
 turnOn = "Turn on"
+turnOnAll = { one = "Turn on", other = "Turn on all {count}" }
 
 [saves.actions]
 continueTitle = "Continue"
 continueHint = "Launch this save with {profile} as it is now. The save may misbehave."
 exactTitle = "Load exactly the save's mods"
 exactHint = { one = "One-off launch with the {count} mod it was made with. Your profile stays unchanged.", other = "One-off launch with the {count} mods it was made with. Your profile stays unchanged." }
-exactBlocked = "Not possible while a mod is missing from the library."
 replaceTitle = "Replace profile from save"
 replaceHint = "Rewrite {profile} to match this save. You confirm first."
+continue = "Continue"
+exact = "Load exactly the save's mods"
+replace = "Replace profile from save"
 delete = "Delete save"
+deleteHint = "Sends the file to the Recycle Bin after a confirmation"
+clean = "This save loads cleanly with the profile as it is."
+exactBlocked = "Load exactly the save's mods needs all {total} mods in the library. {count} are not."
+noTurns = "Turn joined is unknown here: the launch record doesn't keep it."
 
 [saves.replaceConfirm]
 title = "Replace {profile} from “{save}”?"
-description = "Every entry of the profile is replaced by the save's snapshot: order, separators, groups and on/off states. Mods the library no longer has are skipped. This cannot be undone."
+description = "Every entry of the profile is replaced by the save's mods, in the save's order. Mods the library doesn't have are skipped. This cannot be undone."
 confirm = "Replace profile"
 done = "{profile} now matches {save}"
 
@@ -549,6 +627,10 @@ confirm = "Delete"
 [sidebar.saves]
 show = "Show"
 hint = "Spectra records which mods were loaded each time it launches the game, so it can check saves later."
+campaigns = "Campaigns"
+noCampaigns = "No campaigns yet"
+notRead = "Not read"
+checkedAgainst = "Checked against {profile}, the active profile."
 
 [loadOrder.search]
 placeholder = { one = "Search {count} entry by title, author or tag", other = "Search {count} entries by title, author or tag" }

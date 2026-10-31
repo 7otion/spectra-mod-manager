@@ -12,6 +12,7 @@ use crate::load_order::SortItem;
 pub mod check_game_folder;
 pub mod detect_games;
 mod detection;
+pub mod installed_game_version;
 pub mod list_games;
 mod total_war;
 
@@ -21,6 +22,7 @@ const CANONICAL_FLOAT_LIMIT: f64 = 1e15;
 #[derive(Clone, Copy, Serialize)]
 pub struct GameInfo {
     pub app_id: u32,
+    pub family: &'static str,
     pub series: &'static str,
     pub title: &'static str,
     pub cover: &'static str,
@@ -96,6 +98,30 @@ pub struct DecodedFragment {
 pub struct SchemaSource {
     pub file: String,
     pub url: String,
+}
+
+pub struct SaveReading<'a> {
+    pub install_path: &'a Path,
+    pub cache: &'a Path,
+    pub schema: Option<&'a Path>,
+    pub mod_folders: &'a HashMap<String, PathBuf>,
+}
+
+#[derive(Serialize)]
+pub struct SaveDetails {
+    pub save_name: String,
+    pub saved_at: i64,
+    pub is_autosave: bool,
+    pub game_version: String,
+    pub mods: Vec<SaveMod>,
+    pub extra: serde_json::Value,
+}
+
+#[derive(Serialize)]
+pub struct SaveMod {
+    pub game_ref: String,
+    pub steam_ref: Option<String>,
+    pub is_order_known: bool,
 }
 
 struct RowHasher<'a> {
@@ -191,6 +217,20 @@ pub trait GameSupport: Sync {
     fn saves_folder(&self, roaming: &Path) -> PathBuf;
 
     fn save_extension(&self) -> &'static str;
+
+    fn read_saves(
+        &self,
+        reading: &SaveReading,
+        saves: &[PathBuf],
+    ) -> Vec<Result<SaveDetails, AppError>>;
+
+    fn read_save_slow_extra(
+        &self,
+        reading: &SaveReading,
+        save: &Path,
+    ) -> Result<serde_json::Value, AppError>;
+
+    fn installed_version(&self, install_path: &Path) -> Option<String>;
 
     fn sort_order(&self, items: &[SortItem]) -> Vec<SortItem>;
 

@@ -1,5 +1,11 @@
 <script lang="ts">
-	import Saves from '@/pages/saves/saves.svelte';
+	import { savesUiFor } from '@/games/saves-ui';
+
+	import { GamesStore } from '@/lib/store';
+
+	const gamesStore = GamesStore.get();
+
+	const ui = $derived(savesUiFor(gamesStore.current?.family));
 </script>
 
-<Saves />
+<ui.page />

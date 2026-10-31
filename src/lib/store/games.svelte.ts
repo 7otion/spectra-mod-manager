@@ -8,6 +8,7 @@ import { unixNow } from '@/lib/values';
 
 export type SupportedGame = {
 	app_id: number;
+	family: string;
 	series: string;
 	title: string;
 	cover: string;

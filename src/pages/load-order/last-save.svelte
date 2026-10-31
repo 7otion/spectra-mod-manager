@@ -14,7 +14,7 @@
 	const latest = $derived(savesStore.latest);
 	const verdict = $derived.by(() => {
 		if (!latest) return null;
-		const compatibility = savesStore.compatibilityOf(latest);
+		const compatibility = savesStore.latestCompatibility;
 		if (!compatibility)
 			return {
 				text: t('loadOrder.lastSave.none'),
@@ -38,7 +38,7 @@
 
 	function open(): void {
 		if (!latest) return;
-		savesStore.selectedId = latest.id;
+		savesStore.show(latest);
 		void goto('/saves');
 	}
 </script>

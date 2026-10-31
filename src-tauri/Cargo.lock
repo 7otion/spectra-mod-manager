@@ -5316,6 +5316,7 @@ dependencies = [
  "futures-util",
  "image",
  "keyring-core",
+ "pelite",
  "rayon",
  "reqwest",
  "rmp-serde",

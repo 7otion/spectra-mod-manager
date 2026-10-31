@@ -1,12 +1,18 @@
 <script lang="ts">
 	import { page } from '$app/state';
 
+	import { savesUiFor } from '@/games/saves-ui';
+
+	import { GamesStore } from '@/lib/store';
+
 	import DownloadsSidebar from './downloads-sidebar.svelte';
 	import GroupsSidebar from './groups-sidebar.svelte';
 	import LibrarySidebar from './library-sidebar.svelte';
 	import LoadOrderSidebar from './load-order-sidebar.svelte';
-	import SavesSidebar from './saves-sidebar.svelte';
 
+	const gamesStore = GamesStore.get();
+
+	const savesUi = $derived(savesUiFor(gamesStore.current?.family));
 	const isLibrary = $derived(page.url.pathname.startsWith('/library'));
 	const isGroups = $derived(page.url.pathname.startsWith('/groups'));
 	const isDownloads = $derived(page.url.pathname.startsWith('/downloads'));
@@ -23,7 +29,7 @@
 	{:else if isDownloads}
 		<DownloadsSidebar />
 	{:else if isSaves}
-		<SavesSidebar />
+		<savesUi.sidebar />
 	{:else}
 		<LoadOrderSidebar />
 	{/if}

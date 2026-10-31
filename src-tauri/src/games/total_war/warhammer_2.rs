@@ -1,9 +1,10 @@
-use super::TotalWar;
+use super::{FAMILY, TotalWar};
 use crate::games::GameInfo;
 
 pub const WARHAMMER_2: TotalWar = TotalWar {
     info: GameInfo {
         app_id: 594570,
+        family: FAMILY,
         series: "Total War",
         title: "Warhammer II",
         cover: "/tww2.jpg",

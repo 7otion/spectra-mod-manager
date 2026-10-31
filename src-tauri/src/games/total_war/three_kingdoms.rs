@@ -1,9 +1,10 @@
-use super::TotalWar;
+use super::{FAMILY, TotalWar};
 use crate::games::GameInfo;
 
 pub const THREE_KINGDOMS: TotalWar = TotalWar {
     info: GameInfo {
         app_id: 779340,
+        family: FAMILY,
         series: "Total War",
         title: "Three Kingdoms",
         cover: "/tw3k.jpg",

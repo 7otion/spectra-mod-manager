@@ -5,9 +5,11 @@ import { untrack } from 'svelte';
 import {
 	Launch,
 	LaunchEntry,
+	SAVE_METADATA_FORMAT,
 	Save,
 	type LaunchMod,
 	type Mod,
+	type SaveDetails,
 } from '@/lib/models';
 import {
 	GamesStore,
@@ -21,12 +23,7 @@ import {
 } from '@/lib/store';
 import { toUnix, unixNow } from '@/lib/values';
 
-export const SAVE_FILTERS = [
-	'all',
-	'compatible',
-	'different',
-	'noSnapshot',
-] as const;
+export const SAVE_FILTERS = ['all', 'compatible', 'different'] as const;
 export type SaveFilter = (typeof SAVE_FILTERS)[number];
 
 export const SAVE_SORTS = ['newest', 'oldest', 'name'] as const;
@@ -34,9 +31,17 @@ export type SaveSort = (typeof SAVE_SORTS)[number];
 
 export type MissingReason = 'gone' | 'notInProfile' | 'off';
 
-export type MissingItem = {
-	entry: LaunchEntry;
+export type WantedMod = {
+	key: string;
+	title: string;
+	packName: string | null;
 	mod: Mod | null;
+	isOrderKnown: boolean;
+	steamRef: string | null;
+};
+
+export type MissingItem = {
+	wanted: WantedMod;
 	reason: MissingReason;
 };
 
@@ -47,8 +52,8 @@ export type MovedItem = {
 };
 
 export type Compatibility = {
-	launch: Launch;
-	entryCount: number;
+	launch: Launch | null;
+	wanted: WantedMod[];
 	missing: MissingItem[];
 	extra: ModRow[];
 	moved: MovedItem[];
@@ -60,6 +65,12 @@ type SaveFile = {
 	file_name: string;
 	size_bytes: number;
 	modified_at: number;
+};
+
+type ReadSave = {
+	file_name: string;
+	details: SaveDetails | null;
+	error: string | null;
 };
 
 const KEEP_LAUNCHES_FOR_SECONDS = 30 * 24 * 60 * 60;
@@ -89,39 +100,56 @@ export class SavesStore extends ConnectionStore {
 	);
 
 	#isRefreshing = false;
+	#isRefreshDue = false;
+	#syncedGameId = 0;
 	#wasRunning = false;
 	filter = $state<SaveFilter>('all');
 	sort = $state<SaveSort>('newest');
 	selectedId = $state<number | null>(null);
+	gameVersion = $state<string | null>(null);
+	#detailsModId = $state<number | null>(null);
 
 	readonly list = $derived(this.#rows.rows);
 	readonly isLoaded = $derived(this.#rows.loaded);
 	readonly selected = $derived(
 		this.list.find((save) => save.id === this.selectedId) ?? null
 	);
-	readonly latest = $derived(this.list[0] ?? null);
+	readonly detailsMod = $derived(
+		this.#detailsModId === null
+			? null
+			: this.#libraryStore.modById(this.#detailsModId)
+	);
 	readonly withSnapshotCount = $derived(
 		this.list.filter((save) => save.launch_id !== null).length
 	);
 	readonly sorted = $derived.by((): Save[] => {
-		const saves = [...this.list];
 		switch (this.sort) {
 			case 'newest':
-				return saves.sort(
-					(a, b) => b.modified_at.getTime() - a.modified_at.getTime()
-				);
+				return this.list.toSorted(SavesStore.newestFirst);
 			case 'oldest':
-				return saves.sort(
-					(a, b) => a.modified_at.getTime() - b.modified_at.getTime()
+				return this.list.toSorted((a, b) =>
+					SavesStore.newestFirst(b, a)
 				);
 			case 'name':
-				return saves.sort((a, b) =>
-					a.file_name.localeCompare(b.file_name)
+				return this.list.toSorted((a, b) =>
+					SavesStore.nameOf(a).localeCompare(SavesStore.nameOf(b))
 				);
 		}
 	});
 	readonly shown = $derived(
-		this.sorted.filter((save) => this.matches(save, this.filter))
+		this.sorted.filter((save) => this.passesFilter(save, this.filter))
+	);
+	readonly latest = $derived(
+		this.list.reduce<Save | null>(
+			(newest, save) =>
+				newest && SavesStore.newestFirst(newest, save) <= 0
+					? newest
+					: save,
+			null
+		)
+	);
+	readonly latestCompatibility = $derived(
+		this.latest ? this.compatibilityWith(this.latest) : null
 	);
 	readonly #launchesById = $derived(this.#launches.collection.keyBy('id'));
 	readonly #entriesByLaunchId = $derived(
@@ -130,13 +158,19 @@ export class SavesStore extends ConnectionStore {
 			(entry) => entry.launch_id
 		)
 	);
-	readonly #compatibilityByLaunchId = $derived.by(() => {
-		const compatibilities: Record<number, Compatibility> = {};
-		for (const save of this.list) {
-			const launch = this.launchOf(save);
-			if (launch && !(launch.id in compatibilities))
-				compatibilities[launch.id] = this.compatibilityWith(launch);
-		}
+	readonly #enabledRows = $derived(
+		this.#loadOrderStore.modRows.filter((row) => row.isEnabled)
+	);
+	readonly #enabledIndexes = $derived.by(() => {
+		const indexes: Record<number, number> = {};
+		for (const [index, row] of this.#enabledRows.entries())
+			indexes[row.mod.id] ??= index;
+		return indexes;
+	});
+	readonly #compatibilityById = $derived.by(() => {
+		const compatibilities: Record<number, Compatibility | null> = {};
+		for (const save of this.list)
+			compatibilities[save.id] = this.compatibilityWith(save);
 		return compatibilities;
 	});
 
@@ -155,7 +189,19 @@ export class SavesStore extends ConnectionStore {
 	}
 
 	countOf(filter: SaveFilter): number {
-		return this.list.filter((save) => this.matches(save, filter)).length;
+		return this.list.filter((save) => this.passesFilter(save, filter))
+			.length;
+	}
+
+	passesFilter(save: Save, filter: SaveFilter): boolean {
+		if (filter === 'all') return true;
+		const compatibility = this.compatibilityOf(save);
+		if (filter === 'compatible') return compatibility?.verdict === 'ok';
+		return compatibility !== null && compatibility.verdict !== 'ok';
+	}
+
+	compatibilityOf(save: Save): Compatibility | null {
+		return this.#compatibilityById[save.id] ?? null;
 	}
 
 	launchOf(save: Save): Launch | null {
@@ -168,81 +214,56 @@ export class SavesStore extends ConnectionStore {
 		return this.#entriesByLaunchId.get(save.launch_id) ?? [];
 	}
 
-	compatibilityOf(save: Save): Compatibility | null {
-		if (save.launch_id === null) return null;
-		return this.#compatibilityByLaunchId[save.launch_id] ?? null;
-	}
-
 	exactMods(save: Save): LaunchMod[] | null {
 		const mods: LaunchMod[] = [];
-		for (const entry of this.entriesOf(save)) {
-			if (entry.kind !== 'mod' || !entry.enabled) continue;
-			const launchMod = this.resolve(entry)?.launchMod;
+		for (const item of this.compatibilityOf(save)?.wanted ?? []) {
+			const launchMod = item.mod?.launchMod;
 			if (!launchMod) return null;
 			mods.push(launchMod);
 		}
 		return mods;
 	}
 
+	show(save: Save): void {
+		this.selectedId = save.id;
+	}
+
+	openDetails(mod: Mod): void {
+		this.#detailsModId = mod.id;
+	}
+
+	closeDetails(): void {
+		this.#detailsModId = null;
+	}
+
 	async refresh(): Promise<void> {
-		const gameId = this.#gamesStore.currentId;
-		if (!gameId || this.#isRefreshing) return;
+		if (this.#isRefreshing) {
+			this.#isRefreshDue = true;
+			return;
+		}
 		this.#isRefreshing = true;
 		try {
-			const files = await invoke<SaveFile[]>('list_saves', {
-				app_id: gameId,
-			});
-			const [saves, launchRows] = await Promise.all([
-				this.#rows.settled(),
-				this.#launches.settled(),
-			]);
-			if (this.#gamesStore.currentId !== gameId) return;
-			const launches = launchRows.rows;
-			const known = saves.rows;
-			const seen = Map.groupBy(files, (file) => file.file_name);
-			const knownByName = Map.groupBy(known, (save) => save.file_name);
-			const created: Patch<Save>[] = [];
-			const changed: Save[] = [];
-			for (const file of files) {
-				const launchId =
-					SavesStore.launchAt(launches, file.modified_at)?.id ?? null;
-				const existing = knownByName.get(file.file_name)?.[0];
-				if (!existing) {
-					created.push({
-						game_id: gameId,
-						file_name: file.file_name,
-						metadata: null,
-						size_bytes: file.size_bytes,
-						modified_at: file.modified_at,
-						launch_id: launchId,
-					});
-					continue;
-				}
-				const isChanged =
-					existing.size_bytes !== file.size_bytes ||
-					toUnix(existing.modified_at) !== file.modified_at;
-				if (isChanged) {
-					existing.fill({
-						size_bytes: file.size_bytes,
-						modified_at: file.modified_at,
-						launch_id: launchId ?? existing.launch_id,
-					});
-					changed.push(existing);
-				} else if (existing.launch_id === null && launchId !== null) {
-					existing.fill({ launch_id: launchId });
-					changed.push(existing);
-				}
-			}
-			const gone = known.filter((save) => !seen.has(save.file_name));
-			await Model.database.transaction(async (tx) => {
-				await Save.createMany(created, tx);
-				await Save.updateMany(changed, tx);
-				await Save.deleteMany(gone, tx);
-			});
-			await this.housekeep();
+			do {
+				this.#isRefreshDue = false;
+				const gameId = this.#gamesStore.currentId;
+				if (gameId) await this.sync(gameId);
+			} while (this.#isRefreshDue);
 		} finally {
 			this.#isRefreshing = false;
 		}
+	}
+
+	async rescan(): Promise<void> {
+		const saves = (await this.#rows.settled()).rows;
+		for (const save of saves) save.fill({ metadata: null });
+		await Save.updateMany(saves);
+		await this.refresh();
+	}
+
+	async openFolder(): Promise<void> {
+		await invoke('open_saves_folder', {
+			app_id: this.#gamesStore.currentId,
+		});
 	}
 
 	async delete(save: Save): Promise<void> {
@@ -256,6 +277,144 @@ export class SavesStore extends ConnectionStore {
 
 	async replaceProfile(save: Save): Promise<void> {
 		const profile = this.#profilesStore.active!;
+		const planned =
+			save.details === null
+				? this.plannedFromLaunch(save)
+				: this.plannedFromSave(save);
+		await Model.database.transaction((tx) =>
+			this.#loadOrderStore.replaceEntries(profile, planned, tx)
+		);
+	}
+
+	private async sync(gameId: number): Promise<void> {
+		if (gameId !== this.#syncedGameId) this.resetFor(gameId);
+		const files = await invoke<SaveFile[]>('list_saves', {
+			app_id: gameId,
+		});
+		const [saves, launchRows] = await Promise.all([
+			this.#rows.settled(),
+			this.#launches.settled(),
+		]);
+		if (this.#gamesStore.currentId !== gameId) return;
+		const launches = launchRows.rows;
+		const known = saves.rows;
+		const seen = Map.groupBy(files, (file) => file.file_name);
+		const knownByName = Map.groupBy(known, (save) => save.file_name);
+		const created: Patch<Save>[] = [];
+		const changed: Save[] = [];
+		for (const file of files) {
+			const launchId =
+				SavesStore.launchAt(launches, file.modified_at)?.id ?? null;
+			const existing = knownByName.get(file.file_name)?.[0];
+			if (!existing) {
+				created.push({
+					game_id: gameId,
+					file_name: file.file_name,
+					metadata: null,
+					size_bytes: file.size_bytes,
+					modified_at: file.modified_at,
+					launch_id: launchId,
+				});
+				continue;
+			}
+			const isChanged =
+				existing.size_bytes !== file.size_bytes ||
+				toUnix(existing.modified_at) !== file.modified_at;
+			if (isChanged) {
+				existing.fill({
+					metadata: null,
+					size_bytes: file.size_bytes,
+					modified_at: file.modified_at,
+					launch_id: launchId ?? existing.launch_id,
+				});
+				changed.push(existing);
+			} else if (existing.launch_id === null && launchId !== null) {
+				existing.fill({ launch_id: launchId });
+				changed.push(existing);
+			}
+		}
+		const gone = known.filter((save) => !seen.has(save.file_name));
+		await Model.database.transaction(async (tx) => {
+			await Save.createMany(created, tx);
+			await Save.updateMany(changed, tx);
+			await Save.deleteMany(gone, tx);
+		});
+		await this.housekeep();
+		const installPath = this.#gamesStore.current?.installPath;
+		if (!installPath) return;
+		const version = await invoke<string | null>('installed_game_version', {
+			app_id: gameId,
+			install_path: installPath,
+		});
+		if (this.#gamesStore.currentId !== gameId) return;
+		this.gameVersion = version;
+		await this.readPending(gameId, installPath);
+	}
+
+	private resetFor(gameId: number): void {
+		this.#syncedGameId = gameId;
+		this.selectedId = null;
+		this.gameVersion = null;
+		this.#detailsModId = null;
+	}
+
+	private async readPending(
+		gameId: number,
+		installPath: string
+	): Promise<void> {
+		const saves = (await this.#rows.settled()).rows;
+		const pending = saves.filter((save) => !save.isRead);
+		if (!pending.length) return;
+		const modFolders = Object.fromEntries(
+			(await this.#libraryStore.settledList()).flatMap((mod) =>
+				mod.folder && mod.game_ref ? [[mod.game_ref, mod.folder]] : []
+			)
+		);
+		const results = await invoke<ReadSave[]>('read_saves', {
+			app_id: gameId,
+			install_path: installPath,
+			file_names: pending.map((save) => save.file_name),
+			mod_folders: modFolders,
+		});
+		if (this.#gamesStore.currentId !== gameId) return;
+		const byName = Map.groupBy(results, (result) => result.file_name);
+		const stillPending = pending.filter(
+			(save) => save.exists && !save.isRead
+		);
+		for (const save of stillPending) {
+			const result = byName.get(save.file_name)?.[0];
+			save.fill({
+				metadata: {
+					format: SAVE_METADATA_FORMAT,
+					details: result?.details ?? null,
+					error: result?.error ?? null,
+				},
+			});
+		}
+		await Save.updateMany(stillPending);
+	}
+
+	private plannedFromSave(save: Save): PlannedEntry[] {
+		return (this.compatibilityOf(save)?.wanted ?? []).flatMap((item) =>
+			item.mod
+				? [
+						{
+							entry: {
+								enabled: true,
+								collapsed: false,
+								mod_id: item.mod.id,
+								separator_id: null,
+								group_id: null,
+							},
+							disabled: [],
+							separator: null,
+						},
+					]
+				: []
+		);
+	}
+
+	private plannedFromLaunch(save: Save): PlannedEntry[] {
 		const entries = this.entriesOf(save);
 		const planned: PlannedEntry[] = [];
 		const groupSlots: Record<number, PlannedEntry> = {};
@@ -292,7 +451,7 @@ export class SavesStore extends ConnectionStore {
 				groupSlots[entry.order_index] = slot;
 				planned.push(slot);
 			} else {
-				const mod = this.resolve(entry);
+				const mod = this.resolveEntry(entry);
 				if (!mod) continue;
 				if (entry.group_index !== null) {
 					const slot = groupSlots[entry.group_index];
@@ -315,59 +474,96 @@ export class SavesStore extends ConnectionStore {
 				});
 			}
 		}
-		await Model.database.transaction((tx) =>
-			this.#loadOrderStore.replaceEntries(profile, planned, tx)
-		);
+		return planned;
 	}
 
-	private compatibilityWith(launch: Launch): Compatibility {
-		const entries = this.#entriesByLaunchId.get(launch.id) ?? [];
-		const wanted = entries.filter(
-			(entry) => entry.kind === 'mod' && entry.enabled
-		);
+	private wantedOf(save: Save): WantedMod[] | null {
+		const details = save.details;
+		if (details)
+			return details.mods.map((saveMod) => {
+				const mod =
+					(saveMod.steam_ref &&
+						this.#libraryStore.modBySource(
+							'steam',
+							saveMod.steam_ref
+						)) ||
+					this.#libraryStore.modByGameRef(saveMod.game_ref);
+				return {
+					key: saveMod.game_ref,
+					title: mod?.displayTitle ?? saveMod.game_ref,
+					packName: mod ? null : saveMod.game_ref,
+					mod,
+					isOrderKnown: saveMod.is_order_known,
+					steamRef: saveMod.steam_ref,
+				};
+			});
+		if (save.launch_id === null) return null;
+		return this.entriesOf(save)
+			.filter((entry) => entry.kind === 'mod' && entry.enabled)
+			.map((entry) => {
+				const mod = this.resolveEntry(entry);
+				return {
+					key: String(entry.id),
+					title: mod?.displayTitle ?? entry.title,
+					packName: null,
+					mod,
+					isOrderKnown: true,
+					steamRef:
+						entry.mod_source === 'steam' ? entry.mod_ref : null,
+				};
+			});
+	}
+
+	private compatibilityWith(save: Save): Compatibility | null {
+		const wanted = this.wantedOf(save);
+		if (!wanted) return null;
 		const slots = this.#loadOrderStore.slotsByModId;
-		const current = this.#loadOrderStore.modRows.filter(
-			(row) => row.isEnabled
-		);
+		const enabledIndexes = this.#enabledIndexes;
 		const missing: MissingItem[] = [];
-		const matched: { entry: LaunchEntry; row: ModRow }[] = [];
-		for (const entry of wanted) {
-			const mod = this.resolve(entry);
+		const matched: { item: WantedMod; row: ModRow }[] = [];
+		const matchedModIds: Record<number, true> = {};
+		for (const item of wanted) {
+			const mod = item.mod;
 			if (!mod || mod.isMissing) {
-				missing.push({ entry, mod, reason: 'gone' });
+				missing.push({ wanted: item, reason: 'gone' });
 				continue;
 			}
 			const row = slots[mod.id];
 			if (!row) {
-				missing.push({ entry, mod, reason: 'notInProfile' });
+				missing.push({ wanted: item, reason: 'notInProfile' });
 				continue;
 			}
 			if (!row.isEnabled) {
-				missing.push({ entry, mod, reason: 'off' });
+				missing.push({ wanted: item, reason: 'off' });
 				continue;
 			}
-			matched.push({ entry, row });
+			if (matchedModIds[mod.id]) continue;
+			matchedModIds[mod.id] = true;
+			matched.push({ item, row });
 		}
-		const matchedModIds = Map.groupBy(matched, ({ row }) => row.mod.id);
-		const extra = current.filter((row) => !matchedModIds.has(row.mod.id));
-		const currentIndexes: Record<number, number> = {};
-		for (const [index, row] of current
-			.filter((row) => matchedModIds.has(row.mod.id))
-			.entries())
-			currentIndexes[row.mod.id] ??= index;
-		const moved: MovedItem[] = [];
-		matched.forEach(({ row }, snapshotIndex) => {
-			const currentIndex = currentIndexes[row.mod.id];
-			if (currentIndex !== snapshotIndex)
-				moved.push({
-					row,
-					from: snapshotIndex + 1,
-					to: currentIndex + 1,
-				});
-		});
+		const extra = this.#enabledRows.filter(
+			(row) => !matchedModIds[row.mod.id]
+		);
+		const ordered = matched.filter(({ item }) => item.isOrderKnown);
+		const isInOrder = SavesStore.longestRising(
+			ordered.map(({ row }) => enabledIndexes[row.mod.id])
+		);
+		const savedNumbers = Object.fromEntries(
+			wanted
+				.filter((item) => item.isOrderKnown)
+				.map((item, index) => [item.key, index + 1])
+		);
+		const moved: MovedItem[] = ordered
+			.filter((_, index) => !isInOrder[index])
+			.map(({ item, row }) => ({
+				row,
+				from: savedNumbers[item.key],
+				to: row.number,
+			}))
+			.sort((a, b) => a.to - b.to);
 		return {
-			launch,
-			entryCount: entries.length,
+			launch: this.launchOf(save),
+			wanted,
 			missing,
 			extra,
 			moved,
@@ -376,20 +572,7 @@ export class SavesStore extends ConnectionStore {
 		};
 	}
 
-	private matches(save: Save, filter: SaveFilter): boolean {
-		if (filter === 'all') return true;
-		const compatibility = this.compatibilityOf(save);
-		switch (filter) {
-			case 'noSnapshot':
-				return compatibility === null;
-			case 'compatible':
-				return compatibility?.verdict === 'ok';
-			case 'different':
-				return compatibility !== null && compatibility.verdict !== 'ok';
-		}
-	}
-
-	private resolve(entry: LaunchEntry): Mod | null {
+	private resolveEntry(entry: LaunchEntry): Mod | null {
 		const byId =
 			entry.mod_id === null
 				? null
@@ -400,8 +583,9 @@ export class SavesStore extends ConnectionStore {
 	}
 
 	private async housekeep(): Promise<void> {
+		const saves = (await this.#rows.settled()).rows;
 		const referenced = Map.groupBy(
-			this.list.filter((save) => save.launch_id !== null),
+			saves.filter((save) => save.launch_id !== null),
 			(save) => save.launch_id
 		);
 		const cutoff = unixNow() - KEEP_LAUNCHES_FOR_SECONDS;
@@ -412,6 +596,38 @@ export class SavesStore extends ConnectionStore {
 				toUnix(launch.started_at) < cutoff
 		);
 		if (stale.length) await Launch.deleteMany(stale);
+	}
+
+	static newestFirst(a: Save, b: Save): number {
+		return b.savedAt.getTime() - a.savedAt.getTime();
+	}
+
+	static nameOf(save: Save): string {
+		return save.details?.save_name ?? save.file_name;
+	}
+
+	private static longestRising(values: readonly number[]): boolean[] {
+		const tails: number[] = [];
+		const previous = values.map(() => -1);
+		for (const [index, value] of values.entries()) {
+			let low = 0;
+			let high = tails.length;
+			while (low < high) {
+				const middle = (low + high) >> 1;
+				if (values[tails[middle]] < value) low = middle + 1;
+				else high = middle;
+			}
+			if (low > 0) previous[index] = tails[low - 1];
+			tails[low] = index;
+		}
+		const kept = values.map(() => false);
+		for (
+			let index = tails.at(-1) ?? -1;
+			index >= 0;
+			index = previous[index]
+		)
+			kept[index] = true;
+		return kept;
 	}
 
 	private static verdictOf(

@@ -36,6 +36,15 @@
 	--text-2: #bab3b9;
 	--text-3: #8b848a;
 	--text-4: #5f5a5e;
+	--page: #0a090b;
+	--card: #131116;
+	--card-2: #17151a;
+	--card-line: rgba(255, 255, 255, 0.085);
+	--card-div: rgba(255, 255, 255, 0.07);
+	--quiet-1: #b0a8af;
+	--quiet-2: #958c93;
+	--label-soft: #eeaac6;
+	--detail-soft: #f0bf9a;
 	--primary-ink: #0d0b0e;
 	--primary-hover: #ffffffd4;
 	--pink: #ff4d94;
@@ -175,6 +184,9 @@
 	--spacing-thumb-huge: var(--thumb-huge);
 	--shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--line-2);
 	--shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--line-2);
+	--shadow-card:
+		0 1px 0 rgba(255, 255, 255, 0.035) inset,
+		0 10px 28px rgba(0, 0, 0, 0.45);
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
@@ -229,6 +241,15 @@
 	--color-pink-strong: var(--pink-strong);
 	--color-pink-deep: var(--pink-deep);
 	--color-pink-soft: var(--pink-soft);
+	--color-page: var(--page);
+	--color-card-1: var(--card);
+	--color-card-2: var(--card-2);
+	--color-card-line: var(--card-line);
+	--color-card-div: var(--card-div);
+	--color-quiet-1: var(--quiet-1);
+	--color-quiet-2: var(--quiet-2);
+	--color-label-soft: var(--label-soft);
+	--color-detail-soft: var(--detail-soft);
 	--color-bone: var(--bone);
 	--color-gem-gold: var(--gem-gold);
 	--color-gem-blood-deep: var(--gem-blood-deep);

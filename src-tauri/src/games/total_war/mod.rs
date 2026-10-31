@@ -7,6 +7,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
+#[cfg(windows)]
+use pelite::FileMap;
+#[cfg(windows)]
+use pelite::pe64::{Pe, PeFile};
 use rpfm_lib::files::pack::Pack;
 use rpfm_lib::files::table::DecodedData;
 use rpfm_lib::files::{
@@ -17,7 +21,8 @@ use rpfm_lib::schema::{Definition, FieldType, Schema};
 
 use super::{
     Candidate, DecodedFragment, Editor, Fact, GameInfo, GameSupport, InstallInputs, Installable,
-    LaunchMod, ModContents, ModInfo, ModProblem, RequiredMod, SchemaSource, Selection, SourceEntry,
+    LaunchMod, ModContents, ModInfo, ModProblem, RequiredMod, SaveDetails, SaveReading,
+    SchemaSource, Selection, SourceEntry,
 };
 use crate::conflicts::hash_bytes;
 use crate::error::AppError;
@@ -27,6 +32,7 @@ use crate::paths::{extension_of, file_name_of, file_name_string, has_extension, 
 use crate::process::spawn_detached;
 use crate::time::unix_seconds;
 
+mod saves;
 mod three_kingdoms;
 mod warhammer_2;
 mod warhammer_3;
@@ -35,6 +41,7 @@ pub use three_kingdoms::THREE_KINGDOMS;
 pub use warhammer_2::WARHAMMER_2;
 pub use warhammer_3::WARHAMMER_3;
 
+const FAMILY: &str = "total_war";
 const IMAGE_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
 const IGNORED_STEAM_TAGS: [&str; 1] = ["mod"];
 const PACK_EXTENSION: &str = "pack";
@@ -279,6 +286,39 @@ impl GameSupport for TotalWar {
 
     fn save_extension(&self) -> &'static str {
         SAVE_EXTENSION
+    }
+
+    fn read_saves(
+        &self,
+        reading: &SaveReading,
+        saves: &[PathBuf],
+    ) -> Vec<Result<SaveDetails, AppError>> {
+        self.read_save_batch(reading, saves)
+    }
+
+    fn read_save_slow_extra(
+        &self,
+        reading: &SaveReading,
+        save: &Path,
+    ) -> Result<serde_json::Value, AppError> {
+        self.read_slow_extra(reading, save)
+    }
+
+    #[cfg(windows)]
+    fn installed_version(&self, install_path: &Path) -> Option<String> {
+        let map = FileMap::open(&install_path.join(self.exe)).ok()?;
+        let file = PeFile::from_bytes(&map).ok()?;
+        let version = file.resources().ok()?.version_info().ok()?;
+        let number = version.fixed()?.dwFileVersion;
+        Some(format!(
+            "{}.{}.{}",
+            number.Major, number.Minor, number.Patch
+        ))
+    }
+
+    #[cfg(not(windows))]
+    fn installed_version(&self, _install_path: &Path) -> Option<String> {
+        unimplemented!("reading the game version on this platform")
     }
 
     fn sort_order(&self, items: &[SortItem]) -> Vec<SortItem> {

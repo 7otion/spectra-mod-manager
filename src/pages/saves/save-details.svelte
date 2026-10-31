@@ -10,7 +10,7 @@
 	import * as AlertDialog from '@/components/ui/alert-dialog';
 	import { Button } from '@/components/ui/button';
 
-	import { formatSize, formatWhen, t } from '@/lib/i18n';
+	import { formatDate, formatSize, t } from '@/lib/i18n';
 	import { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
 	import type { Save } from '@/lib/models';
 	import {
@@ -38,16 +38,18 @@
 	const profileName = $derived(profile?.name ?? '');
 	const compatibility = $derived(savesStore.compatibilityOf(save));
 	const exactMods = $derived(savesStore.exactMods(save));
-	const enabledCount = $derived(
-		savesStore
-			.entriesOf(save)
-			.filter((entry) => entry.kind === 'mod' && entry.enabled).length
+	const wantedCount = $derived(compatibility?.wanted.length ?? 0);
+	const unknownCount = $derived(
+		compatibility?.wanted.filter((item) => !item.mod?.launchMod).length ?? 0
 	);
 
 	const verdictText = $derived.by(() => {
 		switch (compatibility?.verdict) {
 			case 'ok':
-				return t('saves.details.verdictOk', { profile: profileName });
+				return t('saves.details.verdictOk', {
+					profile: profileName,
+					count: wantedCount,
+				});
 			case 'order':
 				return t('saves.details.verdictOrder', {
 					profile: profileName,
@@ -56,7 +58,9 @@
 			case 'bad':
 				return t('saves.details.verdictBad', {
 					profile: profileName,
-					missing: compatibility.missing.length,
+					missing: t('saves.details.missingCount', {
+						count: compatibility.missing.length,
+					}),
 					extra: compatibility.extra.length,
 					moved: compatibility.moved.length,
 				});
@@ -66,13 +70,13 @@
 	});
 
 	function fix(item: MissingItem): void {
-		const mod = item.mod;
+		const mod = item.wanted.mod;
 		if (item.reason === 'gone') {
-			if (item.entry.mod_source === 'steam' && item.entry.mod_ref)
+			if (item.wanted.steamRef)
 				void workshopDownloadsStore.subscribe([
 					{
-						source_ref: item.entry.mod_ref,
-						title: item.entry.title,
+						source_ref: item.wanted.steamRef,
+						title: item.wanted.title,
 					},
 				]);
 			else if (mod?.page_url) void openUrl(mod.page_url);
@@ -89,9 +93,10 @@
 
 	function fixLabel(item: MissingItem): string | null {
 		if (item.reason === 'gone') {
-			if (item.entry.mod_source === 'steam')
-				return t('saves.details.resubscribe');
-			return item.mod?.page_url ? t('saves.details.openOnNexus') : null;
+			if (item.wanted.steamRef) return t('saves.details.resubscribe');
+			return item.wanted.mod?.page_url
+				? t('saves.details.openOnNexus')
+				: null;
 		}
 		return item.reason === 'notInProfile'
 			? t('saves.details.add')
@@ -135,7 +140,7 @@
 	color: string,
 	sign: string,
 	items: readonly {
-		key: number;
+		key: string | number;
 		title: string;
 		why: string;
 		action?: () => void;
@@ -180,15 +185,15 @@
 			{save.file_name}
 		</h2>
 		<span class="text-xs text-muted-foreground">
-			{compatibility
+			{compatibility?.launch
 				? t('saves.details.meta', {
-						when: formatWhen(save.modified_at),
+						when: formatDate(save.modified_at, 'when'),
 						size: formatSize(save.size_bytes),
 						profile: compatibility.launch.profile_name ?? '',
-						count: compatibility.entryCount,
+						count: savesStore.entriesOf(save).length,
 					})
 				: t('saves.details.metaNoSnapshot', {
-						when: formatWhen(save.modified_at),
+						when: formatDate(save.modified_at, 'when'),
 						size: formatSize(save.size_bytes),
 					})}
 		</span>
@@ -211,8 +216,8 @@
 				'text-status-missing',
 				'−',
 				compatibility.missing.map((item) => ({
-					key: item.entry.id,
-					title: item.mod?.displayTitle ?? item.entry.title,
+					key: item.wanted.key,
+					title: item.wanted.title,
 					why: t(`saves.details.${item.reason}`),
 					action: () => fix(item),
 					actionLabel: fixLabel(item),
@@ -285,7 +290,7 @@
 					launchStore.play({
 						save,
 						mods: exactMods,
-						snapshotLaunchId: compatibility.launch.id,
+						snapshotLaunchId: compatibility.launch?.id,
 					})}
 			>
 				<HistoryIcon class="mt-0.5 size-4 shrink-0 text-foreground-2" />
@@ -296,9 +301,12 @@
 					<span class="text-xs text-muted-foreground">
 						{exactMods
 							? t('saves.actions.exactHint', {
-									count: enabledCount,
+									count: wantedCount,
 								})
-							: t('saves.actions.exactBlocked')}
+							: t('saves.actions.exactBlocked', {
+									total: wantedCount,
+									count: unknownCount,
+								})}
 					</span>
 				</span>
 			</button>
