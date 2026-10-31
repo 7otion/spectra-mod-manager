@@ -20,7 +20,8 @@
 	toastOptions={{
 		classes: {
 			toast: 'cn-toast gap-3! text-md! shadow-pop!',
-			description: 'text-xs! text-muted-foreground!',
+			title: 'text-lg! leading-snug! font-semibold!',
+			description: 'text-md! leading-normal! text-foreground-2!',
 		},
 	}}
 	{...restProps}
