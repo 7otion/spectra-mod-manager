@@ -46,7 +46,7 @@
 {#if latest && verdict}
 	<button
 		type="button"
-		class="ml-2 hidden h-8 max-w-96 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left hover:bg-fill-1 xl:flex"
+		class="ml-2 hidden h-8 max-w-96 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left hover:bg-fill-1 min-[1600px]:flex"
 		onclick={open}
 	>
 		<span
