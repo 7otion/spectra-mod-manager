@@ -352,6 +352,7 @@
 
 		<ModTableView
 			{table}
+			class="mx-9"
 			isEmpty={!loadOrderStore.entries.length &&
 				!loadOrderStore.isPicking}
 		>

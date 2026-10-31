@@ -278,6 +278,7 @@
 
 		<ModTableView
 			{table}
+			class="mx-9"
 			isEmpty={!rows.length && !entries.length && !groupsStore.isPicking}
 		>
 			{#snippet empty()}

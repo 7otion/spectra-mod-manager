@@ -29,9 +29,11 @@
 		bulkActions?: Snippet<[Selection<number>]>;
 		band?: Snippet<[Row]>;
 		rowMenu?: Snippet<[readonly Row[]]>;
+		class?: string;
 	};
 
 	let {
+		class: className,
 		table,
 		isEmpty = false,
 		hasHeader = true,
@@ -175,7 +177,10 @@
 {/snippet}
 
 <div
-	class="relative flex min-h-0 flex-1 flex-col border-t border-b border-pink/12"
+	class={cn(
+		'relative flex min-h-0 flex-1 flex-col border-t border-b border-pink/12 bg-gray-900/5',
+		className
+	)}
 	style:--table-columns={table.columnLayout.template}
 >
 	<span
@@ -185,14 +190,6 @@
 	<span
 		aria-hidden="true"
 		class="pointer-events-none absolute -top-px -right-px z-20 size-5 border-t-2 border-r-2 border-pink"
-	></span>
-	<span
-		aria-hidden="true"
-		class="pointer-events-none absolute -bottom-px -left-px z-20 size-5 border-b-2 border-l-2 border-pink"
-	></span>
-	<span
-		aria-hidden="true"
-		class="pointer-events-none absolute -right-px -bottom-px z-20 size-5 border-r-2 border-b-2 border-pink"
 	></span>
 	{#if hasHeader}
 		<ModTableHeader {table} />

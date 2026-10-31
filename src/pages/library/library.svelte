@@ -226,7 +226,7 @@
 		{/snippet}
 	</PageHeader>
 
-	<ModTableView {table} isEmpty={!modCount}>
+	<ModTableView {table} isEmpty={!modCount} class="mx-9">
 		{#snippet belowHeader()}
 			<div
 				class={cn(
