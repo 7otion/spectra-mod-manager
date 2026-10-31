@@ -15,6 +15,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 
 	import NexusConnectDialog from '@/components/nexus-connect-dialog.svelte';
+	import PageHeader from '@/components/page-header.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as InputGroup from '@/components/ui/input-group';
 	import { Kbd } from '@/components/ui/kbd';
@@ -231,12 +232,7 @@
 {/snippet}
 
 <div class="relative flex min-h-0 flex-1 flex-col">
-	<div class="flex items-center gap-6 px-9 pt-7 pb-5">
-		<h1
-			class="font-blackletter text-title leading-none font-medium [text-box:trim-both_cap_alphabetic]"
-		>
-			{t('downloads.title')}
-		</h1>
+	<PageHeader title={t('downloads.title')}>
 		<p
 			class="flex items-center gap-4 text-md font-medium text-muted-foreground"
 		>
@@ -289,10 +285,13 @@
 				></InputGroup.Addon
 			>
 		</InputGroup.Root>
-	</div>
-	<p class="px-9 pb-3 text-sm text-muted-foreground">
-		{t('downloads.keptHint')}
-	</p>
+
+		{#snippet toolbar()}
+			<p class="text-sm text-muted-foreground">
+				{t('downloads.keptHint')}
+			</p>
+		{/snippet}
+	</PageHeader>
 
 	<div class="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
 		{#if rows.length}

@@ -8,6 +8,7 @@
 	import { diamond } from '@/components/markers.svelte';
 	import ModDetailsPanel from '@/components/mod-details/mod-details-panel.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
+	import PageHeader from '@/components/page-header.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as InputGroup from '@/components/ui/input-group';
 	import { Kbd } from '@/components/ui/kbd';
@@ -94,12 +95,7 @@
 <svelte:window {onkeydown} />
 
 <div class="relative flex min-h-0 flex-1 flex-col">
-	<div class="flex items-center gap-6 px-9 pt-7 pb-5">
-		<h1
-			class="font-blackletter text-title leading-none font-medium [text-box:trim-both_cap_alphabetic]"
-		>
-			{t('library.title')}
-		</h1>
+	<PageHeader title={t('library.title')}>
 		<p
 			class="flex items-center gap-4 text-md font-medium text-muted-foreground"
 		>
@@ -141,89 +137,94 @@
 				></InputGroup.Addon
 			>
 		</InputGroup.Root>
-	</div>
 
-	<div class="flex items-center gap-2 px-9 pb-5">
-		<Select.Root
-			type="single"
-			bind:value={
-				() => String(libraryFilterStore.scopeProfile?.id ?? ''),
-				(id) => {
-					const profile = profilesStore.list.find(
-						(profile) => String(profile.id) === id
-					);
-					if (profile) void libraryFilterStore.pickProfile(profile);
+		{#snippet toolbar()}
+			<Select.Root
+				type="single"
+				bind:value={
+					() => String(libraryFilterStore.scopeProfile?.id ?? ''),
+					(id) => {
+						const profile = profilesStore.list.find(
+							(profile) => String(profile.id) === id
+						);
+						if (profile)
+							void libraryFilterStore.pickProfile(profile);
+					}
 				}
-			}
-		>
-			<Select.Trigger
-				size="sm"
-				aria-label={t('library.filter.profile')}
-				class="min-w-48 font-semibold"
 			>
-				{#if libraryFilterStore.scopeProfile}
-					{@render diamond(
-						libraryFilterStore.scopeProfile === profilesStore.active
-					)}
-				{/if}
-				<span class="flex-1 truncate text-left">
-					{libraryFilterStore.scopeProfile?.name}
-				</span>
-			</Select.Trigger>
-			<Select.Content align="start">
-				{#each profilesStore.list as profile (profile.id)}
-					<Select.Item
-						value={String(profile.id)}
-						label={profile.name}
-					>
-						{@render diamond(profile === profilesStore.active)}
-						<span class="flex-1">{profile.name}</span>
-						<span class="font-mono text-xs text-muted-foreground">
-							{libraryFilterStore.profileCounts[profile.id] ?? 0}
-						</span>
-					</Select.Item>
+				<Select.Trigger
+					size="sm"
+					aria-label={t('library.filter.profile')}
+					class="min-w-48 font-semibold"
+				>
+					{#if libraryFilterStore.scopeProfile}
+						{@render diamond(
+							libraryFilterStore.scopeProfile ===
+								profilesStore.active
+						)}
+					{/if}
+					<span class="flex-1 truncate text-left">
+						{libraryFilterStore.scopeProfile?.name}
+					</span>
+				</Select.Trigger>
+				<Select.Content align="start">
+					{#each profilesStore.list as profile (profile.id)}
+						<Select.Item
+							value={String(profile.id)}
+							label={profile.name}
+						>
+							{@render diamond(profile === profilesStore.active)}
+							<span class="flex-1">{profile.name}</span>
+							<span
+								class="font-mono text-xs text-muted-foreground"
+							>
+								{libraryFilterStore.profileCounts[profile.id] ??
+									0}
+							</span>
+						</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+			<ToggleGroup.Root
+				type="single"
+				variant="filter"
+				size="lg"
+				spacing={1}
+				aria-label={t('library.filter.scope')}
+				bind:value={
+					() =>
+						libraryFilterStore.scope === 'all'
+							? ''
+							: libraryFilterStore.scope,
+					(scope) =>
+						void libraryFilterStore.setScope(
+							scope ? (scope as ProfileScope) : 'all'
+						)
+				}
+			>
+				{#each PROFILE_SCOPES as scope (scope)}
+					<ToggleGroup.Item value={scope}>
+						{t(`library.filter.scopes.${scope}`)}
+						<b
+							class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
+						>
+							{libraryFilterStore.scopeCounts[scope]}
+						</b>
+					</ToggleGroup.Item>
 				{/each}
-			</Select.Content>
-		</Select.Root>
-		<ToggleGroup.Root
-			type="single"
-			variant="filter"
-			size="lg"
-			spacing={1}
-			aria-label={t('library.filter.scope')}
-			bind:value={
-				() =>
-					libraryFilterStore.scope === 'all'
-						? ''
-						: libraryFilterStore.scope,
-				(scope) =>
-					void libraryFilterStore.setScope(
-						scope ? (scope as ProfileScope) : 'all'
-					)
-			}
-		>
-			{#each PROFILE_SCOPES as scope (scope)}
-				<ToggleGroup.Item value={scope}>
-					{t(`library.filter.scopes.${scope}`)}
-					<b
-						class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
-					>
-						{libraryFilterStore.scopeCounts[scope]}
-					</b>
-				</ToggleGroup.Item>
-			{/each}
-		</ToggleGroup.Root>
-		<span class="flex-1"></span>
-		<NoticeStrip />
-		<Button
-			variant="outline"
-			aria-haspopup="dialog"
-			onclick={() => (table.isSettingsOpen = true)}
-		>
-			<Columns3CogIcon />
-			{t('modTable.settingsButton')}
-		</Button>
-	</div>
+			</ToggleGroup.Root>
+			<span class="flex-1"></span>
+			<NoticeStrip />
+			<Button
+				variant="outline"
+				aria-haspopup="dialog"
+				onclick={() => (table.isSettingsOpen = true)}
+			>
+				<Columns3CogIcon />
+				{t('modTable.settingsButton')}
+			</Button>
+		{/snippet}
+	</PageHeader>
 
 	<ModTableView {table} isEmpty={!modCount}>
 		{#snippet belowHeader()}

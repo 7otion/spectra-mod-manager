@@ -22,6 +22,7 @@
 	import ModDetailsPanel from '@/components/mod-details/mod-details-panel.svelte';
 	import NewGroupDialog from '@/components/new-group-dialog.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
+	import PageHeader from '@/components/page-header.svelte';
 	import RenameGroupDialog from '@/components/rename-group-dialog.svelte';
 	import SeparatorDialog from '@/components/separator-dialog.svelte';
 	import TagColorPicker from '@/components/tag-color-picker.svelte';
@@ -176,12 +177,7 @@
 	</div>
 {:else}
 	<div class="relative flex min-h-0 flex-1 flex-col">
-		<div class="flex items-center gap-6 px-9 pt-7 pb-5">
-			<h1
-				class="font-blackletter text-title leading-none font-medium [text-box:trim-both_cap_alphabetic]"
-			>
-				{group.name}
-			</h1>
+		<PageHeader title={group.name}>
 			<Button variant="ghost" onclick={() => (renaming = group)}>
 				<PencilIcon />
 				{t('groups.renameGroup')}
@@ -224,56 +220,61 @@
 					></InputGroup.Addon
 				>
 			</InputGroup.Root>
-		</div>
 
-		<div
-			class="flex items-center gap-3 px-9 pb-5 text-md text-muted-foreground"
-		>
-			<p
-				class="flex items-center gap-4 text-md font-medium text-muted-foreground"
-			>
-				<span>
-					<Message
-						key="sidebar.groups.mods"
-						values={{ count: entries.length }}
+			{#snippet toolbar()}
+				<div
+					class="flex flex-1 items-center gap-3 text-md text-muted-foreground"
+				>
+					<p
+						class="flex items-center gap-4 text-md font-medium text-muted-foreground"
 					>
-						{#snippet value(text)}
-							<b class="font-bold text-foreground-2">{text}</b>
-						{/snippet}
-					</Message>
-				</span>
-				<span>
-					{#if linked.length}
-						<Message
-							key="groups.linkedCount"
-							values={{ count: linked.length }}
-						>
-							{#snippet value(text)}
-								<b class="font-bold text-foreground-2">{text}</b
+						<span>
+							<Message
+								key="sidebar.groups.mods"
+								values={{ count: entries.length }}
+							>
+								{#snippet value(text)}
+									<b class="font-bold text-foreground-2"
+										>{text}</b
+									>
+								{/snippet}
+							</Message>
+						</span>
+						<span>
+							{#if linked.length}
+								<Message
+									key="groups.linkedCount"
+									values={{ count: linked.length }}
 								>
-							{/snippet}
-						</Message>
-					{:else}
-						{t('sidebar.groups.notLinked')}
-					{/if}
-				</span>
-			</p>
-			<InfoIcon class="size-4 shrink-0 text-status-update" />
-			<span class="flex-1">
-				{linked.length
-					? t('groups.callout', { count: linked.length })
-					: t('groups.calloutUnlinked')}
-			</span>
-			<NoticeStrip />
-			<Button
-				variant="outline"
-				aria-haspopup="dialog"
-				onclick={() => (table.isSettingsOpen = true)}
-			>
-				<Columns3CogIcon />
-				{t('modTable.settingsButton')}
-			</Button>
-		</div>
+									{#snippet value(text)}
+										<b class="font-bold text-foreground-2"
+											>{text}</b
+										>
+									{/snippet}
+								</Message>
+							{:else}
+								{t('sidebar.groups.notLinked')}
+							{/if}
+						</span>
+					</p>
+					<InfoIcon class="size-4 shrink-0 text-status-update" />
+					<span class="flex-1">
+						{linked.length
+							? t('groups.callout', { count: linked.length })
+							: t('groups.calloutUnlinked')}
+					</span>
+					<NoticeStrip />
+					<Button
+						variant="outline"
+						aria-haspopup="dialog"
+						onclick={() => (table.isSettingsOpen = true)}
+					>
+						<Columns3CogIcon />
+						{t('modTable.settingsButton')}
+					</Button>
+				</div>
+			{/snippet}
+		</PageHeader>
 
 		<ModTableView
 			{table}

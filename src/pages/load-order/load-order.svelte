@@ -9,6 +9,7 @@
 	import LinkGroupMenu from '@/components/link-group-menu.svelte';
 	import ModDetailsPanel from '@/components/mod-details/mod-details-panel.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
+	import PageHeader from '@/components/page-header.svelte';
 	import SeparatorDialog from '@/components/separator-dialog.svelte';
 	import TagFilterItems from '@/components/tag-filter-items.svelte';
 	import { Button } from '@/components/ui/button';
@@ -236,12 +237,7 @@
 {#if loadOrderStore.profile}
 	{@const profile = loadOrderStore.profile}
 	<div class="relative flex min-h-0 flex-1 flex-col">
-		<div class="flex items-center gap-6 px-9 pt-7 pb-5">
-			<h1
-				class="font-blackletter text-title leading-none font-medium [text-box:trim-both_cap_alphabetic]"
-			>
-				{profile.name}
-			</h1>
+		<PageHeader title={profile.name}>
 			<p
 				class="flex items-center gap-4 text-md font-medium text-muted-foreground"
 			>
@@ -283,76 +279,76 @@
 				>
 			</InputGroup.Root>
 			<PlayButton />
-		</div>
 
-		<div class="flex items-center gap-2 px-9 pb-5">
-			<ToggleGroup.Root
-				type="single"
-				variant="filter"
-				size="lg"
-				spacing={1}
-				aria-label={t('loadOrder.filter.label')}
-				bind:value={
-					() => enabledFilter,
-					(value) =>
-						(enabledFilter = (value as EnabledFilter) || 'all')
-				}
-			>
-				{#each ENABLED_FILTERS as filter (filter)}
-					<ToggleGroup.Item value={filter}>
-						{t(`common.${filter}`)}
-						<b
-							class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
-						>
-							{filterCounts[filter]}
-						</b>
-					</ToggleGroup.Item>
-				{/each}
-			</ToggleGroup.Root>
-			<Toggle
-				variant="filter"
-				size="lg"
-				disabled={!conflictsOnly &&
-					!conflictsStore.involvedCount('files')}
-				bind:pressed={conflictsOnly}
-			>
-				{t('loadOrder.filter.conflicts')}
-				<b
-					class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
+			{#snippet toolbar()}
+				<ToggleGroup.Root
+					type="single"
+					variant="filter"
+					size="lg"
+					spacing={1}
+					aria-label={t('loadOrder.filter.label')}
+					bind:value={
+						() => enabledFilter,
+						(value) =>
+							(enabledFilter = (value as EnabledFilter) || 'all')
+					}
 				>
-					{conflictsStore.involvedCount('files')}
-				</b>
-			</Toggle>
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger
-					class={chipClasses}
-					aria-pressed={tagIds.size > 0}
+					{#each ENABLED_FILTERS as filter (filter)}
+						<ToggleGroup.Item value={filter}>
+							{t(`common.${filter}`)}
+							<b
+								class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
+							>
+								{filterCounts[filter]}
+							</b>
+						</ToggleGroup.Item>
+					{/each}
+				</ToggleGroup.Root>
+				<Toggle
+					variant="filter"
+					size="lg"
+					disabled={!conflictsOnly &&
+						!conflictsStore.involvedCount('files')}
+					bind:pressed={conflictsOnly}
 				>
-					{t('loadOrder.tags')}
-					<ChevronDownIcon class="size-3.5" />
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content
-					align="start"
-					class="max-h-72 min-w-44 overflow-y-auto"
+					{t('loadOrder.filter.conflicts')}
+					<b
+						class="font-mono text-xs font-normal text-muted-foreground group-data-[state=on]/toggle:text-primary-foreground/60"
+					>
+						{conflictsStore.involvedCount('files')}
+					</b>
+				</Toggle>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger
+						class={chipClasses}
+						aria-pressed={tagIds.size > 0}
+					>
+						{t('loadOrder.tags')}
+						<ChevronDownIcon class="size-3.5" />
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content
+						align="start"
+						class="max-h-72 min-w-44 overflow-y-auto"
+					>
+						<TagFilterItems
+							isSelected={(tagId) => tagIds.has(tagId)}
+							ontoggle={toggleTag}
+						/>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+				<LastSave />
+				<span class="flex-1"></span>
+				<NoticeStrip />
+				<Button
+					variant="outline"
+					aria-haspopup="dialog"
+					onclick={() => (table.isSettingsOpen = true)}
 				>
-					<TagFilterItems
-						isSelected={(tagId) => tagIds.has(tagId)}
-						ontoggle={toggleTag}
-					/>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-			<LastSave />
-			<span class="flex-1"></span>
-			<NoticeStrip />
-			<Button
-				variant="outline"
-				aria-haspopup="dialog"
-				onclick={() => (table.isSettingsOpen = true)}
-			>
-				<Columns3CogIcon />
-				{t('modTable.settingsButton')}
-			</Button>
-		</div>
+					<Columns3CogIcon />
+					{t('modTable.settingsButton')}
+				</Button>
+			{/snippet}
+		</PageHeader>
 
 		<ModTableView
 			{table}
