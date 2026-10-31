@@ -1,6 +1,7 @@
 import type { ModProblem } from '@/lib/models';
 import { LanguageStore } from '@/lib/store';
 
+import type { DateStyle } from './dates';
 import type { MessageKey } from './message-key';
 import type { MessagePart, MessageValues } from './messages';
 
@@ -29,14 +30,6 @@ export function formatSize(bytes: number): string {
 	return language().formatSize(bytes);
 }
 
-export function formatDate(date: Date, pattern?: string): string {
-	return language().formatDate(date, pattern);
-}
-
-export function timeAgo(date: Date): string {
-	return language().timeAgo(date);
-}
-
-export function formatWhen(date: Date): string {
-	return language().formatWhen(date);
+export function formatDate(date: Date, style?: DateStyle): string {
+	return language().dates.format(date, style);
 }

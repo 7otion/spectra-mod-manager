@@ -3,7 +3,7 @@
 
 	import { Button } from '@/components/ui/button';
 
-	import { t, timeAgo } from '@/lib/i18n';
+	import { formatDate, t } from '@/lib/i18n';
 	import type { GameEntry } from '@/lib/store';
 	import { cn } from '@/lib/utils';
 
@@ -39,7 +39,9 @@
 			<span class="flex items-baseline gap-2">
 				<span class="text-xs text-muted-foreground">
 					{openedAt
-						? t('header.games.opened', { time: timeAgo(openedAt) })
+						? t('header.games.opened', {
+								time: formatDate(openedAt, 'ago'),
+							})
 						: t('header.games.notOpened')}
 				</span>
 				{#if isCurrent}

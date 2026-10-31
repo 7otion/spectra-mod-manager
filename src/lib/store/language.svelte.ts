@@ -46,7 +46,13 @@ export class LanguageStore extends ConnectionStore {
 	#loadingId: string | null = null;
 
 	readonly #translator = $derived(new Translator(this.#pack, ENGLISH));
-	readonly #dates = $derived(new DateFormatter(this.#pack.language.locale));
+	readonly dates = $derived(
+		new DateFormatter(
+			this.#pack.language.locale,
+			this.#settingsStore.datePattern,
+			this.#translator
+		)
+	);
 	readonly current = $derived(this.#pack.language);
 	readonly choice = $derived(
 		this.#settingsStore.current?.language ?? SYSTEM_LANGUAGE
@@ -81,29 +87,6 @@ export class LanguageStore extends ConnectionStore {
 		return this.t(SIZE_KEYS[unit], {
 			size: Math.round(size * precision) / precision,
 		});
-	}
-
-	formatDate(date: Date, pattern = this.#settingsStore.datePattern): string {
-		return this.#dates.format(date, pattern);
-	}
-
-	timeAgo(date: Date): string {
-		return this.#dates.timeAgo(date);
-	}
-
-	formatWhen(date: Date): string {
-		const time = this.#dates.time(date);
-		switch (this.#dates.relativeDay(date)) {
-			case 'today':
-				return this.t('dates.todayAt', { time });
-			case 'yesterday':
-				return this.t('dates.yesterdayAt', { time });
-			default:
-				return this.t('dates.dayAt', {
-					date: this.formatDate(date),
-					time,
-				});
-		}
 	}
 
 	async options(): Promise<LanguageOption[]> {

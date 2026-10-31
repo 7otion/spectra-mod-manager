@@ -15,7 +15,7 @@
 	import { Input } from '@/components/ui/input';
 	import * as Tooltip from '@/components/ui/tooltip';
 
-	import { formatDate, t, timeAgo } from '@/lib/i18n';
+	import { formatDate, t } from '@/lib/i18n';
 	import type { Profile } from '@/lib/models';
 	import type { Selection } from '@/lib/selection.svelte';
 	import { LibraryStore, ProfilesStore } from '@/lib/store';
@@ -184,7 +184,7 @@
 	</span>
 	<span class="text-sm text-muted-foreground">
 		{profile.last_used_at
-			? timeAgo(profile.last_used_at)
+			? formatDate(profile.last_used_at, 'ago')
 			: t('profiles.row.never')}
 	</span>
 	<span class="text-right text-sm text-muted-foreground">

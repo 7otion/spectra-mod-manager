@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t, timeAgo } from '@/lib/i18n';
+	import { formatDate, t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
 	import { GamesStore, LibraryScanStore, LibraryStore } from '@/lib/store';
 
@@ -11,7 +11,9 @@
 		const scannedAt = gamesStore.current!.row!.scanned_at;
 		if (libraryScanStore.isScanning) return t('sidebar.summary.scanning');
 		if (!scannedAt) return t('sidebar.summary.notScanned');
-		return t('sidebar.summary.scanned', { time: timeAgo(scannedAt) });
+		return t('sidebar.summary.scanned', {
+			time: formatDate(scannedAt, 'ago'),
+		});
 	});
 </script>
 

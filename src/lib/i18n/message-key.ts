@@ -78,6 +78,7 @@ export type MessageKey =
 	| 'coverSizes.large'
 	| 'coverSizes.none'
 	| 'coverSizes.regular'
+	| 'dates.dateTime'
 	| 'dates.dayAt'
 	| 'dates.todayAt'
 	| 'dates.yesterdayAt'

@@ -1,4 +1,6 @@
-export type RelativeDay = 'today' | 'yesterday' | null;
+import type { Translator } from './messages';
+
+export type DateStyle = 'date' | 'dateTime' | 'when' | 'ago';
 
 const DATE_TOKEN = /'[^']*'|d{1,4}|M{1,4}|y{1,5}/g;
 const DAY_MS = 86_400_000;
@@ -13,6 +15,8 @@ const TIME_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 export class DateFormatter {
+	readonly #pattern: string;
+	readonly #translator: Translator;
 	readonly #monthNames: Intl.DateTimeFormat;
 	readonly #longMonthNames: Intl.DateTimeFormat;
 	readonly #monthNamesAlone: Intl.DateTimeFormat;
@@ -22,7 +26,9 @@ export class DateFormatter {
 	readonly #times: Intl.DateTimeFormat;
 	readonly #relative: Intl.RelativeTimeFormat;
 
-	constructor(locale: string) {
+	constructor(locale: string, pattern: string, translator: Translator) {
+		this.#pattern = pattern;
+		this.#translator = translator;
 		this.#monthNames = new Intl.DateTimeFormat(locale, {
 			day: 'numeric',
 			month: 'short',
@@ -50,7 +56,23 @@ export class DateFormatter {
 		});
 	}
 
-	format(date: Date, pattern: string): string {
+	format(date: Date, style: DateStyle = 'date'): string {
+		switch (style) {
+			case 'date':
+				return this.formatPattern(date, this.#pattern);
+			case 'dateTime':
+				return this.#translator.translate('dates.dateTime', {
+					date: this.formatPattern(date, this.#pattern),
+					time: this.#times.format(date),
+				});
+			case 'when':
+				return this.when(date);
+			case 'ago':
+				return this.ago(date);
+		}
+	}
+
+	formatPattern(date: Date, pattern: string): string {
 		return pattern.replace(DATE_TOKEN, (token) => {
 			switch (token) {
 				case 'd':
@@ -89,22 +111,24 @@ export class DateFormatter {
 		});
 	}
 
-	time(date: Date): string {
-		return this.#times.format(date);
-	}
-
-	relativeDay(date: Date): RelativeDay {
+	private when(date: Date): string {
+		const time = this.#times.format(date);
 		const today = new Date();
 		today.setHours(0, 0, 0, 0);
 		const day = new Date(date);
 		day.setHours(0, 0, 0, 0);
 		const days = Math.round((today.getTime() - day.getTime()) / DAY_MS);
-		if (days === 0) return 'today';
-		if (days === 1) return 'yesterday';
-		return null;
+		if (days === 0)
+			return this.#translator.translate('dates.todayAt', { time });
+		if (days === 1)
+			return this.#translator.translate('dates.yesterdayAt', { time });
+		return this.#translator.translate('dates.dayAt', {
+			date: this.formatPattern(date, this.#pattern),
+			time,
+		});
 	}
 
-	timeAgo(date: Date): string {
+	private ago(date: Date): string {
 		const seconds = (Date.now() - date.getTime()) / 1000;
 		const unit = TIME_UNITS.find(([, size]) => seconds >= size);
 		if (!unit) return this.#relative.format(0, 'second');

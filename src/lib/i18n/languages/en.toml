@@ -303,6 +303,7 @@ title = "Table · Groups"
 todayAt = "today at {time}"
 yesterdayAt = "yesterday at {time}"
 dayAt = "on {date} at {time}"
+dateTime = "{date}, {time}"
 
 # The Notices drawer, the bell on the rail, the header strip and the row flags.
 [notices]

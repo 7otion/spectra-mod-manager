@@ -3,7 +3,7 @@
 
 	import { Button } from '@/components/ui/button';
 
-	import { t, timeAgo } from '@/lib/i18n';
+	import { formatDate, t } from '@/lib/i18n';
 	import type { GameEntry } from '@/lib/store';
 	import { cn } from '@/lib/utils';
 
@@ -59,7 +59,9 @@
 			</span>
 			·
 			{openedAt
-				? t('gameSelector.card.opened', { time: timeAgo(openedAt) })
+				? t('gameSelector.card.opened', {
+						time: formatDate(openedAt, 'ago'),
+					})
 				: t('gameSelector.card.notOpened')}
 		</span>
 	</button>

@@ -7,7 +7,7 @@
 	import * as Card from '@/components/ui/card';
 	import * as Select from '@/components/ui/select';
 
-	import { formatDate, t } from '@/lib/i18n';
+	import { t } from '@/lib/i18n';
 	import { DATE_FORMATS, type DateFormat } from '@/lib/models';
 	import {
 		LanguageStore,
@@ -36,7 +36,7 @@
 	function example(format: DateFormat): string {
 		const pattern =
 			format === 'system' ? settingsStore.systemDatePattern : format;
-		const date = formatDate(today, pattern);
+		const date = languageStore.dates.formatPattern(today, pattern);
 		return format === 'system'
 			? t('settings.display.dateFormat.system', { date })
 			: date;

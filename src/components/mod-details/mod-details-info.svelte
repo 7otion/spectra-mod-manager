@@ -10,7 +10,7 @@
 
 	import IconAction from '@/components/icon-action.svelte';
 
-	import { formatDate, t, timeAgo } from '@/lib/i18n';
+	import { formatDate, t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
 	import { GamesStore, LibraryStore } from '@/lib/store';
 	import { cn, copyToClipboard } from '@/lib/utils';
@@ -87,7 +87,7 @@
 				: t('modDetails.info.installed'),
 			t('modDetails.info.dateWithAge', {
 				date: formatDate(mod.added_at),
-				age: timeAgo(mod.added_at),
+				age: formatDate(mod.added_at, 'ago'),
 			}),
 			'date'
 		)}

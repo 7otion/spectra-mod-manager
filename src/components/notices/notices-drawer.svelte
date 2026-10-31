@@ -13,7 +13,7 @@
 	import * as InputGroup from '@/components/ui/input-group';
 	import * as ToggleGroup from '@/components/ui/toggle-group';
 
-	import { t, timeAgo } from '@/lib/i18n';
+	import { formatDate, t } from '@/lib/i18n';
 	import type { MessageValues } from '@/lib/i18n/messages';
 	import type { Mod, ModDependency } from '@/lib/models';
 	import {
@@ -117,7 +117,7 @@
 		if (libraryScanStore.isScanning) return t('notices.checking');
 		const checkedAt = noticesStore.checkedAt;
 		return checkedAt
-			? t('notices.checked', { time: timeAgo(checkedAt) })
+			? t('notices.checked', { time: formatDate(checkedAt, 'ago') })
 			: t('notices.notChecked');
 	});
 

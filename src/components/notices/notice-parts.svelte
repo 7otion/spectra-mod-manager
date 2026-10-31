@@ -2,7 +2,7 @@
 	import LibraryIcon from '@lucide/svelte/icons/library';
 	import ListOrderedIcon from '@lucide/svelte/icons/list-ordered';
 
-	import { formatWhen, problemText, t } from '@/lib/i18n';
+	import { formatDate, problemText, t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
 	import Message from '@/lib/i18n/message.svelte';
 	import { icon } from '@/lib/mod-table/row-icons.svelte';
@@ -129,6 +129,8 @@
 			installed: notice.installedVersion ?? '?',
 		})}
 	{:else}
-		{t('notices.reason.steam', { when: formatWhen(notice.updatedAt) })}
+		{t('notices.reason.steam', {
+			when: formatDate(notice.updatedAt, 'when'),
+		})}
 	{/if}
 {/snippet}
