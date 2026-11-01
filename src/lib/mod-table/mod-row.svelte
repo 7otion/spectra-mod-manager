@@ -23,7 +23,7 @@
 		NoticesStore,
 		type ConflictKind,
 	} from '@/lib/store';
-	import { tagTextColor } from '@/lib/tag-swatches';
+	import { tagColor, tagTextColor } from '@/lib/tag-swatches';
 	import { cn } from '@/lib/utils';
 
 	import { enableBox } from './enable-box.svelte';
@@ -77,6 +77,7 @@
 	const isLocated = $derived(table.located?.key === key);
 	const isDraggable = $derived(table.isRowDraggable(row));
 	const isEnabled = $derived(table.enable?.isEnabled(row) ?? null);
+	const enableColor = $derived(table.enable?.colorOf?.(row) ?? null);
 	const number = $derived(table.numberOf(row, index));
 	const flags = $derived(
 		table.hasFlags ? noticesStore.flagsOf(mod) : NO_FLAGS
@@ -361,7 +362,8 @@
 				{@render enableBox(
 					isEnabled,
 					t('modTable.row.enabled'),
-					toggleEnabled
+					toggleEnabled,
+					enableColor === null ? null : tagColor(enableColor)
 				)}
 			{/if}
 		</span>

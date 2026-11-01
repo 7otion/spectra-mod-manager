@@ -51,6 +51,7 @@ type ModTableEnable<Row> = {
 	isEnabled(row: Row): EnableBoxState | null;
 	setEnabled(rows: readonly Row[], isEnabled: boolean): Promise<void>;
 	rows?: () => readonly Row[];
+	colorOf?: (row: Row) => string | null;
 };
 
 export type PageKeys = {

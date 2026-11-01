@@ -109,7 +109,8 @@
 			{@render enableBox(
 				enabled,
 				t('modTable.row.enabled'),
-				toggleEnabled
+				toggleEnabled,
+				color === null ? null : tagColor(color)
 			)}
 		{/if}
 	</span>

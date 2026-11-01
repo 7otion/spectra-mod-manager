@@ -130,6 +130,7 @@
 			setEnabled: (rows, isEnabled) =>
 				loadOrderStore.setEnabled(rows, isEnabled),
 			rows: () => (isFiltered ? rows : loadOrderStore.enableRows),
+			colorOf: (row) => loadOrderStore.colorOf(row),
 		},
 		drag: {
 			reorder: (keys) => loadOrderStore.reorder(keys),

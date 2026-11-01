@@ -283,6 +283,13 @@ export class LoadOrderStore extends ConnectionStore {
 			return [];
 		})
 	);
+	readonly #sectionsByEntryId = $derived(
+		Object.fromEntries(
+			this.#units.flatMap((unit) =>
+				unit.section ? [[unit.entry.id, unit.section]] : []
+			)
+		) as Record<number, SeparatorRow | undefined>
+	);
 	readonly #rowsByKey = $derived(
 		Map.groupBy(
 			this.#units.flatMap((unit) =>
@@ -484,6 +491,15 @@ export class LoadOrderStore extends ConnectionStore {
 		if (!total) return null;
 		if (row.enabledCount === 0) return false;
 		return row.enabledCount === total ? true : 'mixed';
+	}
+
+	colorOf(row: LoadOrderRow): string | null {
+		if (row.kind === 'separator') return row.separator.background_color;
+		return (
+			row.group?.color ??
+			this.#sectionsByEntryId[row.entry.id]?.separator.background_color ??
+			null
+		);
 	}
 
 	async setEnabled(
