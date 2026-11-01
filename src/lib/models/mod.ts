@@ -4,6 +4,7 @@ import type { MessageKey } from '@/lib/i18n/message-key';
 import { workshopPageUrl } from '@/lib/steam-links';
 import { oneOf } from '@/lib/values';
 
+import { ConflictResolution } from './conflict-resolution';
 import { Download } from './download';
 import { GroupEntry } from './group-entry';
 import { LaunchEntry } from './launch-entry';
@@ -131,6 +132,10 @@ export class Mod extends Model<typeof Mod.schema> {
 				.delete(tx);
 			await ProfileEntry.query().whereIn('mod_id', ids).delete(tx);
 			await ModDependency.query().whereIn('mod_id', ids).delete(tx);
+			await ConflictResolution.query()
+				.whereIn('winner_mod_id', ids)
+				.orWhereIn('loser_mod_id', ids)
+				.delete(tx);
 			await LaunchEntry.query()
 				.whereIn('mod_id', ids)
 				.update({ mod_id: null }, tx);

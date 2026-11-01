@@ -19,8 +19,19 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
-	import { groupByFolder, relativePath } from '@/lib/conflict-files';
-	import { COUNT_SIDES, SIDE_TONE, type Side } from '@/lib/conflict-sides';
+	import ResolveButton from '@/components/resolve-button.svelte';
+
+	import {
+		groupByFolder,
+		isFileOn,
+		relativePath,
+	} from '@/lib/conflict-files';
+	import {
+		COUNT_SIDES,
+		SIDE_TONE,
+		resolvedCounts,
+		type Side,
+	} from '@/lib/conflict-sides';
 	import { t } from '@/lib/i18n';
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
 	import type { Mod } from '@/lib/models';
@@ -28,6 +39,7 @@
 		ConflictsStore,
 		LibraryStore,
 		LoadOrderStore,
+		type ConflictFile,
 		type ConflictKind,
 		type SearchableKey,
 		type SearchableTable,
@@ -83,7 +95,7 @@
 		loadOrderStore.modRows.filter((row) => {
 			if (loadOrderStore.slotsByModId[row.mod.id] !== row) return false;
 			if (row.mod.folder === null || row.mod.isMissing) return false;
-			if (!conflictsStore.hasConflicts(row.mod, tab)) return false;
+			if (!conflictsStore.isListed(row.mod, tab)) return false;
 			if (!query) return true;
 			return (
 				row.mod.displayTitle.toLowerCase().includes(query) ||
@@ -118,7 +130,7 @@
 			if (!expanded.has(modKey(mod.id))) continue;
 			for (const entry of rivalsOf(mod))
 				if (
-					expanded.has(rivalKey(mod, entry.mod)) &&
+					expanded.has(rivalKey(mod, entry)) &&
 					!conflictsStore.pairFiles(mod, entry.mod)
 				)
 					void conflictsStore.loadPairFiles(mod, entry.mod);
@@ -140,8 +152,8 @@
 		return `m:${modId}`;
 	}
 
-	function rivalKey(mod: Mod, rival: Mod): string {
-		return `${modKey(mod.id)}:r:${rival.id}`;
+	function rivalKey(mod: Mod, entry: RivalEntry): string {
+		return `${modKey(mod.id)}:r:${entry.side}:${entry.mod.id}`;
 	}
 
 	function toggle(key: string): void {
@@ -153,15 +165,47 @@
 		return loadOrderStore.slotsByModId[mod.id]?.number ?? null;
 	}
 
-	function tablesOf(mod: Mod): SearchableTable[] {
-		const tables = conflictsStore.treeOf(mod)?.tables ?? [];
-		if (!query || mod.displayTitle.toLowerCase().includes(query))
-			return tables;
-		return tables.flatMap((table) => {
-			if (table.table.includes(query)) return [table];
-			const keys = table.keys.filter((key) => key.search.includes(query));
+	function tablesOf(mod: Mod, isResolved: boolean): SearchableTable[] {
+		const isAll = !query || mod.displayTitle.toLowerCase().includes(query);
+		return (conflictsStore.treeOf(mod)?.tables ?? []).flatMap((table) => {
+			const keys = table.keys.filter(
+				(key) =>
+					(key.status === 'resolved') === isResolved &&
+					(isAll ||
+						table.table.includes(query) ||
+						key.search.includes(query))
+			);
 			return keys.length ? [{ ...table, keys }] : [];
 		});
+	}
+
+	function setFilesResolved(
+		mod: Mod,
+		entry: RivalEntry,
+		paths?: readonly string[]
+	): void {
+		void conflictsStore.setResolved(
+			'files',
+			mod,
+			entry.side !== 'resolved',
+			{ rival: entry.mod, paths }
+		);
+	}
+
+	function setKeysResolved(
+		mod: Mod,
+		isResolved: boolean,
+		table: string,
+		keys: readonly SearchableKey[]
+	): void {
+		void conflictsStore.setResolved('records', mod, !isResolved, {
+			table,
+			keyHashes: keys.map((key) => key.key_hash),
+		});
+	}
+
+	function livePaths(files: readonly ConflictFile[]): string[] {
+		return files.flatMap((file) => (file.superseded_by ? [] : [file.path]));
 	}
 
 	function tableTone(table: SearchableTable): string {
@@ -178,10 +222,10 @@
 	function rivalsOf(mod: Mod): RivalEntry[] {
 		const conflicts = conflictsStore.conflictsOf(mod, 'files');
 		if (!conflicts) return [];
-		return (['loses', 'beats'] as const).flatMap((side) =>
+		const live = (['loses', 'beats'] as const).flatMap((side) =>
 			conflicts[side].flatMap((rival) => {
 				const rivalMod = libraryStore.modById(rival.mod_id);
-				return rivalMod
+				return rivalMod && (rival.files || rival.superseded)
 					? [
 							{
 								mod: rivalMod,
@@ -192,6 +236,29 @@
 						]
 					: [];
 			})
+		);
+		const resolved = resolvedCounts(conflicts).flatMap(([modId, count]) => {
+			const rivalMod = libraryStore.modById(modId);
+			return rivalMod
+				? [
+						{
+							mod: rivalMod,
+							side: 'resolved' as const,
+							files: count,
+							superseded: 0,
+						},
+					]
+				: [];
+		});
+		return [...live, ...resolved];
+	}
+
+	function filesOn(
+		entry: RivalEntry,
+		files: readonly ConflictFile[]
+	): ConflictFile[] {
+		return files.filter(
+			(file) => (entry.side === 'resolved') === isFileOn('resolved', file)
 		);
 	}
 
@@ -240,6 +307,104 @@
 	>
 		{conflictsStore.error ?? t('conflictsPage.reading')}
 	</p>
+{/snippet}
+
+{#snippet resolveAction(isResolved: boolean, onclick: () => void)}
+	<ResolveButton
+		isCompact
+		{isResolved}
+		{onclick}
+		class="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+	/>
+{/snippet}
+
+{#snippet changedMark()}
+	<span class="shrink-0 font-sans text-2xs text-status-warn">
+		{t('conflictsPage.changed')}
+	</span>
+{/snippet}
+
+{#snippet recordTables(
+	mod: Mod,
+	parentKey: string,
+	tables: SearchableTable[],
+	isResolved: boolean,
+	tableInset: string,
+	keyInset: string
+)}
+	{#each tables as table (table.table)}
+		{@const tableKey = `${parentKey}:t:${table.table}`}
+		{@const isTableOpen = expanded.has(tableKey)}
+		<div class="group/row flex items-center gap-1 pr-2 hover:bg-fill-1">
+			<button
+				type="button"
+				class={cn(
+					'flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5 text-left',
+					tableInset
+				)}
+				onclick={() => toggle(tableKey)}
+			>
+				{@render chevron(isTableOpen)}
+				<span
+					class={cn(
+						'min-w-0 flex-1 truncate font-mono text-sm',
+						isResolved ? SIDE_TONE.resolved : tableTone(table)
+					)}
+				>
+					{table.table}
+				</span>
+			</button>
+			{@render resolveAction(isResolved, () =>
+				setKeysResolved(mod, isResolved, table.table, table.keys)
+			)}
+			<span class="font-mono text-xs text-foreground-4">
+				{table.keys.length}
+			</span>
+		</div>
+		{#if isTableOpen}
+			{#each table.keys as node (node.key_hash)}
+				<div
+					class={cn(
+						'group/row flex items-center gap-1 pr-2 hover:bg-fill-1',
+						isSelectedRecord(mod, node, table) && 'bg-fill-2'
+					)}
+				>
+					<button
+						type="button"
+						class={cn(
+							'flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5 text-left',
+							keyInset
+						)}
+						onclick={() =>
+							onrecord({
+								modId: mod.id,
+								table: table.table,
+								key: node.key,
+								keyHash: node.key_hash,
+							})}
+					>
+						<span
+							class={cn(
+								'min-w-0 flex-1 truncate font-mono text-sm',
+								isResolved ? SIDE_TONE.resolved : keyTone(node)
+							)}
+						>
+							{node.key}
+						</span>
+						{#if node.status === 'changed'}
+							{@render changedMark()}
+						{/if}
+					</button>
+					{@render resolveAction(isResolved, () =>
+						setKeysResolved(mod, isResolved, table.table, [node])
+					)}
+					<span class="font-mono text-xs text-foreground-4">
+						{node.carriers.length}
+					</span>
+				</div>
+			{/each}
+		{/if}
+	{/each}
 {/snippet}
 
 <div
@@ -291,6 +456,9 @@
 						<span class={SIDE_TONE[side]}>{totals[side]}</span>
 					{/if}
 				{/each}
+				{#if totals.resolved}
+					<span class={SIDE_TONE.resolved}>{totals.resolved}</span>
+				{/if}
 			</span>
 		</button>
 		{#if isOpen}
@@ -298,85 +466,94 @@
 				{#if !conflictsStore.treeOf(mod)}
 					{@render reading('pl-22.5')}
 				{:else}
-					{#each tablesOf(mod) as table (table.table)}
-						{@const tableKey = `${key}:t:${table.table}`}
-						{@const isTableOpen = expanded.has(tableKey)}
+					{@const resolvedTables = tablesOf(mod, true)}
+					{@const resolvedKey = `${key}:resolved`}
+					{@const isResolvedOpen = expanded.has(resolvedKey)}
+					{@render recordTables(
+						mod,
+						key,
+						tablesOf(mod, false),
+						false,
+						'pl-17',
+						'pl-22.5'
+					)}
+					{#if resolvedTables.length}
 						<button
 							type="button"
 							class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-17 text-left hover:bg-fill-1"
-							onclick={() => toggle(tableKey)}
+							onclick={() => toggle(resolvedKey)}
 						>
-							{@render chevron(isTableOpen)}
+							{@render chevron(isResolvedOpen)}
 							<span
 								class={cn(
-									'min-w-0 flex-1 truncate font-mono text-sm',
-									tableTone(table)
+									'min-w-0 flex-1 truncate text-sm',
+									SIDE_TONE.resolved
 								)}
 							>
-								{table.table}
+								{t('conflictsPage.resolved')}
 							</span>
 							<span class="font-mono text-xs text-foreground-4">
-								{table.keys.length}
+								{resolvedTables.reduce(
+									(sum, table) => sum + table.keys.length,
+									0
+								)}
 							</span>
 						</button>
-						{#if isTableOpen}
-							{#each table.keys as node (node.key_hash)}
-								<button
-									type="button"
-									class={cn(
-										'flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-22.5 text-left hover:bg-fill-1',
-										isSelectedRecord(mod, node, table) &&
-											'bg-fill-2'
-									)}
-									onclick={() =>
-										onrecord({
-											modId: mod.id,
-											table: table.table,
-											key: node.key,
-											keyHash: node.key_hash,
-										})}
-								>
-									<span
-										class={cn(
-											'min-w-0 flex-1 truncate font-mono text-sm',
-											keyTone(node)
-										)}
-									>
-										{node.key}
-									</span>
-									<span
-										class="font-mono text-xs text-foreground-4"
-									>
-										{node.carriers.length}
-									</span>
-								</button>
-							{/each}
+						{#if isResolvedOpen}
+							{@render recordTables(
+								mod,
+								resolvedKey,
+								resolvedTables,
+								true,
+								'pl-22.5',
+								'pl-28'
+							)}
 						{/if}
-					{/each}
+					{/if}
 				{/if}
 			{:else}
-				{#each rivalsOf(mod) as entry (entry.mod.id)}
-					{@const entryKey = rivalKey(mod, entry.mod)}
+				{#each rivalsOf(mod) as entry (`${entry.side}:${entry.mod.id}`)}
+					{@const entryKey = rivalKey(mod, entry)}
 					{@const isRivalOpen = expanded.has(entryKey)}
+					{@const isResolved = entry.side === 'resolved'}
 					{@const pairFiles = conflictsStore.pairFiles(
 						mod,
 						entry.mod
 					)}
-					<button
-						type="button"
-						class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-17 text-left hover:bg-fill-1"
-						onclick={() => toggle(entryKey)}
+					<div
+						class="group/row flex items-center gap-1 pr-2 hover:bg-fill-1"
 					>
-						{@render chevron(isRivalOpen)}
-						<ModCover mod={entry.mod} size="compact" />
-						<span
-							class={cn(
-								'min-w-0 flex-1 truncate',
-								SIDE_TONE[entry.side]
-							)}
+						<button
+							type="button"
+							class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5 pl-17 text-left"
+							onclick={() => toggle(entryKey)}
 						>
-							{entry.mod.displayTitle}
-						</span>
+							{@render chevron(isRivalOpen)}
+							<ModCover mod={entry.mod} size="compact" />
+							<span
+								class={cn(
+									'min-w-0 flex-1 truncate',
+									SIDE_TONE[entry.side]
+								)}
+							>
+								{entry.mod.displayTitle}
+							</span>
+							{#if isResolved}
+								<span
+									class={cn(
+										'shrink-0 text-2xs',
+										SIDE_TONE.resolved
+									)}
+								>
+									{t('conflictsPage.resolved')}
+								</span>
+							{/if}
+						</button>
+						{#if entry.files}
+							{@render resolveAction(isResolved, () =>
+								setFilesResolved(mod, entry)
+							)}
+						{/if}
 						<span class="flex gap-1 font-mono text-xs tabular-nums">
 							{#if entry.files}
 								<span class={SIDE_TONE[entry.side]}>
@@ -389,65 +566,97 @@
 								</span>
 							{/if}
 						</span>
-					</button>
+					</div>
 					{#if isRivalOpen}
 						{#if !pairFiles}
 							{@render reading('pl-28')}
 						{:else}
-							{#each groupByFolder(pairFiles) as group (group.folder)}
+							{#each groupByFolder(filesOn(entry, pairFiles)) as group (group.folder)}
 								{@const folderKey = `${entryKey}:f:${group.folder}`}
 								{@const isFolderOpen = expanded.has(folderKey)}
-								<button
-									type="button"
-									class="flex w-full cursor-pointer items-center gap-2 py-0.5 pr-2 pl-22.5 text-left hover:bg-fill-1"
-									onclick={() => toggle(folderKey)}
+								{@const paths = livePaths(group.files)}
+								<div
+									class="group/row flex items-center gap-1 pr-2 hover:bg-fill-1"
 								>
-									{@render chevron(isFolderOpen)}
-									<span
-										class="min-w-0 flex-1 truncate font-mono text-sm text-foreground-2"
+									<button
+										type="button"
+										class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5 pl-22.5 text-left"
+										onclick={() => toggle(folderKey)}
 									>
-										{group.folder ||
-											t('loadOrder.conflicts.rootFolder')}
-									</span>
+										{@render chevron(isFolderOpen)}
+										<span
+											class="min-w-0 flex-1 truncate font-mono text-sm text-foreground-2"
+										>
+											{group.folder ||
+												t(
+													'loadOrder.conflicts.rootFolder'
+												)}
+										</span>
+									</button>
+									{#if paths.length}
+										{@render resolveAction(isResolved, () =>
+											setFilesResolved(mod, entry, paths)
+										)}
+									{/if}
 									<span
 										class="font-mono text-xs text-foreground-4"
 									>
 										{group.files.length}
 									</span>
-								</button>
+								</div>
 								{#if isFolderOpen}
 									{#each group.files as file (file.path)}
-										<button
-											type="button"
+										<div
 											class={cn(
-												'flex w-full cursor-pointer items-center py-0.5 pr-2 pl-28 text-left hover:bg-fill-1',
+												'group/row flex items-center gap-1 pr-2 hover:bg-fill-1',
 												isSelectedFile(
 													mod,
 													entry.mod,
 													file.path
 												) && 'bg-fill-2'
 											)}
-											onclick={() =>
-												onfile({
-													modId: mod.id,
-													rivalId: entry.mod.id,
-													path: file.path,
-												})}
 										>
-											<span
-												class={cn(
-													'min-w-0 flex-1 truncate font-mono text-sm',
-													file.superseded_by
-														? SIDE_TONE.superseded
-														: 'text-foreground-2'
-												)}
+											<button
+												type="button"
+												class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5 pl-28 text-left"
+												onclick={() =>
+													onfile({
+														modId: mod.id,
+														rivalId: entry.mod.id,
+														path: file.path,
+													})}
 											>
-												{relativePath(
-													group.folder,
-													file.path
+												<span
+													class={cn(
+														'min-w-0 flex-1 truncate font-mono text-sm',
+														file.superseded_by
+															? SIDE_TONE.superseded
+															: isResolved
+																? SIDE_TONE.resolved
+																: 'text-foreground-2'
+													)}
+												>
+													{relativePath(
+														group.folder,
+														file.path
+													)}
+												</span>
+												{#if file.status === 'changed'}
+													{@render changedMark()}
+												{/if}
+											</button>
+											{#if !file.superseded_by}
+												{@render resolveAction(
+													isResolved,
+													() =>
+														setFilesResolved(
+															mod,
+															entry,
+															[file.path]
+														)
 												)}
-											</span>
-										</button>
+											{/if}
+										</div>
 									{/each}
 								{/if}
 							{/each}

@@ -79,6 +79,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             conflicts::conflict_files::conflict_files,
+            conflicts::conflict_items::conflict_items,
             conflicts::index_mods::index_mods,
             conflicts::profile_conflicts::profile_conflicts,
             conflicts::record_rows::record_rows,

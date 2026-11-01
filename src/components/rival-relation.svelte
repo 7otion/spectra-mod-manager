@@ -3,6 +3,7 @@
 	import ArrowUpToLineIcon from '@lucide/svelte/icons/arrow-up-to-line';
 	import LocateIcon from '@lucide/svelte/icons/locate';
 
+	import ResolveButton from '@/components/resolve-button.svelte';
 	import { Button } from '@/components/ui/button';
 
 	import type { Side } from '@/lib/conflict-sides';
@@ -24,6 +25,7 @@
 		side: Side;
 		count: number;
 		onlocate: (rival: Mod) => void;
+		onresolve?: () => void;
 		class?: string;
 	};
 
@@ -34,6 +36,7 @@
 		side,
 		count,
 		onlocate,
+		onresolve,
 		class: className,
 	}: Props = $props();
 
@@ -50,11 +53,14 @@
 
 	const relationKey = $derived.by((): MessageKey => {
 		if (kind === 'files') return `loadOrder.conflicts.relation.${side}`;
+		if (side === 'resolved') return 'loadOrder.records.relation.resolved';
 		return side === 'beats'
 			? 'loadOrder.records.relation.beats'
 			: 'loadOrder.records.relation.loses';
 	});
-	const canReorder = $derived(kind === 'files' && side !== 'superseded');
+	const canReorder = $derived(
+		kind === 'files' && (side === 'loses' || side === 'beats')
+	);
 
 	async function swapOrder(): Promise<void> {
 		if (side === 'loses') await loadOrderStore.moveAfter(mod, rival);
@@ -102,6 +108,12 @@
 					{t('loadOrder.conflicts.letWin')}
 				{/if}
 			</Button>
+		{/if}
+		{#if onresolve}
+			<ResolveButton
+				isResolved={side === 'resolved'}
+				onclick={onresolve}
+			/>
 		{/if}
 	</div>
 </div>

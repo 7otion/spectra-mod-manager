@@ -1,11 +1,11 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 pub use crate::archive::Entry as SourceEntry;
+use crate::conflicts::StableHasher;
 use crate::error::AppError;
 use crate::load_order::SortItem;
 
@@ -338,9 +338,9 @@ impl DecodedFragment {
     }
 
     pub fn key_hash(&self, row: usize) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         for cell in self.key_cells(row) {
-            cell.hash(&mut hasher);
+            hasher.write_str(cell);
         }
         hasher.finish()
     }
@@ -410,7 +410,7 @@ impl<'a> RowHasher<'a> {
 
     fn hash(&self, row: usize) -> u64 {
         let cells = &self.fragment.rows[row];
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         for column in &self.order {
             let Some(value) = cells.get(*column) else {
                 continue;
@@ -419,8 +419,8 @@ impl<'a> RowHasher<'a> {
             if self.is_default(*column, &value) {
                 continue;
             }
-            self.fragment.columns[*column].hash(&mut hasher);
-            value.hash(&mut hasher);
+            hasher.write_str(&self.fragment.columns[*column]);
+            hasher.write_str(&value);
         }
         hasher.finish()
     }

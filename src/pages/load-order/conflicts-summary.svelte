@@ -31,6 +31,8 @@
 	function explainKey(side: Side, part: 'title' | 'body'): MessageKey {
 		if (kind === 'files')
 			return `loadOrder.conflicts.explain.${side}.${part}`;
+		if (side === 'resolved')
+			return `loadOrder.records.explain.resolved.${part}`;
 		return side === 'beats'
 			? `loadOrder.records.explain.beats.${part}`
 			: `loadOrder.records.explain.loses.${part}`;
@@ -77,6 +79,13 @@
 			t('loadOrder.conflicts.summarySuperseded', {
 				count: totals.superseded,
 			})
+		)}
+	{/if}
+	{#if totals.resolved}
+		{@render summary(
+			'resolved',
+			totals.resolved,
+			t('loadOrder.conflicts.summaryResolved')
 		)}
 	{/if}
 	<span class="ml-auto text-sm text-status-warn">

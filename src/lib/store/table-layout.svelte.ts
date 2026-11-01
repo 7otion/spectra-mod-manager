@@ -25,6 +25,7 @@ export class TableLayout<Column extends string> {
 	readonly #coverSizeField: UiStateField<CoverSize>;
 	readonly #rowDividerField: UiStateField<boolean>;
 	readonly #separatorLineField: UiStateField<boolean>;
+	readonly #resolvedConflictsField: UiStateField<boolean>;
 
 	constructor(
 		spec: TableLayoutSpec<Column>,
@@ -45,6 +46,10 @@ export class TableLayout<Column extends string> {
 			`${spec.key}.separator_line`,
 			false
 		);
+		this.#resolvedConflictsField = UiStateField.boolean(
+			`${spec.key}.resolved_conflicts`,
+			true
+		);
 	}
 
 	readonly coverSize = $derived.by(() =>
@@ -55,6 +60,9 @@ export class TableLayout<Column extends string> {
 	);
 	readonly hasSeparatorLine = $derived.by(() =>
 		this.#uiStateStore.get(this.#separatorLineField)
+	);
+	readonly hasResolvedConflicts = $derived.by(() =>
+		this.#uiStateStore.get(this.#resolvedConflictsField)
 	);
 
 	readonly columns = $derived.by((): ColumnState<Column>[] => {
@@ -108,6 +116,13 @@ export class TableLayout<Column extends string> {
 		);
 	}
 
+	async setResolvedConflicts(hasResolvedConflicts: boolean): Promise<void> {
+		await this.#uiStateStore.set(
+			this.#resolvedConflictsField,
+			hasResolvedConflicts
+		);
+	}
+
 	async setVisible(key: Column, isVisible: boolean): Promise<void> {
 		await this.save(
 			this.columns.map((column) =>
@@ -145,6 +160,10 @@ export class TableLayout<Column extends string> {
 		await this.#uiStateStore.set(
 			this.#separatorLineField,
 			this.#separatorLineField.initial
+		);
+		await this.#uiStateStore.set(
+			this.#resolvedConflictsField,
+			this.#resolvedConflictsField.initial
 		);
 	}
 

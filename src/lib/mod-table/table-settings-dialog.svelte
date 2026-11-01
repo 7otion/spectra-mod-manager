@@ -34,6 +34,12 @@
 
 	let isConfirmingReset = $state(false);
 
+	const hasConflictColumns = $derived(
+		layout.columns.some(
+			(column) => column.key === 'conflicts' || column.key === 'records'
+		)
+	);
+
 	async function reset(): Promise<void> {
 		isConfirmingReset = false;
 		await layout.reset();
@@ -110,6 +116,29 @@
 						() => layout.hasSeparatorLine,
 						(hasSeparatorLine) =>
 							void layout.setSeparatorLine(hasSeparatorLine)
+					}
+				/>
+			</div>
+		{/if}
+
+		{#if hasConflictColumns}
+			<div class="flex items-center justify-between gap-3">
+				<span class="flex flex-col gap-0.5">
+					<span class="text-sm font-semibold">
+						{t('modTable.settings.resolvedConflicts')}
+					</span>
+					<span class="text-sm text-muted-foreground">
+						{t('modTable.settings.resolvedConflictsHint')}
+					</span>
+				</span>
+				<Switch
+					aria-label={t('modTable.settings.resolvedConflicts')}
+					bind:checked={
+						() => layout.hasResolvedConflicts,
+						(hasResolvedConflicts) =>
+							void layout.setResolvedConflicts(
+								hasResolvedConflicts
+							)
 					}
 				/>
 			</div>

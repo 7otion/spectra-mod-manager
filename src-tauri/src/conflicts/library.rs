@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::games::FragmentRecords;
 
-use super::{IndexedMod, IndexedMods, ProfileMod};
+use super::{IndexedMod, IndexedMods, ProfileMod, fingerprint};
 
 pub type FolderId = u32;
 
@@ -78,7 +78,25 @@ pub struct ProfileCarrier<'a> {
 pub struct FileCollision<'a> {
     pub path: &'a str,
     pub index: usize,
-    pub pairs: Vec<(usize, usize)>,
+    pub pairs: Vec<FilePair>,
+}
+
+#[derive(Clone, Copy)]
+pub struct FilePair {
+    pub loser: usize,
+    pub winner: usize,
+    pub fingerprint: u64,
+}
+
+pub struct PairScope {
+    pub own: usize,
+    pub rival: Option<usize>,
+    pub is_won: Option<bool>,
+}
+
+pub struct FileConflicts<'a> {
+    pub collisions: Vec<FileCollision<'a>>,
+    pub superseded: HashMap<String, Supersession>,
 }
 
 pub struct RecordLoss<'a> {
@@ -229,10 +247,6 @@ impl LibraryIndex {
             .collect()
     }
 
-    pub fn entry(&self, folder: &Path) -> Option<&Arc<IndexedMod>> {
-        self.id(folder).map(|id| &self.folders[id as usize])
-    }
-
     pub fn id(&self, folder: &Path) -> Option<FolderId> {
         self.ids.get(folder).copied()
     }
@@ -259,6 +273,48 @@ impl LibraryIndex {
 
     pub fn shared_path(&self, path: &str) -> Option<usize> {
         self.path_index.get(path).copied()
+    }
+
+    pub fn indexed(&self, folder: FolderId) -> &IndexedMod {
+        &self.folders[folder as usize]
+    }
+
+    pub fn file_fingerprint(&self, path: usize, winner: FolderId, loser: FolderId) -> u64 {
+        let holders = &self.shared_paths[path].holders;
+        let holder_of = |folder: FolderId| holders.iter().find(|holder| holder.folder == folder);
+        match (holder_of(winner), holder_of(loser)) {
+            (Some(winning), Some(losing)) => winning.fingerprint(losing),
+            _ => fingerprint(0, 0),
+        }
+    }
+}
+
+impl Holder {
+    fn fingerprint(&self, losing: &Holder) -> u64 {
+        fingerprint(
+            self.hash.unwrap_or_default(),
+            losing.hash.unwrap_or_default(),
+        )
+    }
+}
+
+impl PairScope {
+    pub fn covers(&self, winner: usize, loser: usize) -> bool {
+        let (other, is_won) = if winner == self.own {
+            (loser, true)
+        } else if loser == self.own {
+            (winner, false)
+        } else {
+            return false;
+        };
+        self.rival.is_none_or(|rival| rival == other)
+            && self.is_won.is_none_or(|wanted| wanted == is_won)
+    }
+}
+
+impl RecordLoss<'_> {
+    pub fn fingerprint(&self) -> u64 {
+        fingerprint(self.winner.row_hash, self.loser.row_hash)
     }
 }
 
@@ -297,6 +353,34 @@ impl<'a> Profile<'a> {
         self.positions.get(&folder).copied()
     }
 
+    pub fn indexed_mod_ids(&self) -> HashSet<i64> {
+        self.positions
+            .values()
+            .map(|position| self.mod_id(*position))
+            .collect()
+    }
+
+    pub fn schema_stamp(&self) -> Option<u64> {
+        self.positions
+            .keys()
+            .filter_map(|folder| self.library.indexed(*folder).schema_stamp)
+            .max()
+    }
+
+    pub fn file_conflicts(&self, keep: impl Fn(&FileCollision) -> bool) -> FileConflicts<'a> {
+        let collisions: Vec<FileCollision<'a>> = self
+            .file_collisions()
+            .into_iter()
+            .filter(|collision| keep(collision))
+            .collect();
+        let indices: Vec<usize> = collisions.iter().map(|collision| collision.index).collect();
+        let superseded = self.supersessions(&indices);
+        FileConflicts {
+            collisions,
+            superseded,
+        }
+    }
+
     pub fn file_collisions(&self) -> Vec<FileCollision<'a>> {
         self.library
             .shared_paths
@@ -320,7 +404,11 @@ impl<'a> Profile<'a> {
                             (Some(left), Some(right)) if left == right
                         );
                         if !is_identical {
-                            pairs.push((*loser, *winner));
+                            pairs.push(FilePair {
+                                loser: *loser,
+                                winner: *winner,
+                                fingerprint: winning.fingerprint(losing),
+                            });
                         }
                     }
                 }
@@ -361,33 +449,36 @@ impl<'a> Profile<'a> {
     }
 
     pub fn record_losses(&self, keys: impl Iterator<Item = &'a SharedKey>) -> Vec<RecordLoss<'a>> {
-        let mut losses = Vec::new();
-        for key in keys {
-            let carriers = self.carriers(key);
-            if !carriers
-                .iter()
-                .any(|carrier| carrier.position != carriers[0].position)
-            {
-                continue;
-            }
-            let winner = carriers[0];
-            let mut counted: HashSet<usize> = HashSet::new();
-            for loser in &carriers[1..] {
-                if loser.position == winner.position
-                    || loser.row_hash == winner.row_hash
-                    || !counted.insert(loser.position)
-                {
-                    continue;
-                }
-                losses.push(RecordLoss {
-                    table: &key.table,
-                    key_hash: key.key_hash,
-                    winner,
-                    loser: *loser,
-                });
-            }
-        }
-        losses
+        keys.flat_map(|key| self.key_losses(key)).collect()
+    }
+
+    pub fn key_losses(&self, key: &'a SharedKey) -> Vec<RecordLoss<'a>> {
+        self.losses_among(key, &self.carriers(key))
+    }
+
+    pub fn losses_among(
+        &self,
+        key: &'a SharedKey,
+        carriers: &[ProfileCarrier<'a>],
+    ) -> Vec<RecordLoss<'a>> {
+        let Some(winner) = carriers.first().copied() else {
+            return Vec::new();
+        };
+        let mut counted: HashSet<usize> = HashSet::new();
+        carriers[1..]
+            .iter()
+            .filter(|loser| {
+                loser.position != winner.position
+                    && loser.row_hash != winner.row_hash
+                    && counted.insert(loser.position)
+            })
+            .map(|loser| RecordLoss {
+                table: &key.table,
+                key_hash: key.key_hash,
+                winner,
+                loser: *loser,
+            })
+            .collect()
     }
 
     pub fn supersessions(&self, collisions: &[usize]) -> HashMap<String, Supersession> {

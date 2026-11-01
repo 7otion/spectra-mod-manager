@@ -655,6 +655,7 @@ position = "No. {number} in {profile}"
 summaryLoses = { one = "overridden by {count} mod", other = "overridden by {count} mods" }
 summaryBeats = { one = "overrides {count} mod", other = "overrides {count} mods" }
 summarySuperseded = { one = "{count} file superseded by a record", other = "{count} files superseded by records" }
+summaryResolved = "marked as resolved"
 supersededBy = "Superseded: {mod} wins {table} / {key}, and that record points at another file."
 gameRule = "{child} itself names {parent} as a dependency, so the game may load {parent} first on its own. These numbers may not be what the game does."
 filterRivals = "Filter mods"
@@ -662,6 +663,7 @@ rivals = "Conflicting mods"
 loses = { one = "Loses to {count} mod", other = "Loses to {count} mods" }
 beats = { one = "Beats {count} mod", other = "Beats {count} mods" }
 superseded = { one = "Superseded with {count} mod", other = "Superseded with {count} mods" }
+resolved = { one = "Resolved with {count} mod", other = "Resolved with {count} mods" }
 number = "No. {number}"
 off = "off in this profile"
 noRivalMatch = "No mod matches."
@@ -686,10 +688,15 @@ body = "{mod} ships {files} files that {mods} mods sitting above it in the load 
 title = "Superseded files"
 body = "{mod} shares {files} files with {mods} mods, but which copy wins makes no difference. The record that would send the game to each of those files is itself overridden by a record from another mod, and that record points at a different file, so none of the colliding copies is ever loaded. Reordering changes nothing here; only that record does. These files are left out of the win and loss counts."
 
+[loadOrder.conflicts.explain.resolved]
+title = "Resolved files"
+body = "You marked {files} files {mod} shares with {mods} mods as resolved, so they are left out of the win and loss counts. A file comes back when what you resolved changes: the other mod wins it instead, or either copy of the file changes in an update."
+
 [loadOrder.conflicts.relation]
 loses = { one = "{title} loads later and overrides {count} file of this mod.", other = "{title} loads later and overrides {count} files of this mod." }
 beats = { one = "This mod loads later and overrides {count} file of {title}.", other = "This mod loads later and overrides {count} files of {title}." }
 superseded = { one = "{count} file shared with {title} is superseded: the winning record points at another file. Order does not matter here.", other = "{count} files shared with {title} are superseded: the winning records point at other files. Order does not matter here." }
+resolved = { one = "You marked {count} file shared with {title} as resolved.", other = "You marked {count} files shared with {title} as resolved." }
 
 [loadOrder.records]
 title = "Record conflicts"
@@ -704,9 +711,14 @@ body = "{mod} carries {rows} table rows that {mods} mods also carry with differe
 title = "Rows this mod wins"
 body = "{mod} carries {rows} table rows that {mods} mods also carry with different content. This mod's fragments sort first by file name, so its rows are the ones the game keeps and theirs are never read, whatever the load order."
 
+[loadOrder.records.explain.resolved]
+title = "Resolved rows"
+body = "You marked {rows} table rows {mod} shares with {mods} mods as resolved, so they are left out of the win and loss counts. A row comes back when what you resolved changes: another mod wins it, or the values of either row change in an update."
+
 [loadOrder.records.relation]
 loses = { one = "{title} wins {count} row of this mod: its fragment sorts first by name.", other = "{title} wins {count} rows of this mod: its fragments sort first by name." }
 beats = { one = "This mod wins {count} row of {title}: its fragment sorts first by name.", other = "This mod wins {count} rows of {title}: its fragments sort first by name." }
+resolved = { one = "You marked {count} row shared with {title} as resolved.", other = "You marked {count} rows shared with {title} as resolved." }
 
 # The Conflicts sub-view of Load order: xEdit's layout, a tree on the left and a grid on the right.
 [conflictsPage]
@@ -721,6 +733,11 @@ pickFile = "Pick a mod or a file in the tree."
 showRecord = "Show record"
 collapseAll = "Collapse all"
 fileOwners = "{winner} loads later, so its copy is the one the game uses; {loser}'s copy is ignored."
+resolve = "Mark as resolved"
+unresolve = "Unresolve"
+resolved = "Resolved"
+resolvedToast = "Marked as resolved, it moved to Resolved"
+changed = "Changed since you marked it as resolved"
 
 [conflictsPage.loading]
 scan = "Scanning the library…"
@@ -1515,6 +1532,8 @@ rowDivider = "Row divider"
 rowDividerHint = "A line between rows."
 separatorLine = "Separator line"
 separatorLineHint = "A line under each separator, in its colour."
+resolvedConflicts = "Include conflict resolutions"
+resolvedConflictsHint = "File C. and Record C. also count what you marked as resolved, in blue."
 columns = "Columns"
 reset = "Reset to default"
 resetDone = "{title} reset to its defaults"

@@ -1,7 +1,6 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
 use std::fs;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -9,21 +8,25 @@ use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
+use xxhash_rust::xxh3::{Xxh3, xxh3_64};
 
 use crate::error::AppError;
 use crate::games::{DecodedFragment, ModIndex};
 
 pub mod conflict_files;
+pub mod conflict_items;
 pub mod index_mods;
 pub mod library;
 pub mod profile_conflicts;
 pub mod record_rows;
 pub mod record_tree;
+pub mod resolutions;
 pub mod rival_tables;
 
 use library::LibraryIndex;
 
-const CACHE_FORMAT: u32 = 9;
+const CACHE_FORMAT: u32 = 10;
+const TEXT_END: u8 = 0xff;
 const CACHE_NAME: &str = "mod-index";
 const CACHE_EXTENSION: &str = "bin";
 const CACHE_STAGING_EXTENSION: &str = "bin.tmp";
@@ -55,6 +58,7 @@ pub struct ConflictTotals {
     pub loses: u32,
     pub beats: u32,
     pub superseded: u32,
+    pub resolved: u32,
 }
 
 #[derive(Serialize)]
@@ -80,6 +84,11 @@ pub struct KeyTexts {
 #[derive(Default)]
 pub struct ModIndexes {
     games: Mutex<HashMap<u32, Arc<LibraryIndex>>>,
+}
+
+#[derive(Default)]
+pub struct StableHasher {
+    state: Xxh3,
 }
 
 #[derive(Deserialize)]
@@ -230,6 +239,25 @@ impl KeyTexts {
     }
 }
 
+impl StableHasher {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn write_str(&mut self, text: &str) {
+        self.state.update(text.as_bytes());
+        self.state.update(&[TEXT_END]);
+    }
+
+    pub fn write_u64(&mut self, value: u64) {
+        self.state.update(&value.to_le_bytes());
+    }
+
+    pub fn finish(&self) -> u64 {
+        self.state.digest()
+    }
+}
+
 impl CacheFile {
     fn path(app: &AppHandle, app_id: u32) -> Result<PathBuf, AppError> {
         Ok(app
@@ -303,14 +331,23 @@ pub fn folder_signature(folder: &Path) -> Result<u64, AppError> {
         ));
     }
     entries.sort();
-    let mut hasher = DefaultHasher::new();
-    entries.hash(&mut hasher);
+    let mut hasher = StableHasher::new();
+    for (name, len, modified) in &entries {
+        hasher.write_str(name);
+        hasher.write_u64(*len);
+        hasher.write_u64(*modified);
+    }
     Ok(hasher.finish())
 }
 
 pub fn hash_bytes(data: &[u8]) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    data.hash(&mut hasher);
+    xxh3_64(data)
+}
+
+pub fn fingerprint(winner: u64, loser: u64) -> u64 {
+    let mut hasher = StableHasher::new();
+    hasher.write_u64(winner);
+    hasher.write_u64(loser);
     hasher.finish()
 }
 

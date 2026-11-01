@@ -13,9 +13,23 @@
 	export function rivalKey(row: RivalListRow): string {
 		return `${row.side}:${row.mod.id}`;
 	}
+
+	export function followSelection(
+		rows: readonly RivalListRow[],
+		selectedKey: string | null
+	): string | null {
+		if (!rows.length) return null;
+		const [side, modId] = selectedKey?.split(':') ?? [];
+		const same = rows.filter((row) => String(row.mod.id) === modId);
+		const moved = same.find(
+			(row) => (row.side === 'resolved') !== (side === 'resolved')
+		);
+		return rivalKey(moved ?? same[0] ?? rows[0]);
+	}
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -42,6 +56,7 @@
 		loses: false,
 		beats: false,
 		superseded: false,
+		resolved: true,
 	});
 
 	const shownRows = $derived.by(() => {
@@ -53,20 +68,33 @@
 			: rows;
 	});
 
+	const openRows = $derived(
+		shownRows.filter((row) => !closedSides[row.side])
+	);
+
+	$effect(() => {
+		const key = selectedKey;
+		untrack(() => {
+			const row = rows.find((row) => rivalKey(row) === key);
+			if (row && closedSides[row.side])
+				closedSides = { ...closedSides, [row.side]: false };
+		});
+	});
+
 	function rowsOf(side: Side): RivalListRow[] {
 		return shownRows.filter((row) => row.side === side);
 	}
 
 	function step(direction: 1 | -1): void {
-		if (!shownRows.length) return;
-		const index = shownRows.findIndex(
+		if (!openRows.length) return;
+		const index = openRows.findIndex(
 			(row) => rivalKey(row) === selectedKey
 		);
 		const at = Math.min(
 			Math.max(index + direction, 0),
-			shownRows.length - 1
+			openRows.length - 1
 		);
-		onselect(rivalKey(shownRows[at]));
+		onselect(rivalKey(openRows[at]));
 	}
 
 	function onListKeydown(event: KeyboardEvent): void {
@@ -193,10 +221,11 @@
 					{/if}
 				</li>
 			{/if}
-		{:else}
+		{/each}
+		{#if rows.length && !shownRows.length}
 			<li class="px-2 py-4 text-sm text-muted-foreground">
 				{t('loadOrder.conflicts.noRivalMatch')}
 			</li>
-		{/each}
+		{/if}
 	</ul>
 </div>

@@ -1,16 +1,34 @@
 import { ConnectionStore } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { tick, untrack } from 'svelte';
+import { toast } from 'svelte-sonner';
 
-import type { Mod } from '@/lib/models';
+import { t } from '@/lib/i18n';
+import type {
+	ConflictResolution,
+	ConflictResolutionKind,
+	Mod,
+} from '@/lib/models';
 import {
+	ConflictResolutionsStore,
 	GamesStore,
 	LibraryScanStore,
 	LoadOrderStore,
 	NoticesStore,
+	type ResolutionItem,
 } from '@/lib/store';
 
-export type ConflictKind = 'files' | 'records';
+export type ConflictKind = ConflictResolutionKind;
+
+export type ConflictStatus = 'live' | 'resolved' | 'changed';
+
+export type ResolveScope = {
+	rival?: Mod;
+	isWon?: boolean;
+	paths?: readonly string[];
+	table?: string;
+	keyHashes?: readonly string[];
+};
 
 export type Standing<R> = {
 	mod_id: number;
@@ -23,6 +41,7 @@ export type Rival = {
 	mod_id: number;
 	files: number;
 	superseded: number;
+	resolved: number;
 };
 
 export type SupersededBy = {
@@ -35,6 +54,7 @@ export type SupersededBy = {
 export type ConflictFile = {
 	path: string;
 	superseded_by: SupersededBy | null;
+	status: ConflictStatus;
 };
 
 export type TablePair = {
@@ -42,11 +62,14 @@ export type TablePair = {
 	winner_fragment: string;
 	loser_fragment: string;
 	rows: number;
+	changed: number;
+	resolved: number;
 };
 
 export type RecordRival = {
 	mod_id: number;
 	rows: number;
+	resolved: number;
 };
 
 export type RivalTables = {
@@ -54,9 +77,17 @@ export type RivalTables = {
 	lost: TablePair[];
 };
 
+type ResolutionOutcome = {
+	matched: number[];
+	resolved: number[];
+	unmatched: number[];
+};
+
 type ProfileConflicts = {
 	files: Standing<Rival>[];
 	records: Standing<RecordRival>[];
+	resolutions: ResolutionOutcome;
+	schema_stamp: number | null;
 };
 
 export type KeyCarrier = {
@@ -70,6 +101,7 @@ export type KeyNode = {
 	key: string;
 	key_hash: string;
 	is_winner: boolean;
+	status: ConflictStatus;
 	carriers: KeyCarrier[];
 };
 
@@ -119,6 +151,7 @@ export type ConflictTotals = {
 	loses: number;
 	beats: number;
 	superseded: number;
+	resolved: number;
 };
 
 type RivalOf = {
@@ -141,8 +174,15 @@ type ProfileMod = {
 	folder: string;
 };
 
+type Lookup<K extends PropertyKey> = Readonly<Partial<Record<K, true>>>;
+
 const DEBOUNCE_MS = 150;
-const NO_TOTALS: ConflictTotals = { loses: 0, beats: 0, superseded: 0 };
+const NO_TOTALS: ConflictTotals = {
+	loses: 0,
+	beats: 0,
+	superseded: 0,
+	resolved: 0,
+};
 
 export const CONFLICT_HIGHLIGHT_COLOR = 'var(--st-warn)';
 
@@ -150,9 +190,13 @@ export class ConflictsStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #loadOrderStore = LoadOrderStore.get();
 	readonly #noticesStore = NoticesStore.get();
+	readonly #resolutionsStore = ConflictResolutionsStore.get();
 	readonly #scanStore = LibraryScanStore.get();
 
 	#standings = $state.raw<Standings>({ files: [], records: [] });
+	#matched: Lookup<number> = {};
+	#matchedScope: string | null = null;
+	#resolvedIds: Lookup<number> = {};
 	#trees = $state.raw<Readonly<Record<number, SearchableTree>>>({});
 	#rows = $state.raw<Readonly<Record<string, RecordRows>>>({});
 	#pairFiles = $state.raw<Readonly<Record<string, readonly ConflictFile[]>>>(
@@ -181,10 +225,22 @@ export class ConflictsStore extends ConnectionStore {
 		if (!appId || !version) return null;
 		return [
 			appId,
+			this.#loadOrderStore.profile?.id ?? 0,
 			version,
 			...this.#profileMods.map((item) => `${item.mod_id}:${item.folder}`),
 		].join('\n');
 	});
+	readonly #resolutions = $derived.by((): readonly ConflictResolution[] => {
+		const ids = ConflictsStore.lookup(
+			this.#profileMods.map((item) => item.mod_id)
+		);
+		return this.#resolutionsStore.list.filter(
+			(row) => row.winner_mod_id in ids && row.loser_mod_id in ids
+		);
+	});
+	readonly #resolutionsKey = $derived(
+		this.#resolutions.map((row) => `${row.id}:${row.fingerprint}`).join(',')
+	);
 	readonly #byModId: StandingsByModId = $derived({
 		files: ConflictsStore.byModId(this.#standings.files),
 		records: ConflictsStore.byModId(this.#standings.records),
@@ -193,11 +249,16 @@ export class ConflictsStore extends ConnectionStore {
 		files: ConflictsStore.totalsByModId(this.#standings.files),
 		records: ConflictsStore.totalsByModId(this.#standings.records),
 	});
+	readonly #involved = $derived({
+		files: this.#standings.files.filter(ConflictsStore.isLive).length,
+		records: this.#standings.records.filter(ConflictsStore.isLive).length,
+	});
 
 	constructor() {
 		super();
 		$effect(() => {
 			if (this.#signature === null) return;
+			void this.#resolutionsKey;
 			const timer = setTimeout(
 				() => void untrack(() => this.refresh()),
 				DEBOUNCE_MS
@@ -207,7 +268,7 @@ export class ConflictsStore extends ConnectionStore {
 	}
 
 	involvedCount(kind: ConflictKind): number {
-		return this.#standings[kind].length;
+		return this.#involved[kind];
 	}
 
 	conflictsOf<K extends ConflictKind>(
@@ -218,7 +279,66 @@ export class ConflictsStore extends ConnectionStore {
 	}
 
 	hasConflicts(mod: Mod, kind: ConflictKind): boolean {
+		const standing = this.#byModId[kind][mod.id];
+		return standing !== undefined && ConflictsStore.isLive(standing);
+	}
+
+	isListed(mod: Mod, kind: ConflictKind): boolean {
 		return mod.id in this.#byModId[kind];
+	}
+
+	async setResolved(
+		kind: ConflictKind,
+		mod: Mod,
+		isResolved: boolean,
+		scope: ResolveScope = {}
+	): Promise<void> {
+		if (isResolved) await this.resolve(kind, mod, scope);
+		else await this.unresolve(kind, mod, scope);
+	}
+
+	private async resolve(
+		kind: ConflictKind,
+		mod: Mod,
+		scope: ResolveScope
+	): Promise<void> {
+		if (!mod.folder) return;
+		const items = await invoke<ResolutionItem[]>('conflict_items', {
+			app_id: this.#gamesStore.current!.app_id,
+			mods: this.#profileMods,
+			kind,
+			folder: mod.folder,
+			rival: scope.rival?.folder ?? null,
+			filter: {
+				paths: scope.paths ?? null,
+				table: scope.table ?? null,
+				key_hashes: scope.keyHashes ?? null,
+				is_won: scope.isWon ?? null,
+			},
+		});
+		if (!items.length) return;
+		const undo = await this.#resolutionsStore.resolve(kind, items);
+		toast(t('conflictsPage.resolvedToast'), {
+			action: { label: t('common.undo'), onClick: () => void undo() },
+		});
+	}
+
+	private async unresolve(
+		kind: ConflictKind,
+		mod: Mod,
+		scope: ResolveScope
+	): Promise<void> {
+		const items = ConflictsStore.itemsOf(scope);
+		await this.#resolutionsStore.unresolve(
+			this.#resolutionsStore.list.flatMap((row) =>
+				row.kind === kind &&
+				row.id in this.#resolvedIds &&
+				ConflictsStore.involves(row, mod.id, scope) &&
+				ConflictsStore.inScope(row, scope.table, items)
+					? [row.id]
+					: []
+			)
+		);
 	}
 
 	totalsOf(mod: Mod, kind: ConflictKind): ConflictTotals {
@@ -236,6 +356,7 @@ export class ConflictsStore extends ConnectionStore {
 			'record_tree',
 			{
 				folder: mod.folder,
+				resolutions: this.resolutionsOf('records', mod),
 			}
 		);
 		if (tree)
@@ -269,7 +390,11 @@ export class ConflictsStore extends ConnectionStore {
 		const files = await this.load<ConflictFile[]>(
 			`pair:${key}`,
 			'conflict_files',
-			{ folder: mod.folder, rival: rival.folder }
+			{
+				folder: mod.folder,
+				rival: rival.folder,
+				resolutions: this.resolutionsOf('files', mod, rival),
+			}
 		);
 		if (files) this.#pairFiles = { ...this.#pairFiles, [key]: files };
 	}
@@ -284,7 +409,11 @@ export class ConflictsStore extends ConnectionStore {
 		const tables = await this.load<RivalTables>(
 			`tables:${key}`,
 			'rival_tables',
-			{ folder: mod.folder, rival: rival.folder }
+			{
+				folder: mod.folder,
+				rival: rival.folder,
+				resolutions: this.resolutionsOf('records', mod, rival),
+			}
 		);
 		if (tables) this.#rivalTables = { ...this.#rivalTables, [key]: tables };
 	}
@@ -299,27 +428,58 @@ export class ConflictsStore extends ConnectionStore {
 		);
 	}
 
+	private resolutionsOf(
+		kind: ConflictKind,
+		mod: Mod,
+		rival?: Mod
+	): ConflictResolution[] {
+		return untrack(() => this.#resolutions).filter(
+			(row) =>
+				row.kind === kind &&
+				ConflictsStore.involves(row, mod.id, { rival })
+		);
+	}
+
 	private async refresh(): Promise<void> {
 		const request = ++this.#request;
 		const args = {
 			app_id: this.#gamesStore.current!.app_id,
 			mods: this.#profileMods,
+			resolutions: this.#resolutions,
 		};
+		const profileId = this.#loadOrderStore.profile?.id ?? 0;
 		try {
-			const { files, records } = await invoke<ProfileConflicts>(
+			const result = await invoke<ProfileConflicts>(
 				'profile_conflicts',
 				args
 			);
 			if (request !== this.#request) return;
-			this.#standings = { files, records };
+			this.#standings = { files: result.files, records: result.records };
 			this.#trees = {};
 			this.#rows = {};
 			this.#pairFiles = {};
 			this.#rivalTables = {};
 			this.isLoaded = true;
+			await this.sweep(
+				result.resolutions,
+				`${args.app_id}:${profileId}:${result.schema_stamp ?? 0}`
+			);
 		} catch (error) {
 			console.debug('Conflicts unavailable', error);
 		}
+	}
+
+	private async sweep(
+		outcome: ResolutionOutcome,
+		scope: string
+	): Promise<void> {
+		const previous = this.#matchedScope === scope ? this.#matched : {};
+		this.#matched = ConflictsStore.lookup(outcome.matched);
+		this.#resolvedIds = ConflictsStore.lookup(outcome.resolved);
+		this.#matchedScope = scope;
+		await this.#resolutionsStore.unresolve(
+			outcome.unmatched.filter((id) => id in previous)
+		);
 	}
 
 	private async load<T>(
@@ -345,6 +505,54 @@ export class ConflictsStore extends ConnectionStore {
 		} finally {
 			if (this.#inFlight[key] === request) delete this.#inFlight[key];
 		}
+	}
+
+	private static lookup<K extends PropertyKey>(
+		keys: readonly K[]
+	): Lookup<K> {
+		return Object.fromEntries(keys.map((key) => [key, true])) as Lookup<K>;
+	}
+
+	private static isLive({ totals }: Standing<unknown>): boolean {
+		return totals.loses + totals.beats + totals.superseded > 0;
+	}
+
+	private static involves(
+		row: ResolutionItem,
+		modId: number,
+		{ rival, isWon }: Pick<ResolveScope, 'rival' | 'isWon'>
+	): boolean {
+		const isWinner = row.winner_mod_id === modId;
+		if (!isWinner && row.loser_mod_id !== modId) return false;
+		const other = isWinner ? row.loser_mod_id : row.winner_mod_id;
+		return (
+			(rival === undefined || other === rival.id) &&
+			(isWon === undefined || isWon === isWinner)
+		);
+	}
+
+	private static itemsOf(scope: ResolveScope): Lookup<string> | null {
+		if (scope.paths) return ConflictsStore.lookup(scope.paths);
+		if (scope.keyHashes && scope.table !== undefined) {
+			const { table } = scope;
+			return ConflictsStore.lookup(
+				scope.keyHashes.map((keyHash) =>
+					ConflictsStore.rowKey(table, keyHash)
+				)
+			);
+		}
+		return null;
+	}
+
+	private static inScope(
+		row: ConflictResolution,
+		table: string | undefined,
+		items: Lookup<string> | null
+	): boolean {
+		if (items) return row.item in items;
+		if (table !== undefined)
+			return row.item.startsWith(ConflictsStore.rowKey(table, ''));
+		return true;
 	}
 
 	private static byModId<R>(

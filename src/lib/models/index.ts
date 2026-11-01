@@ -1,3 +1,4 @@
+export * from './conflict-resolution';
 export * from './download';
 export * from './game';
 export * from './group';

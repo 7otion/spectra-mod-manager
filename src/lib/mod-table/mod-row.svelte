@@ -274,8 +274,9 @@
 
 {#snippet conflictCell(kind: ConflictKind)}
 	{@const totals = conflictsStore.totalsOf(mod, kind)}
+	{@const resolved = table.layout.hasResolvedConflicts ? totals.resolved : 0}
 	<span data-cell class="flex justify-center">
-		{#if totals.loses || totals.beats || totals.superseded}
+		{#if totals.loses || totals.beats || totals.superseded || resolved}
 			<button
 				type="button"
 				class="flex cursor-pointer items-center gap-1 font-mono text-md tabular-nums hover:opacity-80"
@@ -295,6 +296,9 @@
 						<span class={SIDE_TONE[side]}>{totals[side]}</span>
 					{/if}
 				{/each}
+				{#if resolved}
+					<span class={SIDE_TONE.resolved}>{resolved}</span>
+				{/if}
 			</button>
 		{/if}
 	</span>

@@ -1,5 +1,6 @@
 export * from './app.svelte';
 export * from './app-update.svelte';
+export * from './conflict-resolutions.svelte';
 export * from './conflicts.svelte';
 export * from './games.svelte';
 export * from './groups.svelte';

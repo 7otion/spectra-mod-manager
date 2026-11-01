@@ -1,9 +1,16 @@
+import type { Side } from '@/lib/conflict-sides';
 import type { ConflictFile } from '@/lib/store';
 
 export type FileGroup = {
 	folder: string;
 	files: ConflictFile[];
 };
+
+export function isFileOn(side: Side, file: ConflictFile): boolean {
+	if (side === 'superseded') return file.superseded_by !== null;
+	if (file.superseded_by) return false;
+	return (side === 'resolved') === (file.status === 'resolved');
+}
 
 export function groupByFolder(files: readonly ConflictFile[]): FileGroup[] {
 	const byFirstSegment: Record<string, ConflictFile[]> = {};

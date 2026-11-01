@@ -10,7 +10,8 @@ use crate::games;
 use crate::library::mods_folder::ModsFolder;
 use crate::schemas::SchemaFiles;
 
-use super::library::{LibraryIndex, Profile};
+use super::library::{LibraryIndex, PairScope, Profile};
+use super::resolutions::{Resolution, Resolutions, Status};
 use super::{KeyTexts, ModIndexes, ProfileMod};
 
 #[derive(Serialize)]
@@ -26,6 +27,7 @@ pub struct KeyNode {
     key: String,
     key_hash: String,
     is_winner: bool,
+    status: Status,
     carriers: Vec<KeyCarrier>,
 }
 
@@ -44,6 +46,7 @@ struct ListedKey {
     table: String,
     key_hash: u64,
     is_winner: bool,
+    status: Status,
     carriers: Vec<KeyCarrier>,
 }
 
@@ -53,12 +56,15 @@ pub async fn record_tree(
     app_id: u32,
     mods: Vec<ProfileMod>,
     folder: PathBuf,
+    resolutions: Vec<Resolution>,
 ) -> Result<RecordTree, AppError> {
     let game = games::find(app_id)?;
     let mods_folder = ModsFolder::of(&app, game).await?;
     blocking::run(move || {
         let indexes = app.state::<ModIndexes>();
-        let listed = indexes.read(&app, app_id, |library| keys_of(&mods, &folder, library))?;
+        let listed = indexes.read(&app, app_id, |library| {
+            keys_of(&mods, &folder, library, resolutions)
+        })?;
         if listed.is_empty() {
             return Ok(RecordTree { tables: Vec::new() });
         }
@@ -76,6 +82,7 @@ pub async fn record_tree(
                     key: texts.text(&listed.table, listed.key_hash),
                     key_hash: listed.key_hash.to_string(),
                     is_winner: listed.is_winner,
+                    status: listed.status,
                     carriers: listed.carriers,
                 });
         }
@@ -92,7 +99,12 @@ pub async fn record_tree(
     .await
 }
 
-fn keys_of(mods: &[ProfileMod], folder: &Path, library: &LibraryIndex) -> Vec<ListedKey> {
+fn keys_of(
+    mods: &[ProfileMod],
+    folder: &Path,
+    library: &LibraryIndex,
+    resolutions: Vec<Resolution>,
+) -> Vec<ListedKey> {
     let profile = Profile::new(library, mods);
     let Some(id) = library.id(folder) else {
         return Vec::new();
@@ -100,34 +112,36 @@ fn keys_of(mods: &[ProfileMod], folder: &Path, library: &LibraryIndex) -> Vec<Li
     let Some(position) = profile.position_of(id) else {
         return Vec::new();
     };
+    let scope = PairScope {
+        own: position,
+        rival: None,
+        is_won: None,
+    };
+    let mut resolutions = Resolutions::new(resolutions);
     library
         .keys_of(id)
         .filter_map(|key| {
             let carriers = profile.carriers(key);
-            if !carriers
+            let status = profile
+                .losses_among(key, &carriers)
                 .iter()
-                .any(|carrier| carrier.position != carriers[0].position)
-            {
-                return None;
-            }
+                .filter(|loss| scope.covers(loss.winner.position, loss.loser.position))
+                .map(|loss| {
+                    resolutions.record(
+                        profile.mod_id(loss.winner.position),
+                        profile.mod_id(loss.loser.position),
+                        loss.table,
+                        loss.key_hash,
+                        loss.fingerprint(),
+                    )
+                })
+                .max()?;
             let winner = carriers[0];
-            let is_winner = winner.position == position;
-            let is_listed = if is_winner {
-                carriers.iter().any(|carrier| {
-                    carrier.position != position && carrier.row_hash != winner.row_hash
-                })
-            } else {
-                carriers.iter().any(|carrier| {
-                    carrier.position == position && carrier.row_hash != winner.row_hash
-                })
-            };
-            if !is_listed {
-                return None;
-            }
             Some(ListedKey {
                 table: key.table.clone(),
                 key_hash: key.key_hash,
-                is_winner,
+                is_winner: winner.position == position,
+                status,
                 carriers: carriers
                     .iter()
                     .enumerate()
