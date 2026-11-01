@@ -2,6 +2,7 @@
 	import type { Component } from 'svelte';
 
 	import { diamond } from '@/components/markers.svelte';
+	import { gameUiFor } from '@/games/game-ui';
 	import { Button } from '@/components/ui/button';
 	import * as Dialog from '@/components/ui/dialog';
 
@@ -50,11 +51,15 @@
 			...(series
 				? [{ id: 'series', label: series, card: SeriesCard }]
 				: []),
-			{
-				id: 'import',
-				label: t('settings.sections.import'),
-				card: ImportCard,
-			},
+			...(gameUiFor(gamesStore.current?.family).hasV1Import
+				? [
+						{
+							id: 'import',
+							label: t('settings.sections.import'),
+							card: ImportCard,
+						},
+					]
+				: []),
 			{
 				id: 'about',
 				label: t('settings.sections.about'),

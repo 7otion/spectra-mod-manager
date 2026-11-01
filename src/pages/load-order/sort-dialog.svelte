@@ -7,12 +7,21 @@
 	import { Button } from '@/components/ui/button';
 	import * as Dialog from '@/components/ui/dialog';
 
+	import { gameUiFor } from '@/games/game-ui';
 	import { t } from '@/lib/i18n';
-	import { LoadOrderStore, type SortMove, type SortPlan } from '@/lib/store';
+	import {
+		GamesStore,
+		LoadOrderStore,
+		type SortMove,
+		type SortPlan,
+	} from '@/lib/store';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
+	const gamesStore = GamesStore.get();
 	const loadOrderStore = LoadOrderStore.get();
+
+	const gameUi = $derived(gameUiFor(gamesStore.current?.family));
 
 	let plan = $state.raw<SortPlan | null>(null);
 	let isApplying = $state(false);
@@ -42,7 +51,7 @@
 				mod: move.title,
 				dependent: move.requiredBy,
 			});
-		return t('loadOrder.sort.reasonAlphabetical');
+		return t(gameUi.sortReasonKey);
 	}
 
 	async function apply(): Promise<void> {
@@ -110,7 +119,7 @@
 				>{t('loadOrder.sort.description')}</Dialog.Description
 			>
 		</Dialog.Header>
-		<p class="text-sm text-muted-foreground">{t('loadOrder.sort.hint')}</p>
+		<p class="text-sm text-muted-foreground">{t(gameUi.sortHintKey)}</p>
 		{#if plan}
 			{#if plan.moves.length}
 				<div class="grid max-h-80 grid-cols-2 gap-4 overflow-y-auto">

@@ -804,18 +804,22 @@ top = "Top of the list"
 [loadOrder.sort]
 title = "Sort “{profile}”"
 description = "Changes the load order itself. Nothing is applied until you press Apply."
-hint = "A to Z by pack name, the way the game's launcher orders them, except that a required mod moves above the mods that need it. Groups move as blocks. Separators go to the bottom."
+hint = "In the order the game expects, except that a required mod moves above the mods that need it. Groups move as blocks. Separators go to the bottom."
 now = "Now"
 after = "After"
 planning = "Working out the order"
 moves = { one = "{count} move.", other = "{count} moves." }
 noMoves = "Already in order."
 reasonRequired = "“{mod}” is required by “{dependent}”, which loaded before it."
-reasonAlphabetical = "Alphabetical order."
+reasonOrder = "The game's own order."
 reasonSeparator = "Separators go to the bottom."
 checked = "{checked} entries checked · {unchanged} unchanged"
 apply = { one = "Apply {count} move", other = "Apply {count} moves" }
 applied = { one = "{count} move applied", other = "{count} moves applied" }
+
+[loadOrder.sort.totalWar]
+hint = "A to Z by pack name, the way the game's launcher orders them, except that a required mod moves above the mods that need it. Groups move as blocks. Separators go to the bottom."
+reason = "Alphabetical order."
 
 [loadOrder.separator]
 title = "New separator"
