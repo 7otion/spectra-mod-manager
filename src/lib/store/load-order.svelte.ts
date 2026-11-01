@@ -328,6 +328,10 @@ export class LoadOrderStore extends ConnectionStore {
 		)
 	);
 
+	async settled(): Promise<void> {
+		await this.#disabled.settled();
+	}
+
 	rowByKey(key: number): LoadOrderRow | null {
 		return this.#rowsByKey.get(key)?.[0] ?? null;
 	}

@@ -113,6 +113,11 @@ export class GroupsStore extends ConnectionStore {
 		return rows;
 	});
 
+	async settled(): Promise<void> {
+		await this.#groups.settled();
+		await this.#entries.settled();
+	}
+
 	byId(id: number): Group | null {
 		return this.#byId.get(id) ?? null;
 	}

@@ -24,6 +24,10 @@ export class ProfilesStore extends ConnectionStore {
 		) ?? null
 	);
 
+	async settled(): Promise<void> {
+		await this.#profiles.settled();
+	}
+
 	byId(id: number): Profile | null {
 		return this.#byId.get(id) ?? null;
 	}

@@ -1,6 +1,6 @@
 import { untrack } from 'svelte';
 
-import type { Notice } from '@/lib/store';
+import { NoticesStore, type Notice } from '@/lib/store';
 
 export type ResolvedNoticesOptions = {
 	list: () => readonly Notice[];
@@ -46,10 +46,17 @@ export class ResolvedNotices {
 			this.#knownScope = scope;
 			return;
 		}
-		const ignoredKeys = Map.groupBy(ignored, (notice) => notice.key);
+		const ignoredKeys = Object.fromEntries(
+			ignored.flatMap((notice) =>
+				NoticesStore.ignoreKeysOf(notice).map((key) => [key, true])
+			)
+		);
 		const gone = Object.values(previous).filter(
 			(notice) =>
-				!(notice.key in this.#known) && !ignoredKeys.has(notice.key)
+				!(notice.key in this.#known) &&
+				!NoticesStore.ignoreKeysOf(notice).every(
+					(key) => key in ignoredKeys
+				)
 		);
 		if (!gone.length) return;
 		this.#lingering = [...this.#lingering, ...gone];

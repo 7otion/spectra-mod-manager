@@ -9,27 +9,44 @@ export class NoticeIgnoresStore extends ConnectionStore {
 		NoticeIgnore.query().where('game_id', this.#gamesStore.currentId)
 	);
 	readonly #byKey = $derived(
-		Map.groupBy(
-			this.#rows.rows.filter(
-				(row) => row.game_id === this.#gamesStore.currentId
-			),
-			(row) => row.key
+		Object.fromEntries(
+			this.#rows.rows
+				.filter((row) => row.game_id === this.#gamesStore.currentId)
+				.map((row) => [row.key, row])
 		)
 	);
+	readonly keys = $derived(Object.keys(this.#byKey));
 
 	has(key: string): boolean {
-		return this.#byKey.has(key);
+		return key in this.#byKey;
 	}
 
-	async ignore(keys: readonly string[]): Promise<void> {
+	async settled(): Promise<void> {
+		await this.#rows.settled();
+	}
+
+	async ignore(keys: readonly string[]): Promise<() => Promise<void>> {
 		const gameId = this.#gamesStore.currentId;
-		await NoticeIgnore.createManyOrIgnore(
-			keys.map((key) => ({ game_id: gameId, key }))
+		const created = await NoticeIgnore.createManyOrIgnore(
+			keys.map((key) => ({ game_id: gameId, key })),
+			{ uniqueBy: ['game_id', 'key'] }
 		);
+		return async () => {
+			if (created.length)
+				await NoticeIgnore.query()
+					.whereIn(
+						'id',
+						created.map((row) => row.id)
+					)
+					.delete();
+		};
 	}
 
 	async unignore(keys: readonly string[]): Promise<void> {
-		const rows = keys.flatMap((key) => this.#byKey.get(key) ?? []);
-		if (rows.length) await NoticeIgnore.deleteMany(rows);
+		if (keys.length)
+			await NoticeIgnore.query()
+				.where('game_id', this.#gamesStore.currentId)
+				.whereIn('key', [...keys])
+				.delete();
 	}
 }

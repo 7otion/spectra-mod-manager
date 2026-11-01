@@ -3,8 +3,6 @@
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import EyeIcon from '@lucide/svelte/icons/eye';
-	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import LocateIcon from '@lucide/svelte/icons/locate';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -26,7 +24,11 @@
 	} from '@/lib/store';
 
 	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
-	import { reason } from './notice-parts.svelte';
+	import {
+		ignoreButton,
+		reason,
+		stopIgnoringButton,
+	} from './notice-parts.svelte';
 
 	type Props = {
 		notice: Notice;
@@ -132,14 +134,7 @@
 		{#if !isResolved}
 			<span class="flex items-center gap-1 pt-1.5">
 				{#if isIgnored}
-					<Button
-						variant="secondary"
-						size="xs-tall"
-						onclick={() => noticesStore.unignore(notice)}
-					>
-						<EyeIcon />
-						{t('notices.actions.stopIgnoring')}
-					</Button>
+					{@render stopIgnoringButton(notice)}
 				{:else if notice.category === 'inactive'}
 					{@const inactiveNotice = notice}
 					{@const off = notice.requirements.filter(
@@ -274,15 +269,7 @@
 					</Button>
 				{/if}
 				{#if !isIgnored}
-					<Button
-						variant="ghost"
-						size="xs-tall"
-						class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
-						onclick={() => noticesStore.ignore(notice)}
-					>
-						<EyeOffIcon />
-						{t('notices.actions.ignore')}
-					</Button>
+					{@render ignoreButton(notice)}
 				{/if}
 			</span>
 		{/if}

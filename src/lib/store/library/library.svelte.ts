@@ -338,6 +338,14 @@ export class LibraryStore extends ConnectionStore {
 		return (await this.#mods.settled()).rows;
 	}
 
+	async settled(): Promise<void> {
+		await this.#mods.settled();
+		await Promise.all([
+			this.#entries.settled(),
+			this.#dependencies.settled(),
+		]);
+	}
+
 	modByGameRef(gameRef: string): Mod | null {
 		return this.#modsByGameRef.get(gameRef)?.[0] ?? null;
 	}

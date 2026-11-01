@@ -2,8 +2,6 @@
 	import { openUrl } from '@tauri-apps/plugin-opener';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import EyeIcon from '@lucide/svelte/icons/eye';
-	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 
 	import { Button } from '@/components/ui/button';
@@ -20,7 +18,11 @@
 	} from '@/lib/store';
 
 	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
-	import { categoryIcon } from './notice-parts.svelte';
+	import {
+		categoryIcon,
+		ignoreButton,
+		stopIgnoringButton,
+	} from './notice-parts.svelte';
 
 	const SHOWN_DEPENDANTS = 3;
 
@@ -40,12 +42,7 @@
 	let isExpanded = $state(false);
 
 	const requirement = $derived(notice.requirement);
-	const title = $derived(
-		requirement.required_title ??
-			t('modDetails.dependencies.unknownTitle', {
-				id: requirement.required_ref,
-			})
-	);
+	const title = $derived(NoticesStore.requirementTitle(requirement));
 	const isWorking = $derived(noticesStore.isWorking(notice));
 	const isNexusPage = $derived(
 		requirement.origin === 'nexus' && !requirement.isExternal
@@ -146,14 +143,7 @@
 		{#if !isResolved}
 			<span class="flex items-center gap-1 pt-1.5">
 				{#if isIgnored}
-					<Button
-						variant="secondary"
-						size="xs-tall"
-						onclick={() => noticesStore.unignore(notice)}
-					>
-						<EyeIcon />
-						{t('notices.actions.stopIgnoring')}
-					</Button>
+					{@render stopIgnoringButton(notice)}
 				{:else if requirement.origin === 'steam'}
 					<Button
 						variant="secondary"
@@ -185,15 +175,7 @@
 					</Button>
 				{/if}
 				{#if !isIgnored}
-					<Button
-						variant="ghost"
-						size="xs-tall"
-						class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
-						onclick={() => noticesStore.ignore(notice)}
-					>
-						<EyeOffIcon />
-						{t('notices.actions.ignore')}
-					</Button>
+					{@render ignoreButton(notice)}
 				{/if}
 			</span>
 		{/if}

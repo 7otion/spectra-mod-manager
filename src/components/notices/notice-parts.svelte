@@ -1,21 +1,32 @@
 <script lang="ts" module>
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import LibraryIcon from '@lucide/svelte/icons/library';
 	import ListOrderedIcon from '@lucide/svelte/icons/list-ordered';
+
+	import { Button } from '@/components/ui/button';
 
 	import { formatDate, problemText, t } from '@/lib/i18n';
 	import type { MessageKey } from '@/lib/i18n/message-key';
 	import Message from '@/lib/i18n/message.svelte';
 	import { icon } from '@/lib/mod-table/row-icons.svelte';
-	import type {
-		InactiveNotice,
-		Notice,
-		NoticeCategory,
-		NoticeScope,
+	import {
+		NoticesStore,
+		type InactiveNotice,
+		type Notice,
+		type NoticeCategory,
+		type NoticeScope,
 	} from '@/lib/store';
 
 	import { NOTICE_CATEGORY_LOOKS } from './category-looks';
 
-	export { categoryIcon, reason, scopeChip };
+	export {
+		categoryIcon,
+		ignoreButton,
+		reason,
+		scopeChip,
+		stopIgnoringButton,
+	};
 
 	function inactiveReasonKey(notice: InactiveNotice): MessageKey {
 		if (notice.requirements.length > 1)
@@ -44,6 +55,29 @@
 	</span>
 {/snippet}
 
+{#snippet stopIgnoringButton(notice: Notice)}
+	<Button
+		variant="secondary"
+		size="xs-tall"
+		onclick={() => NoticesStore.get().unignore(notice)}
+	>
+		<EyeIcon />
+		{t('notices.actions.stopIgnoring')}
+	</Button>
+{/snippet}
+
+{#snippet ignoreButton(notice: Notice)}
+	<Button
+		variant="ghost"
+		size="xs-tall"
+		class="text-muted-foreground opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100"
+		onclick={() => NoticesStore.get().ignore(notice)}
+	>
+		<EyeOffIcon />
+		{t('notices.actions.ignore')}
+	</Button>
+{/snippet}
+
 {#snippet bold(text: string)}
 	<b class="font-semibold text-foreground">{text}</b>
 {/snippet}
@@ -53,11 +87,7 @@
 		<Message
 			key="notices.reason.missing"
 			values={{
-				title:
-					notice.requirement.required_title ??
-					t('modDetails.dependencies.unknownTitle', {
-						id: notice.requirement.required_ref,
-					}),
+				title: NoticesStore.requirementTitle(notice.requirement),
 			}}
 		>
 			{#snippet value(text)}
