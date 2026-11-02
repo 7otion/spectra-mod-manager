@@ -6,6 +6,7 @@
 	import { Button } from '@/components/ui/button';
 	import * as Card from '@/components/ui/card';
 	import { Progress } from '@/components/ui/progress';
+	import { gameUiFor } from '@/games/game-ui';
 
 	import { formatDate, formatSize, t } from '@/lib/i18n';
 	import { GamesStore, SchemasStore, SettingsStore } from '@/lib/store';
@@ -44,7 +45,9 @@
 		{#if schemasStore.isSupported}
 			<SettingRow
 				title={t('settings.recordConflicts.title')}
-				description={t('settings.recordConflicts.description')}
+				description={t(
+					gameUiFor(gamesStore.current!.family).schemaHintKey
+				)}
 				descriptionClass="text-sm text-orange-100"
 				isStacked
 			>

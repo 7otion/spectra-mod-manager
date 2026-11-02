@@ -1188,7 +1188,7 @@ fileFilter = "Programs"
 
 [settings.recordConflicts]
 title = "Record conflicts"
-description = "Finding mods that change the same game data, such as a unit's stats or a building's cost, needs a description of the game's data, kept by the RPFM community. Checked daily and updated on its own."
+description = "Finding mods that change the same game data needs a description of how the game stores it. Checked daily and updated on its own."
 download = "Download"
 downloaded = "Downloaded {date} · {size}"
 update = "Update"
@@ -1196,6 +1196,9 @@ check = "Check now"
 updating = "Downloading…"
 
 # RPFM is Rusted PackFile Manager, a tool for editing .pack files.
+[settings.recordConflicts.totalWar]
+description = "Finding mods that change the same game data, such as a unit's stats or a building's cost, needs a description of the game's data, kept by the RPFM community. Checked daily and updated on its own."
+
 [settings.import]
 import = "Import"
 
@@ -1603,7 +1606,7 @@ installed = "Installed"
 notInstalled = "Not installed"
 noPinned = "No pinned games. Pin one from its card."
 noneFound = "No supported game found in your Steam libraries."
-moreComing = "More Total War titles appear here as Spectra adds support."
+moreComing = "More games appear here as Spectra adds support."
 continue = "Continue"
 
 [gameSelector.title]
@@ -1630,12 +1633,15 @@ getOnSteam = "Get on Steam"
 
 [schemaSetup]
 title = "Know the tables"
-description = "Record conflicts, the view of which mod wins each table row, need {game}'s table definitions. They come from the community schema repository, about 11 MB, downloaded once and kept up to date on their own. This is optional: file conflicts work without it, and Settings can download it later."
+description = "Record conflicts, the view of which mod wins each record, need {game}'s data definitions. They are downloaded once and kept up to date on their own. This is optional: file conflicts work without it, and Settings can download them later."
 download = "Download the table schema"
 notNow = "Not now"
 downloading = "Downloading… {received} of {total} MB"
 checking = "Checking the schema…"
 updated = "Table schema updated"
+
+[schemaSetup.totalWar]
+description = "Record conflicts, the view of which mod wins each table row, need {game}'s table definitions. They come from the community schema repository, about 11 MB, downloaded once and kept up to date on their own. This is optional: file conflicts work without it, and Settings can download it later."
 
 # The first-run screen that downloads s7forge, Spectra's Steam helper.
 [s7forgeSetup]

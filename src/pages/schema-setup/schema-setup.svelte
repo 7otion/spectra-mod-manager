@@ -3,6 +3,7 @@
 
 	import { Button } from '@/components/ui/button';
 	import { Progress } from '@/components/ui/progress';
+	import { gameUiFor } from '@/games/game-ui';
 
 	import { t } from '@/lib/i18n';
 	import { SchemasStore } from '@/lib/store';
@@ -24,7 +25,7 @@
 			{t('schemaSetup.title')}
 		</h1>
 		<p class="text-lg leading-relaxed text-foreground-2">
-			{t('schemaSetup.description', {
+			{t(gameUiFor(schemasStore.game?.family).schemaSetupKey, {
 				game: schemasStore.game?.title ?? '',
 			})}
 		</p>
