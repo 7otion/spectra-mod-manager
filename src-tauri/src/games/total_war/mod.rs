@@ -20,9 +20,9 @@ use rpfm_lib::games::GameInfo as RpfmGameInfo;
 use rpfm_lib::schema::{Definition, FieldType, Schema};
 
 use super::{
-    Candidate, DecodedFragment, Editor, Fact, GameInfo, GameSupport, InstallInputs, Installable,
-    LaunchMod, ModContents, ModInfo, ModProblem, RequiredMod, SaveDetails, SaveReading,
-    SchemaSource, Selection, SourceEntry,
+    Candidate, ConflictRules, DecodedFragment, Editor, Fact, GameInfo, GameSupport, InstallInputs,
+    Installable, LaunchMod, ModContents, ModInfo, ModProblem, RequiredMod, SaveDetails,
+    SaveReading, SchemaSource, Selection, SourceEntry,
 };
 use crate::conflicts::hash_bytes;
 use crate::error::AppError;
@@ -32,6 +32,7 @@ use crate::paths::{extension_of, file_name_of, file_name_string, has_extension, 
 use crate::process::spawn_detached;
 use crate::time::unix_seconds;
 
+mod conflict_rules;
 mod saves;
 mod three_kingdoms;
 mod warhammer_2;
@@ -98,6 +99,10 @@ struct FragmentDecoder {
 impl GameSupport for TotalWar {
     fn info(&self) -> GameInfo {
         self.info
+    }
+
+    fn conflict_rules(&self) -> &'static dyn ConflictRules {
+        &conflict_rules::RULES
     }
 
     fn mods_folder_name(&self) -> &'static str {

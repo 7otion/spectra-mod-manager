@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 use xxhash_rust::xxh3::{Xxh3, xxh3_64};
 
 use crate::error::AppError;
-use crate::games::{DecodedFragment, ModIndex};
+use crate::games::{self, DecodedFragment, ModIndex};
 
 pub mod conflict_files;
 pub mod conflict_items;
@@ -124,17 +124,19 @@ impl ModIndexes {
         if is_changed {
             CacheFileRef::new(&mods).save(app, app_id)?;
         }
-        let library = Arc::new(LibraryIndex::build(mods));
+        let rules = games::find(app_id)?.conflict_rules();
+        let library = Arc::new(LibraryIndex::build(mods, rules));
         let mut games = self.games.lock().map_err(|_| poisoned())?;
         games.insert(app_id, library);
         Ok(())
     }
 
     fn snapshot(&self, app: &AppHandle, app_id: u32) -> Result<Arc<LibraryIndex>, AppError> {
+        let rules = games::find(app_id)?.conflict_rules();
         let mut games = self.games.lock().map_err(|_| poisoned())?;
         let library = games
             .entry(app_id)
-            .or_insert_with(|| Arc::new(LibraryIndex::build(CacheFile::load(app, app_id))));
+            .or_insert_with(|| Arc::new(LibraryIndex::build(CacheFile::load(app, app_id), rules)));
         Ok(library.clone())
     }
 }

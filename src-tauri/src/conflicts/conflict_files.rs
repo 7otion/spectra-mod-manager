@@ -1,4 +1,3 @@
-use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -68,7 +67,7 @@ pub async fn conflict_files(
                     .zip(profile.position_of(rival_id))
                     .map(|(own, other)| {
                         let mut sides = [(own, own_id), (other, rival_id)];
-                        sides.sort_by_key(|(position, _)| Reverse(*position));
+                        sides.sort_by(|(a, _), (b, _)| profile.compare_holders(*b, *a));
                         sides
                     });
                 let mut resolutions = Resolutions::new(resolutions);

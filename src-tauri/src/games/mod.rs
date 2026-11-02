@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -169,8 +170,37 @@ pub enum Selection {
     Multiple,
 }
 
+pub struct RecordCarrier<'a> {
+    pub name: &'a str,
+    pub path: &'a str,
+    pub position: usize,
+}
+
+pub struct FileHolder {
+    pub position: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DuplicateKeys {
+    KeepFirst,
+    #[allow(dead_code)]
+    KeepLast,
+}
+
+pub trait ConflictRules: Sync {
+    fn compare_carriers(&self, a: &RecordCarrier, b: &RecordCarrier) -> Ordering;
+
+    fn compare_holders(&self, a: &FileHolder, b: &FileHolder) -> Ordering;
+
+    fn duplicate_keys(&self) -> DuplicateKeys;
+
+    fn reference_forms<'p>(&self, path: &'p str) -> Vec<&'p str>;
+}
+
 pub trait GameSupport: Sync {
     fn info(&self) -> GameInfo;
+
+    fn conflict_rules(&self) -> &'static dyn ConflictRules;
 
     fn install_inputs(&self) -> InstallInputs;
 

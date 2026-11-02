@@ -1,14 +1,16 @@
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::games::FragmentRecords;
+use crate::games::{ConflictRules, DuplicateKeys, FileHolder, FragmentRecords, RecordCarrier};
 
 use super::{IndexedMod, IndexedMods, ProfileMod, fingerprint};
 
 pub type FolderId = u32;
 
 pub struct LibraryIndex {
+    rules: &'static dyn ConflictRules,
     folders: Vec<Arc<IndexedMod>>,
     paths: Vec<PathBuf>,
     ids: HashMap<PathBuf, FolderId>,
@@ -113,7 +115,7 @@ struct PatternOwners<'a> {
 }
 
 impl LibraryIndex {
-    pub fn build(mods: IndexedMods) -> Self {
+    pub fn build(mods: IndexedMods, rules: &'static dyn ConflictRules) -> Self {
         let mut entries: Vec<(PathBuf, Arc<IndexedMod>)> = mods.into_iter().collect();
         entries.sort_by(|a, b| a.0.cmp(&b.0));
         let paths: Vec<PathBuf> = entries.iter().map(|(path, _)| path.clone()).collect();
@@ -154,9 +156,12 @@ impl LibraryIndex {
         for (id, entry) in folders.iter().enumerate() {
             for (fragment_at, fragment) in entry.index.records.iter().enumerate() {
                 let mut seen: HashSet<u64> = HashSet::new();
-                for (row, (key_hash, row_hash)) in
-                    fragment.keys.iter().zip(&fragment.rows).enumerate()
-                {
+                let rows = fragment.keys.iter().zip(&fragment.rows).enumerate();
+                let rows: Vec<_> = match rules.duplicate_keys() {
+                    DuplicateKeys::KeepFirst => rows.collect(),
+                    DuplicateKeys::KeepLast => rows.rev().collect(),
+                };
+                for (row, (key_hash, row_hash)) in rows {
                     if !seen.insert(*key_hash) {
                         dropped.insert((id as FolderId, fragment_at as u32, row as u32));
                         continue;
@@ -224,10 +229,12 @@ impl LibraryIndex {
             }
         }
         for shared in &mut shared_paths {
-            shared.referrers = owners.referrers_of(&shared.path);
+            shared.referrers =
+                owners.referrers_of(rules.reference_forms(&shared.path), &shared.path);
         }
 
         Self {
+            rules,
             folders,
             paths,
             ids,
@@ -309,6 +316,16 @@ impl PairScope {
         };
         self.rival.is_none_or(|rival| rival == other)
             && self.is_won.is_none_or(|wanted| wanted == is_won)
+    }
+}
+
+impl<'a> ProfileCarrier<'a> {
+    fn contender(&self) -> RecordCarrier<'a> {
+        RecordCarrier {
+            name: self.fragment.name(),
+            path: &self.fragment.path,
+            position: self.position,
+        }
     }
 }
 
@@ -395,7 +412,7 @@ impl<'a> Profile<'a> {
                 if holders.len() < 2 {
                     return None;
                 }
-                holders.sort_by_key(|(position, _)| *position);
+                holders.sort_by(|(a, _), (b, _)| self.compare_holders(*a, *b));
                 let mut pairs = Vec::new();
                 for (i, (loser, losing)) in holders.iter().enumerate() {
                     for (winner, winning) in &holders[i + 1..] {
@@ -438,14 +455,15 @@ impl<'a> Profile<'a> {
                 })
             })
             .collect();
-        list.sort_by(|a, b| {
-            a.fragment
-                .name()
-                .cmp(b.fragment.name())
-                .then(b.position.cmp(&a.position))
-                .then(a.fragment.path.cmp(&b.fragment.path))
-        });
+        let rules = self.library.rules;
+        list.sort_by(|a, b| rules.compare_carriers(&b.contender(), &a.contender()));
         list
+    }
+
+    pub fn compare_holders(&self, a: usize, b: usize) -> Ordering {
+        self.library
+            .rules
+            .compare_holders(&FileHolder { position: a }, &FileHolder { position: b })
     }
 
     pub fn record_losses(&self, keys: impl Iterator<Item = &'a SharedKey>) -> Vec<RecordLoss<'a>> {
@@ -548,10 +566,10 @@ impl<'a> PatternOwners<'a> {
         owners.push(referrer);
     }
 
-    fn referrers_of(&self, path: &str) -> Vec<Referrer> {
+    fn referrers_of(&self, forms: Vec<&str>, path: &str) -> Vec<Referrer> {
         let mut found: Vec<Referrer> = Vec::new();
         let mut seen: HashSet<Referrer> = HashSet::new();
-        let exact = [path, stem_of(path), without_extension(path)]
+        let exact = forms
             .into_iter()
             .filter_map(|text| self.exact.get(text))
             .flatten();
@@ -605,17 +623,4 @@ fn ancestors_of(path: &str) -> impl Iterator<Item = &str> {
         path.match_indices('/')
             .map(move |(slash, _)| &path[..slash]),
     )
-}
-
-fn stem_of(path: &str) -> &str {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
-}
-
-fn without_extension(path: &str) -> &str {
-    let name_at = path.rfind('/').map_or(0, |slash| slash + 1);
-    match path[name_at..].rfind('.') {
-        Some(dot) => &path[..name_at + dot],
-        None => path,
-    }
 }
