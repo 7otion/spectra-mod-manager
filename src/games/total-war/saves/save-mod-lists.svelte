@@ -159,9 +159,9 @@
 {/snippet}
 
 {#snippet name(item: WantedMod)}
-	{#if item.packName}
+	{#if item.gameFile}
 		<span class="truncate font-mono text-xs text-foreground">
-			{item.packName}
+			{item.gameFile}
 		</span>
 	{:else}
 		{@render modName(item.mod, item.title)}

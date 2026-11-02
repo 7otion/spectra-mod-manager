@@ -34,7 +34,7 @@ export type MissingReason = 'gone' | 'notInProfile' | 'off';
 export type WantedMod = {
 	key: string;
 	title: string;
-	packName: string | null;
+	gameFile: string | null;
 	mod: Mod | null;
 	isOrderKnown: boolean;
 	steamRef: string | null;
@@ -505,7 +505,7 @@ export class SavesStore extends ConnectionStore {
 				return {
 					key: saveMod.game_ref,
 					title: mod?.displayTitle ?? saveMod.game_ref,
-					packName: mod ? null : saveMod.game_ref,
+					gameFile: mod ? null : saveMod.game_ref,
 					mod,
 					isOrderKnown: saveMod.is_order_known,
 					steamRef: saveMod.steam_ref,
@@ -519,7 +519,7 @@ export class SavesStore extends ConnectionStore {
 				return {
 					key: String(entry.id),
 					title: mod?.displayTitle ?? entry.title,
-					packName: null,
+					gameFile: null,
 					mod,
 					isOrderKnown: true,
 					steamRef:
