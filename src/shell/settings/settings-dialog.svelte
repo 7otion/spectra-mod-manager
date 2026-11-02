@@ -29,9 +29,10 @@
 	const schemasStore = SchemasStore.get();
 
 	const sections = $derived.by((): Section[] => {
-		const series = schemasStore.isSupported
-			? gamesStore.current?.series
-			: undefined;
+		const series =
+			schemasStore.isSupported || gamesStore.current?.editor
+				? gamesStore.current?.series
+				: undefined;
 		return [
 			{
 				id: 'folders',
