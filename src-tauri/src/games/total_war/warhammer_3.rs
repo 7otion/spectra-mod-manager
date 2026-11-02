@@ -1,4 +1,4 @@
-use super::{FAMILY, TotalWar};
+use super::{FAMILY, SOURCES, TotalWar};
 use crate::games::GameInfo;
 
 pub const WARHAMMER_3: TotalWar = TotalWar {
@@ -10,6 +10,7 @@ pub const WARHAMMER_3: TotalWar = TotalWar {
         name: "Total War: Warhammer III",
         cover: "/tww3.jpg",
         nexus_domain: "totalwarwarhammer3",
+        sources: SOURCES,
     },
     mods_folder_name: "warhammer3",
     saves_folder_name: "Warhammer3",

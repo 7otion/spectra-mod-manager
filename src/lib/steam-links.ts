@@ -17,6 +17,10 @@ export function workshopChangeNotesUrl(id: string): string {
 	return `https://steamcommunity.com/sharedfiles/filedetails/changelog/${id}`;
 }
 
+export function workshopSearchUrl(appId: number, query: string): string {
+	return `https://steamcommunity.com/workshop/browse/?appid=${appId}&searchtext=${encodeURIComponent(query)}`;
+}
+
 export function workshopHubUrl(appId: number): string {
 	return `https://steamcommunity.com/app/${appId}/workshop/`;
 }

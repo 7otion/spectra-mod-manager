@@ -6,6 +6,8 @@ import { nexusModPageUrl } from '@/lib/nexus-links';
 import { SettingsStore } from '@/lib/store';
 import { unixNow } from '@/lib/values';
 
+export type GameSource = 'workshop' | 'nexus' | 'local';
+
 export type SupportedGame = {
 	app_id: number;
 	family: string;
@@ -14,6 +16,7 @@ export type SupportedGame = {
 	name: string;
 	cover: string;
 	nexus_domain: string;
+	sources: GameSource[];
 	mods_folder: string;
 	detected_path: string | null;
 	editor: GameEditor | null;
@@ -70,6 +73,9 @@ export class GamesStore extends ConnectionStore {
 		this.byAppId(this.#settingsStore.current?.current_game_id ?? null)
 	);
 	readonly currentId = $derived(this.current?.app_id ?? 0);
+	readonly hasWorkshop = $derived(
+		this.current?.sources.includes('workshop') ?? false
+	);
 
 	readonly pinned = $derived(
 		this.list

@@ -12,7 +12,7 @@ use super::mods_folder::ModsFolder;
 use crate::blocking;
 use crate::cancel_slot::CancelSlot;
 use crate::error::AppError;
-use crate::games::{self, GameSupport, ModProblem};
+use crate::games::{self, GameSupport, ModProblem, ModSource};
 use crate::paths::file_name_string;
 use crate::progress::ProgressReporter;
 use crate::s7forge::workshop::{self, StateRoute, WorkshopStateItem};
@@ -112,7 +112,11 @@ pub async fn scan_library(
     let cancel = scans.start(app_id);
     let game = games::find(app_id)?;
     let mods_folder = ModsFolder::of(&app, game).await?;
-    let steam = steam_state(&app, app_id, &known).await;
+    let steam = if game.info().has_source(ModSource::Workshop) {
+        steam_state(&app, app_id, &known).await
+    } else {
+        None
+    };
     let steam_view = match &steam {
         Some(SteamState {
             route: StateRoute::Folder,

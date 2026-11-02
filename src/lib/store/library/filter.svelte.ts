@@ -3,9 +3,11 @@ import { ConnectionStore } from '@7otion-tauri/orm';
 import { MOD_SORTS, type ModSort } from '@/lib/mod-table/mod-columns';
 import type { Mod, ModSource, Profile } from '@/lib/models';
 import {
+	type GameSource,
 	LibraryStore,
 	NoticesStore,
 	ProfilesStore,
+	type SupportedGame,
 	TagsStore,
 	UiStateStore,
 } from '@/lib/store';
@@ -21,6 +23,18 @@ export const LIBRARY_SOURCES = [
 	'manual',
 ] as const satisfies readonly ModSource[];
 export type LibrarySource = (typeof LIBRARY_SOURCES)[number];
+
+const SOURCE_ORIGINS: Record<LibrarySource, GameSource> = {
+	steam: 'workshop',
+	nexus: 'nexus',
+	manual: 'local',
+};
+
+export function librarySourcesOf(game: SupportedGame | null): LibrarySource[] {
+	return LIBRARY_SOURCES.filter((source) =>
+		game?.sources.includes(SOURCE_ORIGINS[source])
+	);
+}
 
 export const MOD_STATES = ['in-no-profile', 'has-notices'] as const;
 export type ModState = (typeof MOD_STATES)[number];

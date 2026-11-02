@@ -21,7 +21,7 @@ use rpfm_lib::schema::{Definition, FieldType, Schema};
 
 use super::{
     Candidate, ConflictRules, DecodedFragment, Editor, Fact, GameInfo, GameSupport, InstallInputs,
-    Installable, LaunchMod, ModContents, ModInfo, ModProblem, RequiredMod, SaveDetails,
+    Installable, LaunchMod, ModContents, ModInfo, ModProblem, ModSource, RequiredMod, SaveDetails,
     SaveReading, SchemaSource, Selection, SourceEntry,
 };
 use crate::conflicts::hash_bytes;
@@ -43,6 +43,7 @@ pub use warhammer_2::WARHAMMER_2;
 pub use warhammer_3::WARHAMMER_3;
 
 const FAMILY: &str = "total_war";
+const SOURCES: &[ModSource] = &[ModSource::Workshop, ModSource::Nexus, ModSource::Local];
 const IMAGE_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
 const IGNORED_STEAM_TAGS: [&str; 1] = ["mod"];
 const PACK_EXTENSION: &str = "pack";

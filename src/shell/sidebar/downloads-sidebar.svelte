@@ -10,6 +10,7 @@
 	import { t } from '@/lib/i18n';
 	import {
 		DOWNLOAD_FILTERS,
+		GamesStore,
 		NexusDownloadsStore,
 		NexusStore,
 	} from '@/lib/store';
@@ -19,6 +20,7 @@
 	import SidebarHeading from './sidebar-heading.svelte';
 	import SidebarItem from './sidebar-item.svelte';
 
+	const gamesStore = GamesStore.get();
 	const nexusDownloadsStore = NexusDownloadsStore.get();
 	const nexusStore = NexusStore.get();
 
@@ -93,9 +95,11 @@
 	</div>
 </div>
 <div class="flex-1"></div>
-<p class="px-4 py-3 text-xs text-muted-foreground">
-	{t('sidebar.downloads.steamHint')}
-</p>
+{#if gamesStore.hasWorkshop}
+	<p class="px-4 py-3 text-xs text-muted-foreground">
+		{t('sidebar.downloads.steamHint')}
+	</p>
+{/if}
 
 <NexusConnectDialog bind:open={isConnecting} />
 <NexusDisconnectDialog bind:open={isDisconnecting} />

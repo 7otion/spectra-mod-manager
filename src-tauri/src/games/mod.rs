@@ -29,6 +29,21 @@ pub struct GameInfo {
     pub name: &'static str,
     pub cover: &'static str,
     pub nexus_domain: &'static str,
+    pub sources: &'static [ModSource],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModSource {
+    Workshop,
+    Nexus,
+    Local,
+}
+
+impl GameInfo {
+    pub fn has_source(&self, source: ModSource) -> bool {
+        self.sources.contains(&source)
+    }
 }
 
 #[derive(Clone, Copy, Serialize)]

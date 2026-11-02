@@ -26,6 +26,7 @@
 	import type { MessageKey } from '@/lib/i18n/message-key';
 	import {
 		AppStore,
+		GamesStore,
 		GroupsStore,
 		LoadOrderStore,
 		SavesStore,
@@ -49,6 +50,7 @@
 	const SHELL_SECONDARY = 'bg-raised hover:bg-active aria-expanded:bg-active';
 
 	const appStore = AppStore.get();
+	const gamesStore = GamesStore.get();
 	const groupsStore = GroupsStore.get();
 	const loadOrderStore = LoadOrderStore.get();
 	const savesStore = SavesStore.get();
@@ -131,6 +133,9 @@
 			opensDialog: true,
 			onclick: () => appStore.openInstallMod(),
 		},
+	];
+
+	const WORKSHOP_ACTIONS: HeaderAction[] = [
 		{
 			labelKey: 'header.library.importCollection',
 			icon: LayersIcon,
@@ -191,6 +196,11 @@
 		{#each LIBRARY_ACTIONS as action (action.labelKey)}
 			{@render actionButton(action)}
 		{/each}
+		{#if gamesStore.hasWorkshop}
+			{#each WORKSHOP_ACTIONS as action (action.labelKey)}
+				{@render actionButton(action)}
+			{/each}
+		{/if}
 	{:else if isConflicts}
 		{#each CONFLICTS_ACTIONS as action (action.labelKey)}
 			{@render actionButton(action)}

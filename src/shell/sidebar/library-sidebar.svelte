@@ -8,8 +8,9 @@
 	import type { MessageKey } from '@/lib/i18n/message-key';
 	import type { Tag, TagColor } from '@/lib/models';
 	import {
-		LIBRARY_SOURCES,
+		GamesStore,
 		LibraryFilterStore,
+		librarySourcesOf,
 		MOD_STATES,
 		TagsStore,
 		type LibrarySource,
@@ -38,6 +39,7 @@
 
 	const DOWNLOADING_COUNT = 1;
 
+	const gamesStore = GamesStore.get();
 	const libraryFilterStore = LibraryFilterStore.get();
 	const tagsStore = TagsStore.get();
 
@@ -76,7 +78,7 @@
 		{/if}
 	</SidebarHeading>
 	<ul class="flex flex-col gap-px">
-		{#each LIBRARY_SOURCES as source (source)}
+		{#each librarySourcesOf(gamesStore.current) as source (source)}
 			{@const isPressed = libraryFilterStore.sources.includes(source)}
 			<SidebarItem
 				isActive={isPressed}

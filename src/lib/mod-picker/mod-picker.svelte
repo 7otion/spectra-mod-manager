@@ -18,7 +18,8 @@
 	import ModCover from '@/lib/mod-table/mod-cover.svelte';
 	import ModTableView from '@/lib/mod-table/mod-table.svelte';
 	import { CHECK, icon } from '@/lib/mod-table/row-icons.svelte';
-	import { GamesStore, LIBRARY_SOURCES, LibraryStore } from '@/lib/store';
+	import { workshopSearchUrl } from '@/lib/steam-links';
+	import { GamesStore, LibraryStore, librarySourcesOf } from '@/lib/store';
 	import { cn } from '@/lib/utils';
 
 	import type { ModPicker, PickerTarget } from './mod-picker-state.svelte';
@@ -43,10 +44,8 @@
 	}
 
 	function searchWorkshop(): void {
-		const appId = gamesStore.current!.app_id;
-		const query = encodeURIComponent(picker.search.trim());
 		void openUrl(
-			`https://steamcommunity.com/workshop/browse/?appid=${appId}&searchtext=${query}`
+			workshopSearchUrl(gamesStore.current!.app_id, picker.search.trim())
 		);
 	}
 </script>
@@ -105,7 +104,7 @@
 					<ChevronDownIcon class="size-3.5" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="start">
-					{#each LIBRARY_SOURCES as source (source)}
+					{#each librarySourcesOf(gamesStore.current) as source (source)}
 						<DropdownMenu.CheckboxItem
 							checked={picker.hasSource(source)}
 							closeOnSelect={false}
@@ -205,14 +204,16 @@
 								{t('modPicker.clearFilters')}
 							</Button>
 						{/if}
-						<Button
-							variant="secondary"
-							size="sm"
-							onclick={searchWorkshop}
-						>
-							<ExternalLinkIcon />
-							{t('modPicker.searchWorkshop')}
-						</Button>
+						{#if gamesStore.hasWorkshop}
+							<Button
+								variant="secondary"
+								size="sm"
+								onclick={searchWorkshop}
+							>
+								<ExternalLinkIcon />
+								{t('modPicker.searchWorkshop')}
+							</Button>
+						{/if}
 					</div>
 				</div>
 			{/snippet}

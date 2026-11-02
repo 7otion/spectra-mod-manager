@@ -261,10 +261,12 @@
 						<PackageIcon />
 						{t('library.empty.install')}
 					</Button>
-					<Button variant="secondary" onclick={openWorkshop}>
-						{t('library.empty.workshop')}
-						<ExternalLinkIcon />
-					</Button>
+					{#if gamesStore.hasWorkshop}
+						<Button variant="secondary" onclick={openWorkshop}>
+							{t('library.empty.workshop')}
+							<ExternalLinkIcon />
+						</Button>
+					{/if}
 				</div>
 			</div>
 		{/snippet}
