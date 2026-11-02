@@ -26,7 +26,7 @@
 	/>
 	<span class="flex flex-col leading-snug">
 		<b class="font-semibold text-foreground-2">
-			{game.series}: {game.title}
+			{game.name}
 		</b>
 		<span class="text-xs text-muted-foreground">
 			{t('gameSelector.row.notFound')}

@@ -13,11 +13,9 @@ pub async fn check_game_folder(app_id: u32, path: PathBuf) -> Result<(), AppErro
     if holds_game {
         return Ok(());
     }
-    let info = game.info();
     Err(AppError::Custom(format!(
-        "{} isn't a {}: {} folder.",
+        "{} isn't a {} folder.",
         path.display(),
-        info.series,
-        info.title
+        game.info().name
     )))
 }

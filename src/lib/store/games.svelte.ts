@@ -11,6 +11,7 @@ export type SupportedGame = {
 	family: string;
 	series: string;
 	title: string;
+	name: string;
 	cover: string;
 	nexus_domain: string;
 	mods_folder: string;

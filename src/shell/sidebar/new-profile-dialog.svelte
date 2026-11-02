@@ -42,7 +42,7 @@
 	id="new-profile"
 	kind="profile"
 	title={t('profiles.new.title')}
-	description="{gamesStore.current!.series}: {gamesStore.current!.title}"
+	description={gamesStore.current!.name}
 	nameLabel={t('profiles.new.name')}
 	submitLabel={t('profiles.new.create')}
 	isTaken={(name) => profilesStore.isNameTaken(name)}

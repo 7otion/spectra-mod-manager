@@ -25,6 +25,7 @@ pub struct GameInfo {
     pub family: &'static str,
     pub series: &'static str,
     pub title: &'static str,
+    pub name: &'static str,
     pub cover: &'static str,
     pub nexus_domain: &'static str,
 }

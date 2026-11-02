@@ -184,7 +184,7 @@
 			<span
 				class="flex flex-col items-end font-engraved text-lg leading-snug"
 			>
-				{selected.series}: {selected.title}
+				{selected.name}
 			</span>
 		{/if}
 		<Button

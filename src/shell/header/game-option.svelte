@@ -34,7 +34,7 @@
 		/>
 		<span class="flex min-w-0 flex-1 flex-col leading-snug">
 			<b class="truncate text-md font-semibold">
-				{game.series}: {game.title}
+				{game.name}
 			</b>
 			<span class="flex items-baseline gap-2">
 				<span class="text-xs text-muted-foreground">

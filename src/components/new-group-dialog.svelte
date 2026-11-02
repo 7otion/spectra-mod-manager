@@ -19,7 +19,7 @@
 	const description = $derived(
 		mods.length
 			? t('groups.new.withMods', { count: mods.length })
-			: `${gamesStore.current!.series}: ${gamesStore.current!.title}`
+			: gamesStore.current!.name
 	);
 
 	async function create(name: string, color: TagColor): Promise<void> {

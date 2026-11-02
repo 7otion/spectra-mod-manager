@@ -7,6 +7,7 @@ pub const WARHAMMER_3: TotalWar = TotalWar {
         family: FAMILY,
         series: "Total War",
         title: "Warhammer III",
+        name: "Total War: Warhammer III",
         cover: "/tww3.jpg",
         nexus_domain: "totalwarwarhammer3",
     },
