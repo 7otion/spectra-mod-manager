@@ -38,7 +38,8 @@
 	const exactMods = $derived(savesStore.exactMods(save));
 	const isBusy = $derived(launchStore.isRunning || launchStore.isLaunching);
 	const unknownCount = $derived(
-		compatibility?.wanted.filter((item) => !item.mod?.launchMod).length ?? 0
+		compatibility?.wanted.filter((item) => !savesStore.isLaunchable(item))
+			.length ?? 0
 	);
 	const note = $derived.by(() => {
 		if (!compatibility) return null;

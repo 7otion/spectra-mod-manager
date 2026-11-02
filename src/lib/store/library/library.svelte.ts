@@ -7,10 +7,12 @@ import { t } from '@/lib/i18n';
 import {
 	Mod,
 	ModDependency,
+	ModGameFile,
 	ModTag,
 	ProfileEntry,
 	Tag,
 	type Group,
+	type LaunchMod,
 	type ModSource,
 	type Profile,
 } from '@/lib/models';
@@ -66,6 +68,7 @@ export type GameRule = {
 const NO_PLACEMENT: ModPlacement = { profiles: [], groups: [], profileIds: [] };
 const NO_ENTRIES: readonly ProfileEntry[] = [];
 const NO_REQUIREMENTS: readonly Requirement[] = [];
+const NO_GAME_FILES: readonly string[] = [];
 
 export class LibraryStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
@@ -92,6 +95,12 @@ export class LibraryStore extends ConnectionStore {
 		ModTag.query().whereIn(
 			'tag_id',
 			this.#tagsStore.list.map((tag) => tag.id)
+		)
+	);
+	readonly #gameFiles = this.query(() =>
+		ModGameFile.query().whereIn(
+			'mod_id',
+			this.#mods.rows.map((mod) => mod.id)
 		)
 	);
 
@@ -186,10 +195,32 @@ export class LibraryStore extends ConnectionStore {
 			(edge) => edge.dependency.id
 		);
 	});
+	readonly #gameFilesByModId = $derived(
+		Object.fromEntries(
+			[...this.#gameFiles.collection.groupBy('mod_id')].map(
+				([modId, rows]): [number, string[]] => [
+					modId,
+					rows.map((row) => row.name),
+				]
+			)
+		) as Record<number, readonly string[] | undefined>
+	);
+	readonly #modsByGameFile = $derived(
+		Map.groupBy(
+			this.#gameFiles.rows.flatMap((row) => {
+				const mod = this.modById(row.mod_id);
+				return mod ? [{ name: row.name.toLowerCase(), mod }] : [];
+			}),
+			(owner) => owner.name
+		)
+	);
 	readonly #modsByRequirementKey = $derived(
 		Object.fromEntries(
 			this.list.flatMap((mod) =>
-				mod.requirementKeys.map((key): [string, Mod] => [key, mod])
+				this.requirementKeysOf(mod).map((key): [string, Mod] => [
+					key,
+					mod,
+				])
 			)
 		)
 	);
@@ -210,9 +241,6 @@ export class LibraryStore extends ConnectionStore {
 		)
 	);
 	readonly #modsById = $derived(this.#mods.collection.keyBy('id'));
-	readonly #modsByGameRef = $derived(
-		Map.groupBy(this.list, (mod) => mod.game_ref)
-	);
 	readonly #searchTexts = $derived(
 		Object.fromEntries(
 			this.list.map((mod): [number, string] => [
@@ -343,11 +371,31 @@ export class LibraryStore extends ConnectionStore {
 		await Promise.all([
 			this.#entries.settled(),
 			this.#dependencies.settled(),
+			this.#gameFiles.settled(),
 		]);
 	}
 
-	modByGameRef(gameRef: string): Mod | null {
-		return this.#modsByGameRef.get(gameRef)?.[0] ?? null;
+	gameFilesOf(mod: Mod): readonly string[] {
+		return this.#gameFilesByModId[mod.id] ?? NO_GAME_FILES;
+	}
+
+	modsWithGameFile(name: string): Mod[] {
+		return (this.#modsByGameFile.get(name.toLowerCase()) ?? []).map(
+			(owner) => owner.mod
+		);
+	}
+
+	modByGameFile(name: string): Mod | null {
+		const owners = this.modsWithGameFile(name);
+		return owners.find((mod) => !mod.isMissing) ?? owners[0] ?? null;
+	}
+
+	launchModOf(mod: Mod): LaunchMod | null {
+		return mod.launchModOf(this.gameFilesOf(mod));
+	}
+
+	requirementKeysOf(mod: Mod): string[] {
+		return mod.requirementKeysOf(this.gameFilesOf(mod));
 	}
 
 	modBySource(source: ModSource, sourceRef: string): Mod | null {
@@ -365,7 +413,7 @@ export class LibraryStore extends ConnectionStore {
 	dependenciesOf(mod: Mod): ModDependencies {
 		const cyclic = this.#cyclicDependencyIds;
 		const requires = [...this.requirementsOf(mod)];
-		const requiredBy = mod.requirementKeys
+		const requiredBy = this.requirementKeysOf(mod)
 			.flatMap((key) =>
 				(this.#dependentsByKey.get(key) ?? []).flatMap((dependency) =>
 					cyclic.has(dependency.id)

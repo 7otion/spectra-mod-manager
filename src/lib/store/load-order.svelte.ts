@@ -418,6 +418,7 @@ export class LoadOrderStore extends ConnectionStore {
 				unitByModId[row.mod.id] = unit;
 		const items: SortItem[] = sortable.map((unit) => {
 			const mods = LoadOrderStore.modsOf(unit);
+			const firstMod = mods[0]?.mod;
 			const requires: string[] = [];
 			for (const row of mods)
 				for (const { mod } of this.#libraryStore.requirementsOf(
@@ -430,7 +431,10 @@ export class LoadOrderStore extends ConnectionStore {
 				}
 			return {
 				id: String(unit.entry.id),
-				name: mods[0]?.mod.game_ref ?? mods[0]?.mod.displayTitle ?? '',
+				name: firstMod
+					? (this.#libraryStore.gameFilesOf(firstMod)[0] ??
+						firstMod.displayTitle)
+					: '',
 				requires,
 			};
 		});

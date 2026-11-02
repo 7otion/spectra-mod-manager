@@ -71,12 +71,6 @@ export class ProfileImport {
 	isMakingActive = $state(true);
 	summary = $state.raw<ProfileImportSummary | null>(null);
 
-	readonly #modsByGameRef = $derived(
-		Map.groupBy(
-			this.#libraryStore.list.filter((mod) => mod.game_ref !== null),
-			(mod) => mod.game_ref!.toLowerCase()
-		)
-	);
 	readonly rows = $derived.by((): SharedModRow[] => {
 		if (!this.shared) return [];
 		const seen: Record<string, true> = {};
@@ -170,7 +164,7 @@ export class ProfileImport {
 						title: row.shared.title,
 					}))
 				);
-			await this.#libraryStore.settledList();
+			await this.#libraryStore.settled();
 			let groups = 0;
 			await this.#profilesStore.createWith(
 				this.name,
@@ -348,9 +342,7 @@ export class ProfileImport {
 		);
 		if (direct) return direct;
 		if (shared.game_ref === null) return null;
-		return (
-			this.#modsByGameRef.get(shared.game_ref.toLowerCase())?.[0] ?? null
-		);
+		return this.#libraryStore.modByGameFile(shared.game_ref);
 	}
 
 	private freeProfileName(name: string): string {

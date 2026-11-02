@@ -217,11 +217,19 @@ export class SavesStore extends ConnectionStore {
 	exactMods(save: Save): LaunchMod[] | null {
 		const mods: LaunchMod[] = [];
 		for (const item of this.compatibilityOf(save)?.wanted ?? []) {
-			const launchMod = item.mod?.launchMod;
+			const launchMod =
+				item.mod && this.#libraryStore.launchModOf(item.mod);
 			if (!launchMod) return null;
 			mods.push(launchMod);
 		}
 		return mods;
+	}
+
+	isLaunchable(item: WantedMod): boolean {
+		return (
+			item.mod !== null &&
+			this.#libraryStore.launchModOf(item.mod) !== null
+		);
 	}
 
 	show(save: Save): void {
@@ -365,10 +373,16 @@ export class SavesStore extends ConnectionStore {
 		const saves = (await this.#rows.settled()).rows;
 		const pending = saves.filter((save) => !save.isRead);
 		if (!pending.length) return;
+		await this.#libraryStore.settled();
 		const modFolders = Object.fromEntries(
-			(await this.#libraryStore.settledList()).flatMap((mod) =>
-				mod.folder && mod.game_ref ? [[mod.game_ref, mod.folder]] : []
-			)
+			this.#libraryStore.list.flatMap((mod) => {
+				const { folder } = mod;
+				return folder
+					? this.#libraryStore
+							.gameFilesOf(mod)
+							.map((gameFile) => [gameFile, folder])
+					: [];
+			})
 		);
 		const results = await invoke<ReadSave[]>('read_saves', {
 			app_id: gameId,
@@ -487,7 +501,7 @@ export class SavesStore extends ConnectionStore {
 							'steam',
 							saveMod.steam_ref
 						)) ||
-					this.#libraryStore.modByGameRef(saveMod.game_ref);
+					this.#libraryStore.modByGameFile(saveMod.game_ref);
 				return {
 					key: saveMod.game_ref,
 					title: mod?.displayTitle ?? saveMod.game_ref,

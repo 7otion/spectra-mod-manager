@@ -14,6 +14,7 @@ import { listenWhileAlive } from '@/lib/listen.svelte';
 import {
 	Mod,
 	ModDependency,
+	ModGameFile,
 	type DependencyRow,
 	type ModProblem,
 	type ModSource,
@@ -45,7 +46,7 @@ type LibraryMod = {
 	source: 'steam' | 'local';
 	source_ref: string;
 	folder: string | null;
-	game_ref: string | null;
+	game_files: string[];
 	title: string | null;
 	preview_file: string | null;
 	size_bytes: number | null;
@@ -57,8 +58,13 @@ type LibraryMod = {
 };
 
 type RequiredMod = {
-	game_ref: string;
+	game_file: string;
 	title: string;
+};
+
+type ScannedFiles = {
+	mod: Mod;
+	files: readonly string[];
 };
 
 type SteamTitles = ReadonlyMap<string, readonly Mod[]>;
@@ -333,7 +339,6 @@ export class LibraryScanStore extends ConnectionStore {
 					'source',
 					'source_ref',
 					'folder',
-					'game_ref',
 					'preview_file',
 					'size_bytes',
 					'problem',
@@ -346,6 +351,7 @@ export class LibraryScanStore extends ConnectionStore {
 				LibraryScanStore.identityKey(mod.source, mod.source_ref)
 			);
 			const now = unixNow();
+			const scannedFiles: ScannedFiles[] = [];
 			for (const mod of known) {
 				const key = LibraryScanStore.identityKey(
 					mod.source,
@@ -357,6 +363,7 @@ export class LibraryScanStore extends ConnectionStore {
 					scanned.delete(key);
 				} else if (found) {
 					mod.fill(LibraryScanStore.scannedColumns(found));
+					scannedFiles.push({ mod, files: found.game_files });
 					scanned.delete(key);
 				} else if (LibraryScanStore.canGoMissing(mod, scan)) {
 					mod.fill({
@@ -396,6 +403,16 @@ export class LibraryScanStore extends ConnectionStore {
 				})),
 				tx
 			);
+			await LibraryScanStore.saveGameFiles(
+				[
+					...scannedFiles,
+					...created.map((mod, index) => ({
+						mod,
+						files: added[index].game_files,
+					})),
+				],
+				tx
+			);
 			const activeProfileId = game.row!.active_profile_id;
 			if (activeProfileId !== null && game.row!.scanned_at !== null)
 				await this.#loadOrderStore().appendMods(
@@ -412,7 +429,7 @@ export class LibraryScanStore extends ConnectionStore {
 		const mods = await Mod.query()
 			.where('game_id', game.app_id)
 			.whereNotNull('folder')
-			.whereNotNull('game_ref')
+			.whereNull('problem')
 			.whereNull('missing_since')
 			.select('id', 'folder')
 			.toArray();
@@ -621,7 +638,6 @@ export class LibraryScanStore extends ConnectionStore {
 	private static scannedColumns(mod: LibraryMod) {
 		return {
 			folder: mod.folder,
-			game_ref: mod.game_ref,
 			preview_file: mod.preview_file,
 			size_bytes: mod.size_bytes,
 			problem: mod.problem,
@@ -684,7 +700,7 @@ export class LibraryScanStore extends ConnectionStore {
 			const wanted = requires.filter(
 				(required, index) =>
 					requires.findIndex(
-						(other) => other.game_ref === required.game_ref
+						(other) => other.game_file === required.game_file
 					) === index
 			);
 			return {
@@ -693,14 +709,14 @@ export class LibraryScanStore extends ConnectionStore {
 					(dependency) =>
 						!wanted.some(
 							(required) =>
-								required.game_ref === dependency.required_ref
+								required.game_file === dependency.required_ref
 						)
 				),
 				missing: wanted.filter(
 					(required) =>
 						!known.some(
 							(dependency) =>
-								dependency.required_ref === required.game_ref
+								dependency.required_ref === required.game_file
 						)
 				),
 			};
@@ -713,7 +729,7 @@ export class LibraryScanStore extends ConnectionStore {
 			changes.flatMap(({ mod, missing }) =>
 				missing.map((required) => ({
 					mod_id: mod.id,
-					required_ref: required.game_ref,
+					required_ref: required.game_file,
 					required_title: required.title,
 					optional: true,
 					origin: 'game' as const,
@@ -722,6 +738,37 @@ export class LibraryScanStore extends ConnectionStore {
 			),
 			tx
 		);
+	}
+
+	private static async saveGameFiles(
+		mods: readonly ScannedFiles[],
+		tx: Transaction
+	): Promise<void> {
+		if (!mods.length) return;
+		const previous = await ModGameFile.query()
+			.whereIn(
+				'mod_id',
+				mods.map(({ mod }) => mod.id)
+			)
+			.toArray(tx);
+		const previousByModId = Map.groupBy(previous, (row) => row.mod_id);
+		const stale = mods.flatMap(({ mod, files }) =>
+			(previousByModId.get(mod.id) ?? []).filter(
+				(row) => !files.includes(row.name)
+			)
+		);
+		const missing = mods.flatMap(({ mod, files }) => {
+			const known = previousByModId.get(mod.id) ?? [];
+			return files
+				.filter(
+					(name, index) =>
+						files.indexOf(name) === index &&
+						!known.some((row) => row.name === name)
+				)
+				.map((name) => ({ mod_id: mod.id, name }));
+		});
+		await ModGameFile.deleteMany(stale, tx);
+		await ModGameFile.createMany(missing, tx);
 	}
 
 	private static async saveSteamDependencies(

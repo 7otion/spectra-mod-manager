@@ -92,14 +92,14 @@
 			'date'
 		)}
 	{/if}
-	{#if mod.game_ref}
+	{#each libraryStore.gameFilesOf(mod) as gameFile (gameFile)}
 		{@render fact(
 			FileArchiveIcon,
 			t('modDetails.info.file'),
-			mod.game_ref,
+			gameFile,
 			'code'
 		)}
-	{/if}
+	{/each}
 	{#if mod.source === 'steam'}
 		{@render fact(
 			HashIcon,

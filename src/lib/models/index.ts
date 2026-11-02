@@ -7,6 +7,7 @@ export * from './launch';
 export * from './launch-entry';
 export * from './mod';
 export * from './mod-dependency';
+export * from './mod-game-file';
 export * from './mod-tag';
 export * from './notice-ignore';
 export * from './profile';

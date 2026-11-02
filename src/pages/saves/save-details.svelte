@@ -40,7 +40,8 @@
 	const exactMods = $derived(savesStore.exactMods(save));
 	const wantedCount = $derived(compatibility?.wanted.length ?? 0);
 	const unknownCount = $derived(
-		compatibility?.wanted.filter((item) => !item.mod?.launchMod).length ?? 0
+		compatibility?.wanted.filter((item) => !savesStore.isLaunchable(item))
+			.length ?? 0
 	);
 
 	const verdictText = $derived.by(() => {

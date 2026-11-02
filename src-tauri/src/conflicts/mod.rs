@@ -25,7 +25,7 @@ pub mod rival_tables;
 
 use library::LibraryIndex;
 
-const CACHE_FORMAT: u32 = 10;
+const CACHE_FORMAT: u32 = 11;
 const TEXT_END: u8 = 0xff;
 const CACHE_NAME: &str = "mod-index";
 const CACHE_EXTENSION: &str = "bin";

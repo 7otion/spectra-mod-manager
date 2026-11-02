@@ -9,6 +9,7 @@ import { Download } from './download';
 import { GroupEntry } from './group-entry';
 import { LaunchEntry } from './launch-entry';
 import { ModDependency } from './mod-dependency';
+import { ModGameFile } from './mod-game-file';
 import { ModTag } from './mod-tag';
 import { ProfileEntry } from './profile-entry';
 import { ProfileGroupDisabled } from './profile-group-disabled';
@@ -21,7 +22,7 @@ export type ModProblem = ProblemCode<MessageKey>;
 
 export type LaunchMod = {
 	folder: string;
-	game_ref: string;
+	game_files: readonly string[];
 };
 
 export class Mod extends Model<typeof Mod.schema> {
@@ -32,7 +33,6 @@ export class Mod extends Model<typeof Mod.schema> {
 			game_id: Column.integer(),
 			source: Column.text<ModSource>(),
 			source_ref: Column.text(),
-			game_ref: Column.text().nullable(),
 			title: Column.text(),
 			custom_title: Column.text().nullable(),
 			description: Column.text().nullable(),
@@ -85,20 +85,20 @@ export class Mod extends Model<typeof Mod.schema> {
 		return this.isMissing || this.problem !== null;
 	}
 
-	get launchMod(): LaunchMod | null {
-		if (this.isBroken || this.folder === null || this.game_ref === null)
+	launchModOf(gameFiles: readonly string[]): LaunchMod | null {
+		if (this.isBroken || this.folder === null || !gameFiles.length)
 			return null;
-		return { folder: this.folder, game_ref: this.game_ref };
+		return { folder: this.folder, game_files: gameFiles };
 	}
 
-	get requirementKeys(): string[] {
+	requirementKeysOf(gameFiles: readonly string[]): string[] {
 		return [
 			...(this.source === 'steam'
 				? [ModDependency.requirementKeyOf('steam', this.source_ref)]
 				: []),
-			...(this.game_ref === null
-				? []
-				: [ModDependency.requirementKeyOf('game', this.game_ref)]),
+			...gameFiles.map((gameFile) =>
+				ModDependency.requirementKeyOf('game', gameFile)
+			),
 			...(this.nexus_mod_id === null
 				? []
 				: [
@@ -132,6 +132,7 @@ export class Mod extends Model<typeof Mod.schema> {
 				.delete(tx);
 			await ProfileEntry.query().whereIn('mod_id', ids).delete(tx);
 			await ModDependency.query().whereIn('mod_id', ids).delete(tx);
+			await ModGameFile.query().whereIn('mod_id', ids).delete(tx);
 			await ConflictResolution.query()
 				.whereIn('winner_mod_id', ids)
 				.orWhereIn('loser_mod_id', ids)

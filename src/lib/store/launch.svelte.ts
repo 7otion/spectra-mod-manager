@@ -12,6 +12,7 @@ import {
 } from '@/lib/models';
 import {
 	GamesStore,
+	LibraryStore,
 	LoadOrderStore,
 	ProfilesStore,
 	type ModRow,
@@ -30,6 +31,7 @@ export class LaunchStore extends ConnectionStore {
 	readonly #gamesStore = GamesStore.get();
 	readonly #profilesStore = ProfilesStore.get();
 	readonly #loadOrderStore = LoadOrderStore.get();
+	readonly #libraryStore = LibraryStore.get();
 	readonly #open = this.query(() =>
 		Launch.query()
 			.where('game_id', this.#gamesStore.currentId)
@@ -74,6 +76,7 @@ export class LaunchStore extends ConnectionStore {
 		if (!game.installPath || this.current || this.isLaunching) return;
 		this.isLaunching = true;
 		try {
+			await this.#libraryStore.settled();
 			const launch = await Model.database.transaction(async (tx) => {
 				const created = await Launch.create(
 					{
@@ -181,7 +184,7 @@ export class LaunchStore extends ConnectionStore {
 		const slots = this.#loadOrderStore.slotsByModId;
 		return this.#loadOrderStore.modRows.flatMap((row) =>
 			row.isEnabled && slots[row.mod.id] === row
-				? (row.mod.launchMod ?? [])
+				? (this.#libraryStore.launchModOf(row.mod) ?? [])
 				: []
 		);
 	}

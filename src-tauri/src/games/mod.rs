@@ -38,11 +38,11 @@ pub struct Editor {
 #[derive(Deserialize)]
 pub struct LaunchMod {
     pub folder: PathBuf,
-    pub game_ref: String,
+    pub game_files: Vec<String>,
 }
 
 pub struct ModInfo {
-    pub game_ref: Option<String>,
+    pub game_files: Vec<String>,
     pub title: String,
     pub preview_file: Option<PathBuf>,
     pub size_bytes: u64,
@@ -58,7 +58,7 @@ pub enum ModProblem {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct RequiredMod {
-    pub game_ref: String,
+    pub game_file: String,
     pub title: String,
 }
 

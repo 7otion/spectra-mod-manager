@@ -180,7 +180,7 @@ impl GameSupport for TotalWar {
             .iter()
             .filter(|(is_hard, _)| *is_hard)
             .map(|(_, name)| RequiredMod {
-                game_ref: name.clone(),
+                game_file: name.clone(),
                 title: pack_title(name).to_owned(),
             })
             .collect();
@@ -409,7 +409,8 @@ impl TotalWar {
         let lines = mods
             .iter()
             .rev()
-            .map(|item| format!("mod \"{}\";\n", item.game_ref));
+            .flat_map(|item| item.game_files.iter().rev())
+            .map(|game_file| format!("mod \"{game_file}\";\n"));
         directories.chain(lines).collect()
     }
 }
@@ -670,9 +671,11 @@ impl FolderContents {
             _ => Some(ModProblem::Game(MANY_PACK_FILES)),
         };
         ModInfo {
-            game_ref: pack
+            game_files: pack
                 .and_then(|pack| pack.file_name())
-                .map(|name| name.to_string_lossy().into_owned()),
+                .map(|name| name.to_string_lossy().into_owned())
+                .into_iter()
+                .collect(),
             title: pack
                 .and_then(|pack| pack.file_stem())
                 .map(|stem| stem.to_string_lossy().into_owned())

@@ -122,7 +122,7 @@ export class ProfileShare {
 			kind: 'mod',
 			source: mod.source,
 			source_ref: mod.source_ref,
-			game_ref: mod.game_ref,
+			game_ref: this.#libraryStore.gameFilesOf(mod)[0] ?? null,
 			title: mod.title,
 			custom_title: mod.custom_title,
 			tags: this.#libraryStore.tagsOf(mod).map((tag) => tag.name),

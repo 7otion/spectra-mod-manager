@@ -10,6 +10,7 @@ mod create_groups_table;
 mod create_launch_entries_table;
 mod create_launches_table;
 mod create_mod_dependencies_table;
+mod create_mod_game_files_table;
 mod create_mod_tags_table;
 mod create_mods_table;
 mod create_notice_ignores_table;
@@ -32,6 +33,7 @@ use create_groups_table::CreateGroupsTable;
 use create_launch_entries_table::CreateLaunchEntriesTable;
 use create_launches_table::CreateLaunchesTable;
 use create_mod_dependencies_table::CreateModDependenciesTable;
+use create_mod_game_files_table::CreateModGameFilesTable;
 use create_mod_tags_table::CreateModTagsTable;
 use create_mods_table::CreateModsTable;
 use create_notice_ignores_table::CreateNoticeIgnoresTable;
@@ -68,5 +70,6 @@ pub fn app() -> Migrations {
         AddEditorPathsToSettings,
         CreateNoticeIgnoresTable,
         CreateConflictResolutionsTable,
+        CreateModGameFilesTable,
     ]
 }

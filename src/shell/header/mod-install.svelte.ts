@@ -196,12 +196,9 @@ export class ModInstall {
 	async install(): Promise<number> {
 		if (!this.canInstall) return 0;
 		const duplicates = this.selectedCandidates.flatMap((candidate) => {
-			const owner = this.#libraryStore.list.find(
-				(mod) =>
-					!mod.isMissing &&
-					mod.game_ref?.toLowerCase() ===
-						candidate.identity.value.toLowerCase()
-			);
+			const owner = this.#libraryStore
+				.modsWithGameFile(candidate.identity.value)
+				.find((mod) => !mod.isMissing);
 			return owner ? [{ candidate, owner }] : [];
 		});
 		if (duplicates.length) {

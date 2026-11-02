@@ -295,22 +295,27 @@ export class NoticesStore extends ConnectionStore {
 		});
 	});
 	readonly #duplicate = $derived.by((): DuplicateNotice[] => {
-		const slots = Object.values(this.#loadOrderStore.slotsByModId).filter(
-			(slot) => slot.mod.game_ref !== null && !slot.mod.isMissing
+		const files = Object.values(this.#loadOrderStore.slotsByModId).flatMap(
+			(slot) =>
+				slot.mod.isMissing
+					? []
+					: this.#libraryStore
+							.gameFilesOf(slot.mod)
+							.map((name) => ({ name, slot }))
 		);
-		const byName = Map.groupBy(slots, (slot) =>
-			slot.mod.game_ref!.toLowerCase()
-		);
-		return [...byName.values()].flatMap((shared) => {
+		const byName = Map.groupBy(files, (file) => file.name.toLowerCase());
+		return [...byName].flatMap(([lowered, shared]) => {
 			if (shared.length < 2) return [];
-			const sorted = shared.toSorted((a, b) => a.number - b.number);
+			const sorted = shared
+				.map(({ slot }) => slot)
+				.toSorted((a, b) => a.number - b.number);
 			const [first] = sorted;
 			return [
 				{
-					key: `duplicate:${first.mod.id}`,
+					key: `duplicate:${first.mod.id}:${lowered}`,
 					category: 'duplicate',
 					mod: first.mod,
-					name: first.mod.game_ref!,
+					name: shared[0].name,
 					slots: sorted.map(({ mod, number }) => ({ mod, number })),
 				},
 			];
