@@ -176,7 +176,7 @@ pub trait GameSupport: Sync {
 
     fn find_installable(&self, entries: &[SourceEntry]) -> Installable;
 
-    fn nothing_installable_reason(&self) -> &'static str;
+    fn nothing_installable_key(&self) -> &'static str;
 
     fn mods_folder_name(&self) -> &'static str;
 

@@ -155,8 +155,8 @@ impl GameSupport for TotalWar {
         }
     }
 
-    fn nothing_installable_reason(&self) -> &'static str {
-        "Mods for this game are .pack files, and there is none inside."
+    fn nothing_installable_key(&self) -> &'static str {
+        "library.installMod.nothing.totalWar"
     }
 
     #[cfg(windows)]

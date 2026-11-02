@@ -1356,6 +1356,7 @@ title = "Nothing to install"
 description = "Spectra couldn't find a mod {game} can load in “{file}”."
 expects = "What {game} expects"
 pickAnother = "Pick another file"
+totalWar = "Mods for this game are .pack files, and there is none inside."
 
 [library.installMod.duplicate]
 title = "Already installed"

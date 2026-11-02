@@ -305,6 +305,7 @@ export type MessageKey =
 	| 'library.installMod.nothing.expects'
 	| 'library.installMod.nothing.pickAnother'
 	| 'library.installMod.nothing.title'
+	| 'library.installMod.nothing.totalWar'
 	| 'library.installMod.orChoose'
 	| 'library.installMod.problem'
 	| 'library.installMod.progress.adding'

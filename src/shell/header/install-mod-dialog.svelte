@@ -583,7 +583,9 @@
 			<span class="text-xs text-muted-foreground uppercase">
 				{t('library.installMod.nothing.expects', { game: gameTitle })}
 			</span>
-			<span>{install.inspection?.nothing_installable_reason}</span>
+			{#if install.inspection}
+				<span>{t(install.inspection.nothing_installable_key)}</span>
+			{/if}
 		</div>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{t('common.close')}</AlertDialog.Cancel>

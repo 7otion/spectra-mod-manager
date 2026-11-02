@@ -14,7 +14,7 @@ pub struct Inspection {
     source: Source,
     #[serde(flatten)]
     installable: Installable,
-    nothing_installable_reason: &'static str,
+    nothing_installable_key: &'static str,
 }
 
 #[derive(Serialize)]
@@ -69,7 +69,7 @@ pub async fn inspect_install_source(app_id: u32, path: PathBuf) -> Result<Inspec
             size_bytes,
         },
         installable: game.find_installable(&entries),
-        nothing_installable_reason: game.nothing_installable_reason(),
+        nothing_installable_key: game.nothing_installable_key(),
     })
 }
 

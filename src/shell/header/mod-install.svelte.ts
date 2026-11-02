@@ -3,6 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { SvelteSet } from 'svelte/reactivity';
 
 import { problemText, t } from '@/lib/i18n';
+import type { MessageKey } from '@/lib/i18n/message-key';
 import type { InstallProgress } from '@/lib/install-progress';
 import type { Mod, ModProblem } from '@/lib/models';
 import { GamesStore, LibraryScanStore, LibraryStore } from '@/lib/store';
@@ -41,7 +42,7 @@ export type Inspection = {
 	candidates: Candidate[];
 	selection: 'single' | 'multiple';
 	identities_can_coexist: boolean;
-	nothing_installable_reason: string;
+	nothing_installable_key: MessageKey;
 };
 
 export type InstallStep = 'pick' | 'choose' | 'installing';
