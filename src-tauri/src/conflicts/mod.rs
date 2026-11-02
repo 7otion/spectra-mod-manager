@@ -312,23 +312,27 @@ impl<'a> CacheFileRef<'a> {
 
 pub fn folder_signature(folder: &Path) -> Result<u64, AppError> {
     let mut entries: Vec<(String, u64, u64)> = Vec::new();
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        let metadata = entry.metadata()?;
-        if !metadata.is_file() {
-            continue;
+    let mut pending = vec![(folder.to_path_buf(), String::new())];
+    while let Some((dir, prefix)) = pending.pop() {
+        for entry in fs::read_dir(&dir)? {
+            let entry = entry?;
+            let metadata = entry.metadata()?;
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if metadata.is_dir() {
+                pending.push((entry.path(), format!("{name}/")));
+                continue;
+            }
+            if !metadata.is_file() {
+                continue;
+            }
+            let modified = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs())
+                .unwrap_or_default();
+            entries.push((name, metadata.len(), modified));
         }
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs())
-            .unwrap_or_default();
-        entries.push((
-            entry.file_name().to_string_lossy().into_owned(),
-            metadata.len(),
-            modified,
-        ));
     }
     entries.sort();
     let mut hasher = StableHasher::new();
