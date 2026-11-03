@@ -1688,6 +1688,10 @@ alsoIn = "also in {profiles}"
 inNoProfile = "in no profile"
 
 [modDetails.actions]
+failedTitle = "s7forge didn't start"
+failedDescription = "s7forge is installed, but it couldn't be started just now. Antivirus software sometimes holds a freshly downloaded program for a short while. Try again in a moment; if it keeps failing, download it again."
+retry = "Try again"
+downloadAgain = "Download again"
 openFolder = "Open folder"
 openIn = "Open in {editor}"
 openInSteam = "Open in Steam"

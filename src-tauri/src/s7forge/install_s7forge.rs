@@ -68,11 +68,14 @@ pub async fn install_s7forge(app: AppHandle) -> Result<String, AppError> {
     }
     progress.emit(AssetDownloadProgress { received, total });
 
-    let reported = super::installed_version(staging.clone()).await?;
-    if reported.as_deref() != Some(version.as_str()) {
+    let reported = super::installed_version(staging.clone())
+        .await
+        .map_err(|error| {
+            AppError::Custom(format!("The downloaded s7forge couldn't start: {error}"))
+        })?;
+    if reported != version {
         return Err(AppError::Custom(format!(
-            "The downloaded s7forge reports version {}, but the release is {version}.",
-            reported.as_deref().unwrap_or("nothing")
+            "The downloaded s7forge reports version {reported}, but the release is {version}."
         )));
     }
 

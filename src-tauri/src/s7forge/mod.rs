@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -23,6 +24,8 @@ const CACHE_ENV: &str = "S7FORGE_CACHE_DIR";
 const EXE: &str = "s7forge.exe";
 #[cfg(windows)]
 const STEAM_API: &str = "steam_api64.dll";
+const VERSION_ATTEMPTS: u32 = 3;
+const VERSION_RETRY_DELAY: Duration = Duration::from_millis(700);
 
 #[derive(Deserialize)]
 struct Release {
@@ -137,17 +140,43 @@ async fn run<T: DeserializeOwned>(app: &AppHandle, args: S7forgeArgs) -> Result<
     Ok(serde_json::from_slice(&output.stdout)?)
 }
 
-fn version_in(folder: &Path) -> Option<String> {
-    let output = command(folder).arg("--version").output().ok()?;
+fn version_in(folder: &Path) -> Result<String, String> {
+    let output = command(folder)
+        .arg("--version")
+        .output()
+        .map_err(|error| format!("{EXE} didn't start: {error}"))?;
     if !output.status.success() {
-        return None;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "{EXE} exited with {} {}",
+            output.status,
+            stderr.trim()
+        ));
     }
-    String::from_utf8_lossy(&output.stdout)
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stdout
         .trim()
         .strip_prefix("s7forge ")
         .map(str::to_owned)
+        .ok_or_else(|| format!("{EXE} printed no version: {}", stdout.trim()))
 }
 
-async fn installed_version(folder: PathBuf) -> Result<Option<String>, AppError> {
-    blocking::run(move || Ok(version_in(&folder))).await
+async fn installed_version(folder: PathBuf) -> Result<String, AppError> {
+    blocking::run(move || {
+        let mut failure = String::new();
+        for attempt in 1..=VERSION_ATTEMPTS {
+            match version_in(&folder) {
+                Ok(version) => return Ok(version),
+                Err(error) => {
+                    tracing::warn!(attempt, folder = %folder.display(), "{error}");
+                    failure = error;
+                }
+            }
+            if attempt < VERSION_ATTEMPTS {
+                std::thread::sleep(VERSION_RETRY_DELAY);
+            }
+        }
+        Err(AppError::Custom(failure))
+    })
+    .await
 }

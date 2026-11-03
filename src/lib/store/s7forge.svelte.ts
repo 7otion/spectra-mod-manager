@@ -12,6 +12,8 @@ export class S7forgeStore extends Store {
 	isInstalled = $state(false);
 	isChecked = $state(false);
 	isInstalling = $state(false);
+	isRechecking = $state(false);
+	startError = $state<string | null>(null);
 	downloadProgress = $state.raw<DownloadProgress | null>(null);
 
 	readonly downloadPercent = $derived(
@@ -41,10 +43,20 @@ export class S7forgeStore extends Store {
 		try {
 			this.version = await invoke<string>('install_s7forge');
 			this.isInstalled = true;
+			this.startError = null;
 		} finally {
 			unlisten();
 			this.isInstalling = false;
 			this.downloadProgress = null;
+		}
+	}
+
+	async recheck(): Promise<void> {
+		this.isRechecking = true;
+		try {
+			await this.check();
+		} finally {
+			this.isRechecking = false;
 		}
 	}
 
@@ -55,9 +67,12 @@ export class S7forgeStore extends Store {
 			this.isChecked = true;
 		}
 		if (!this.isInstalled) return;
-		this.version = await invoke<string | null>('s7forge_version');
-		if (!this.version) {
-			this.isInstalled = false;
+		try {
+			this.version = await invoke<string>('s7forge_version');
+			this.startError = null;
+		} catch (error) {
+			logError(error);
+			this.startError = String(error);
 			return;
 		}
 		await this.checkForUpdate();

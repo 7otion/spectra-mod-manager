@@ -118,7 +118,7 @@
 	>
 		{#if !s7forgeStore.isChecked}
 			<WordmarkHeader />
-		{:else if !s7forgeStore.isInstalled}
+		{:else if !s7forgeStore.isInstalled || s7forgeStore.startError}
 			<WordmarkHeader />
 			<S7forgeSetup />
 		{:else}
