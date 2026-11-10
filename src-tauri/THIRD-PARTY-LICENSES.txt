@@ -3611,6 +3611,7 @@ Boost Software License 1.0 (BSL-1.0)
 
 Used by:
   error-code 3.4.0
+  xxhash-rust 0.8.19
 
 Boost Software License - Version 1.0 - August 17th, 2003
 

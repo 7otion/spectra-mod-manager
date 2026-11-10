@@ -5309,7 +5309,7 @@ dependencies = [
 
 [[package]]
 name = "spectra-mod-manager"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "fast_image_resize",
  "fs4",

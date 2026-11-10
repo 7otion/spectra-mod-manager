@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.0.0-beta.2
+
+### Saves
+
+- The Saves page is rebuilt around your campaigns. Each campaign shows its faction, turn, map and difficulty, read from the save files themselves.
+- A save's mod list now comes from the save, not from Spectra's launch record, so the compatibility check is right even for games you launched some other way.
+- Mods added mid-campaign no longer count as "moved": the game doesn't record where they were, so only mods present from the first turn are checked for order.
+- Autosaves and Ironman saves are recognised and shown as such.
+
+### Conflicts
+
+- Mark as resolved: once you've looked at a conflict and accept it, mark it resolved. It leaves the counts and moves to a Resolved section, shown in blue. You can mark a single file or row, a folder, a whole table, or everything between two mods, and undo it.
+- A resolved conflict comes back on its own when what you accepted changes: the other mod starts winning, or either side changes in an update. It is then marked "changed since you marked it as resolved".
+- "Include conflict resolutions", a new table setting, adds the resolved count to File C. and Record C. in blue, so mods whose conflicts are all handled keep a cell.
+- In the file dialog, files you lose are tinted red and files you win green, and the Mark as resolved buttons are bigger.
+
+### Notices
+
+- Any notice can be ignored, with Undo. Ignored notices leave the bell, the badges and the filters, and sit in their own "Ignored" tab in the drawer with "Stop ignoring".
+- An ignore lasts until you lift it or the problem goes away. It applies to every profile, and a new mod that causes the same kind of problem still gets its own notice.
+
+### Load order and Library
+
+- The activation checkbox takes the colour of its group or separator.
+- A dragged row stops at the top or bottom of the table instead of scrolling past the end.
+- Library rows have the same right-click menu as the load order, minus the order-only items.
+- Open in RPFM is back: set the path in Settings under your game's section, then use "Open in RPFM" in a mod's menu.
+- The last save in the header shows only on wide windows (1600 px and up).
+
+### Look
+
+- Library, Load order, Groups and Downloads share one page header of the same height, and the tables line up with it.
+- Toasts use a larger text size.
+- Your game's Settings section shows even when no table schema is installed.
+
+### Fixes
+
+- s7forge, Spectra's Steam helper, sometimes failed to start right after being downloaded (usually an antivirus holding the new file). Spectra now tries three times, tells you the actual reason, and offers "Try again" before "Download again".
+- Changes inside a mod's subfolders are noticed by the conflict check, not only changes to its top-level files.
+
+### Under the hood
+
+- Pack reading updated to the latest RPFM library (5.3.3).
+- Game-specific rules (which mod wins a conflict, where mods come from, how the game is launched) now live behind each game's own module, as groundwork for supporting more than Total War. Nothing changes for Total War.
+
 ## 1.0.0-beta.1
 
 TW Mod Organizer is now Spectra Mod Manager, rebuilt from the ground up. Each point below says
