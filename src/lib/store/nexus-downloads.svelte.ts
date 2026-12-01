@@ -256,7 +256,7 @@ export class NexusDownloadsStore extends ConnectionStore {
 
 	install(download: Download): void {
 		if (download.status === 'completed')
-			this.#appStore.openInstallMod(this.targetOf(download));
+			this.#appStore.openInstallMod([this.targetOf(download)]);
 	}
 
 	async linkInstalled(

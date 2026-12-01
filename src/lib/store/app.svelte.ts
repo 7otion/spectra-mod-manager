@@ -11,7 +11,7 @@ export class AppStore extends Store {
 	isImportingProfile = $state(false);
 	isSettingsOpen = $state(false);
 	v1Folder = $state<string | null>(null);
-	installPath = $state<string | null>(null);
+	installPaths = $state.raw<readonly string[]>([]);
 	sharedProfilePath = $state<string | null>(null);
 
 	constructor() {
@@ -35,8 +35,8 @@ export class AppStore extends Store {
 		});
 	}
 
-	openInstallMod(path: string | null = null): void {
-		this.installPath = path;
+	openInstallMod(paths: readonly string[] = []): void {
+		this.installPaths = paths;
 		this.isInstallingMod = true;
 	}
 

@@ -112,10 +112,10 @@
 	});
 
 	$effect(() => {
-		const path = appStore.installPath;
-		if (!isOpen || !path) return;
-		appStore.installPath = null;
-		untrack(() => void inspect(path));
+		const paths = appStore.installPaths;
+		if (!isOpen || !paths.length) return;
+		appStore.installPaths = [];
+		untrack(() => void start(paths));
 	});
 
 	subscribeWhileAlive(() =>
@@ -136,32 +136,58 @@
 				appStore.openImportProfile(shared);
 				return;
 			}
-			if (install.step === 'installing') return;
-			const path = event.payload.paths.find((dropped) =>
-				install.isSupported(dropped)
-			);
-			if (!path) {
-				if (event.payload.paths.length)
-					toast.warning(
-						t('library.installMod.unsupportedDrop', {
-							formats: install.accepted
-								.map((extension) => `.${extension}`)
-								.join(', '),
-						})
-					);
-				return;
-			}
-			appStore.openInstallMod(path);
+			if (install.step === 'installing' || install.isInspecting) return;
+			void drop(event.payload.paths);
 		})
 	);
 
-	async function inspect(path: string): Promise<void> {
+	async function drop(dropped: string[]): Promise<void> {
+		await install.loadInputs();
+		const paths = dropped.filter((path) => install.isSupported(path));
+		if (paths.length) {
+			appStore.openInstallMod(paths);
+			return;
+		}
+		if (dropped.length)
+			toast.warning(
+				t('library.installMod.unsupportedDrop', {
+					formats: install.accepted
+						.map((extension) => `.${extension}`)
+						.join(', '),
+				})
+			);
+	}
+
+	async function start(paths: readonly string[]): Promise<void> {
 		if (!install.inputs) await install.loadInputs();
-		finish(await install.inspect(path));
+		install.enqueue(paths);
+		await next();
+	}
+
+	async function next(): Promise<void> {
+		const path = install.dequeue();
+		if (path) finish(await install.inspect(path));
+		else complete();
 	}
 
 	async function pick(): Promise<void> {
-		finish(await install.pickFile());
+		const paths = await install.pickFiles();
+		if (paths.length) await start(paths);
+	}
+
+	function skipSource(): void {
+		install.changeSource();
+		if (install.isMidBatch) void next();
+	}
+
+	function afterSkip(count: number): void {
+		if (count) finish(count);
+		else if (
+			!install.currentDuplicate &&
+			!install.selectedCandidates.length &&
+			install.isMidBatch
+		)
+			skipSource();
 	}
 
 	function close(): void {
@@ -177,10 +203,15 @@
 			install.inspection?.source.path ?? null,
 			install.installedFolders
 		);
+		void next();
+	}
+
+	function complete(): void {
+		const count = install.installedCount;
 		appStore.isInstallingMod = false;
 		install.reset();
 		addToProfile = false;
-		toast.success(t('library.installMod.installed', { count }));
+		if (count) toast.success(t('library.installMod.installed', { count }));
 	}
 
 	function factLabel(fact: Fact): string {
@@ -564,7 +595,7 @@
 <AlertDialog.Root
 	open={install.nothingFound}
 	onOpenChange={(open) => {
-		if (!open) install.changeSource();
+		if (!open) skipSource();
 	}}
 >
 	<AlertDialog.Content>
@@ -628,7 +659,7 @@
 		<AlertDialog.Footer class="sm:justify-between">
 			<Button
 				variant="ghost"
-				onclick={() => void install.skipDuplicate().then(finish)}
+				onclick={() => void install.skipDuplicate().then(afterSkip)}
 			>
 				{t('library.installMod.duplicate.skip')}
 			</Button>

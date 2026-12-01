@@ -64,6 +64,8 @@ export class ModInstall {
 	readonly #libraryScanStore = LibraryScanStore.get();
 	readonly #selected = new SvelteSet<string>();
 	#inspectionToken = 0;
+	#queue: string[] = [];
+	#installedCount = 0;
 
 	step = $state<InstallStep>('pick');
 	inputs = $state.raw<AcceptedInputs | null>(null);
@@ -99,6 +101,22 @@ export class ModInstall {
 	);
 	readonly currentDuplicate = $derived(this.pendingDuplicates[0] ?? null);
 
+	get installedCount(): number {
+		return this.#installedCount;
+	}
+
+	get isMidBatch(): boolean {
+		return this.#queue.length > 0 || this.#installedCount > 0;
+	}
+
+	enqueue(paths: readonly string[]): void {
+		this.#queue = [...paths, ...this.#queue];
+	}
+
+	dequeue(): string | null {
+		return this.#queue.shift() ?? null;
+	}
+
 	isSelected(candidate: Candidate): boolean {
 		return this.#selected.has(candidate.id);
 	}
@@ -114,9 +132,10 @@ export class ModInstall {
 		});
 	}
 
-	async pickFile(): Promise<number> {
+	async pickFiles(): Promise<string[]> {
 		if (!this.inputs) await this.loadInputs();
-		const path = await open({
+		const paths = await open({
+			multiple: true,
 			filters: [
 				{
 					name: t('library.installMod.acceptedFilter'),
@@ -124,7 +143,7 @@ export class ModInstall {
 				},
 			],
 		});
-		return path ? this.inspect(path) : 0;
+		return paths ?? [];
 	}
 
 	async inspect(path: string): Promise<number> {
@@ -240,6 +259,8 @@ export class ModInstall {
 
 	reset(): void {
 		this.#inspectionToken++;
+		this.#queue = [];
+		this.#installedCount = 0;
 		this.isInspecting = false;
 		this.step = 'pick';
 		this.inspection = null;
@@ -304,6 +325,7 @@ export class ModInstall {
 				this.step = 'choose';
 				return 0;
 			}
+			this.#installedCount += result.installed.length;
 			return result.installed.length;
 		} catch (error) {
 			if (token !== this.#inspectionToken) return 0;
