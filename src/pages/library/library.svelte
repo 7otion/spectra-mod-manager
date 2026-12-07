@@ -10,6 +10,7 @@
 	import ModRowMenuItems from '@/components/mod-row-menu-items.svelte';
 	import NoticeStrip from '@/components/notices/notice-strip.svelte';
 	import PageHeader from '@/components/page-header.svelte';
+	import RemoveModsDialog from '@/components/remove-mods-dialog.svelte';
 	import { Button } from '@/components/ui/button';
 	import * as InputGroup from '@/components/ui/input-group';
 	import { Kbd } from '@/components/ui/kbd';
@@ -19,6 +20,7 @@
 	import { formatSize, t } from '@/lib/i18n';
 	import Message from '@/lib/i18n/message.svelte';
 	import { ModTable } from '@/lib/mod-table/mod-table-state.svelte';
+	import type { Mod } from '@/lib/models';
 	import ModTableView from '@/lib/mod-table/mod-table.svelte';
 	import { workshopHubUrl } from '@/lib/steam-links';
 	import {
@@ -78,6 +80,8 @@
 	});
 
 	let searchInput = $state<HTMLInputElement | null>(null);
+	let removing = $state.raw<readonly Mod[]>([]);
+	let isRemoving = $state(false);
 
 	const modCount = $derived(libraryStore.list.length);
 	const totalSize = $derived(
@@ -85,7 +89,16 @@
 	);
 
 	function onkeydown(event: KeyboardEvent): void {
-		table.handlePageKeydown(event, { searchInput });
+		table.handlePageKeydown(event, { searchInput, onDelete: askRemove });
+	}
+
+	function askRemove(): void {
+		const mods = libraryStore.list.filter((mod) =>
+			table.selection!.has(mod.id)
+		);
+		if (!mods.length) return;
+		removing = mods;
+		isRemoving = true;
 	}
 
 	function openWorkshop(): void {
@@ -276,7 +289,7 @@
 			</p>
 		{/snippet}
 		{#snippet bulkActions(selection)}
-			<LibraryBulkActions {selection} />
+			<LibraryBulkActions {selection} onremove={askRemove} />
 		{/snippet}
 		{#snippet rowMenu(mods)}
 			<ModRowMenuItems
@@ -295,3 +308,9 @@
 		/>
 	{/if}
 </div>
+
+<RemoveModsDialog
+	bind:open={isRemoving}
+	mods={removing}
+	onremoved={() => table.selection!.clear()}
+/>
