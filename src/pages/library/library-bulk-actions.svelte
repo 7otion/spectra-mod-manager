@@ -52,11 +52,7 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 <span class="mx-1 h-4.5 w-px bg-white/8"></span>
-<Button
-	variant="destructive-outline"
-	size="sm"
-	onclick={onremove}
->
+<Button variant="destructive-outline" size="sm" onclick={onremove}>
 	<Trash2Icon />
 	{isSteamOnly ? t('library.bulk.unsubscribe') : t('library.bulk.remove')}
 </Button>

@@ -1599,6 +1599,12 @@ unsubscribe = "Unsubscribe"
 remove = "Remove"
 mixed = "Unsubscribe and remove"
 
+[library.remove.progress]
+unsubscribe = { one = "Unsubscribing from {count} mod on Steam…", other = "Unsubscribing from {count} mods on Steam…" }
+remove = { one = "Moving {count} mod folder to the Recycle Bin…", other = "Moving {count} mod folders to the Recycle Bin…" }
+mixed = { one = "Removing {count} mod: unsubscribing on Steam, moving folders to the Recycle Bin…", other = "Removing {count} mods: unsubscribing on Steam, moving folders to the Recycle Bin…" }
+library = "Updating the library…"
+
 [gameSelector]
 back = "Back to {game}"
 found = { one = "Spectra found {count} supported game on this PC. You can switch any time from the title bar.", other = "Spectra found {count} supported games on this PC. You can switch any time from the title bar." }

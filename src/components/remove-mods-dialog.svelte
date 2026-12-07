@@ -1,9 +1,10 @@
 <script lang="ts">
 	import * as AlertDialog from '@/components/ui/alert-dialog';
+	import { Spinner } from '@/components/ui/spinner';
 
 	import { t } from '@/lib/i18n';
 	import type { Mod } from '@/lib/models';
-	import { LibraryStore } from '@/lib/store';
+	import { LibraryStore, type RemoveStep } from '@/lib/store';
 
 	type Props = {
 		open: boolean;
@@ -27,24 +28,28 @@
 		if (!localCount && !missingCount) return 'unsubscribe';
 		return 'mixed';
 	});
+	const filesKind = $derived.by(() => {
+		if (!steamCount) return 'remove';
+		if (!localCount) return 'unsubscribe';
+		return 'mixed';
+	});
 
-	let isRemoving = false;
+	let step = $state<RemoveStep | null>(null);
 
 	async function remove(): Promise<void> {
-		if (isRemoving) return;
-		isRemoving = true;
+		if (step) return;
 		try {
-			await libraryStore.remove(mods);
+			await libraryStore.remove(mods, (next) => (step = next));
 			open = false;
 			onremoved?.();
 		} finally {
-			isRemoving = false;
+			step = null;
 		}
 	}
 </script>
 
 <AlertDialog.Root bind:open>
-	<AlertDialog.Content>
+	<AlertDialog.Content escapeKeydownBehavior={step ? 'ignore' : 'close'}>
 		<AlertDialog.Header>
 			<AlertDialog.Title>
 				{t(`library.remove.title.${kind}`, { count: mods.length })}
@@ -71,9 +76,28 @@
 				</ul>
 			</AlertDialog.Description>
 		</AlertDialog.Header>
+		{#if step}
+			<p
+				class="flex items-center gap-2 text-md text-muted-foreground"
+				role="status"
+			>
+				<Spinner />
+				{step === 'files'
+					? t(`library.remove.progress.${filesKind}`, {
+							count: steamCount + localCount,
+						})
+					: t('library.remove.progress.library')}
+			</p>
+		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={remove}>
+			<AlertDialog.Cancel disabled={step !== null}>
+				{t('common.cancel')}
+			</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant="destructive"
+				disabled={step !== null}
+				onclick={remove}
+			>
 				{t(`library.remove.confirm.${kind}`)}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>

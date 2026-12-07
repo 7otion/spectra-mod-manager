@@ -32,6 +32,8 @@ export type RemovedMods = {
 	failures: string[];
 };
 
+export type RemoveStep = 'files' | 'library';
+
 export type ModPlacement = {
 	profiles: { profile: Profile; isEnabled: boolean; number: number }[];
 	groups: { group: Group; profiles: Profile[] }[];
@@ -297,17 +299,29 @@ export class LibraryStore extends ConnectionStore {
 		);
 	}
 
-	async remove(mods: readonly Mod[]): Promise<void> {
+	async remove(
+		mods: readonly Mod[],
+		onstep?: (step: RemoveStep) => void
+	): Promise<void> {
 		const game = this.#gamesStore.current!;
 		const missing = mods.filter((mod) => mod.isMissing);
 		const present = mods.filter((mod) => !mod.isMissing);
 		const steam = present.filter((mod) => mod.source === 'steam');
 		const local = present.filter((mod) => mod.source !== 'steam');
-		const removed = await invoke<RemovedMods>('remove_mods', {
-			app_id: game.app_id,
-			item_ids: steam.map((mod) => Number(mod.source_ref)),
-			folders: local.flatMap((mod) => mod.folder ?? []),
-		});
+		let removed: RemovedMods = {
+			unsubscribed: [],
+			trashed: [],
+			failures: [],
+		};
+		if (present.length) {
+			onstep?.('files');
+			removed = await invoke<RemovedMods>('remove_mods', {
+				app_id: game.app_id,
+				item_ids: steam.map((mod) => Number(mod.source_ref)),
+				folders: local.flatMap((mod) => mod.folder ?? []),
+			});
+		}
+		onstep?.('library');
 		const unsubscribed = steam.filter((mod) =>
 			removed.unsubscribed.includes(Number(mod.source_ref))
 		);
