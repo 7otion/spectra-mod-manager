@@ -74,7 +74,30 @@ type DownloadPaused = {
 	received: number;
 };
 
+type DownloadRetrying = {
+	id: number;
+	attempt: number;
+	attempts: number;
+	wait_secs: number;
+	error: string;
+};
+
+type PendingRetry = {
+	attempt: number;
+	attempts: number;
+	at: number;
+	error: string;
+};
+
+export type Retry = {
+	attempt: number;
+	attempts: number;
+	seconds: number;
+	error: string;
+};
+
 const SAMPLE_WINDOW_MS = 5000;
+const TICK_MS = 1000;
 const NXM_PREFIX = 'nxm://';
 
 export class NexusDownloadsStore extends ConnectionStore {
@@ -96,6 +119,8 @@ export class NexusDownloadsStore extends ConnectionStore {
 	#isPumping = false;
 	#isReconciled = false;
 	#isLaunchLinkRead = false;
+	#retries = $state.raw<Record<number, PendingRetry>>({});
+	#now = $state(Date.now());
 	filter = $state<DownloadFilter>('all');
 	transfers = $state.raw<Record<number, Transfer>>({});
 
@@ -138,6 +163,15 @@ export class NexusDownloadsStore extends ConnectionStore {
 			'download-paused',
 			(payload) => void this.onPaused(payload)
 		);
+		listenWhileAlive<DownloadRetrying>('download-retrying', (payload) =>
+			this.onRetrying(payload)
+		);
+		$effect(() => {
+			if (!Object.keys(this.#retries).length) return;
+			this.#now = Date.now();
+			const timer = setInterval(() => (this.#now = Date.now()), TICK_MS);
+			return () => clearInterval(timer);
+		});
 		subscribeWhileAlive(() =>
 			onOpenUrl((urls) => {
 				for (const url of urls)
@@ -172,6 +206,17 @@ export class NexusDownloadsStore extends ConnectionStore {
 				total: download.total_bytes,
 			}
 		);
+	}
+
+	retryOf(download: Download): Retry | null {
+		const retry = this.#retries[download.id];
+		if (!retry) return null;
+		return {
+			attempt: retry.attempt,
+			attempts: retry.attempts,
+			seconds: Math.max(0, Math.ceil((retry.at - this.#now) / 1000)),
+			error: retry.error,
+		};
 	}
 
 	isNext(download: Download): boolean {
@@ -423,7 +468,21 @@ export class NexusDownloadsStore extends ConnectionStore {
 		});
 	}
 
+	private onRetrying(payload: DownloadRetrying): void {
+		this.#retries = {
+			...this.#retries,
+			[payload.id]: {
+				attempt: payload.attempt,
+				attempts: payload.attempts,
+				at: Date.now() + payload.wait_secs * 1000,
+				error: payload.error,
+			},
+		};
+		this.#rate.reset();
+	}
+
 	private onProgress(payload: DownloadProgressed): void {
+		if (payload.id in this.#retries) this.forgetRetry(payload.id);
 		this.transfers = {
 			...this.transfers,
 			[payload.id]: { received: payload.received, total: payload.total },
@@ -475,6 +534,14 @@ export class NexusDownloadsStore extends ConnectionStore {
 		const rest = { ...this.transfers };
 		delete rest[id];
 		this.transfers = rest;
+		this.forgetRetry(id);
 		this.#rate.reset();
+	}
+
+	private forgetRetry(id: number): void {
+		if (!(id in this.#retries)) return;
+		const rest = { ...this.#retries };
+		delete rest[id];
+		this.#retries = rest;
 	}
 }

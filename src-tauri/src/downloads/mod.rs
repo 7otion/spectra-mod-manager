@@ -1,9 +1,10 @@
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use futures_util::future::{BoxFuture, FutureExt, Shared};
+use futures_util::future::{BoxFuture, Either, FutureExt, Shared, select};
 use reqwest::header::{CONTENT_RANGE, RANGE};
 use reqwest::{Response, StatusCode};
 use serde::Serialize;
@@ -14,6 +15,7 @@ use crate::error::AppError;
 use crate::file_changes::FileChanges;
 use crate::files;
 use crate::progress::ProgressReporter;
+use crate::retries::Retries;
 
 pub mod discard_download_file;
 pub mod pause_download;
@@ -23,6 +25,7 @@ const PROGRESS_EVENT: &str = "download-progress";
 const DONE_EVENT: &str = "download-done";
 const FAILED_EVENT: &str = "download-failed";
 const PAUSED_EVENT: &str = "download-paused";
+const RETRYING_EVENT: &str = "download-retrying";
 const PART_SUFFIX: &str = ".part";
 const UNSATISFIED_RANGE_PREFIX: &str = "bytes */";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -65,6 +68,15 @@ struct Failed {
 struct Paused {
     id: i64,
     received: u64,
+}
+
+#[derive(Clone, Serialize)]
+struct Retrying {
+    id: i64,
+    attempt: usize,
+    attempts: usize,
+    wait_secs: u64,
+    error: String,
 }
 
 enum Outcome {
@@ -152,7 +164,7 @@ impl Transfer {
     }
 
     async fn finish(mut self) {
-        let outcome = self.run().await;
+        let outcome = self.run_with_retries().await;
         self.app.state::<Downloads>().clear();
         let result = match outcome {
             Ok(Outcome::Done { received }) => self.app.emit(
@@ -182,6 +194,58 @@ impl Transfer {
         }
     }
 
+    async fn run_with_retries(&mut self) -> Result<Outcome, AppError> {
+        let mut retries = Retries::default();
+        let mut received = self.received();
+        loop {
+            let error = match self.run().await {
+                Err(error) => error,
+                outcome => return outcome,
+            };
+            let now = self.received();
+            if now > received {
+                retries.reset();
+                received = now;
+            }
+            let Some(wait) = retries.next_wait(&error) else {
+                return Err(error);
+            };
+            self.report_retry(&retries, wait, &error);
+            if self.is_stopped_within(wait).await {
+                return Ok(Outcome::Paused {
+                    received: self.received(),
+                });
+            }
+        }
+    }
+
+    fn received(&self) -> u64 {
+        fs::metadata(Self::part_path(&self.target)).map_or(0, |meta| meta.len())
+    }
+
+    fn report_retry(&self, retries: &Retries, wait: Duration, error: &AppError) {
+        let retrying = Retrying {
+            id: self.id,
+            attempt: retries.used(),
+            attempts: Retries::limit(),
+            wait_secs: wait.as_secs(),
+            error: error.to_string(),
+        };
+        if let Err(error) = self.app.emit(RETRYING_EVENT, retrying) {
+            tracing::warn!("couldn't report the download retry: {error}");
+        }
+    }
+
+    async fn is_stopped_within(&mut self, wait: Duration) -> bool {
+        let sleep = pin!(tokio::time::sleep(wait));
+        let stop = pin!(async {
+            if self.stop.recv().await.is_none() {
+                std::future::pending::<()>().await;
+            }
+        });
+        matches!(select(sleep, stop).await, Either::Right(_))
+    }
+
     async fn run(&mut self) -> Result<Outcome, AppError> {
         if let Some(folder) = self.target.parent() {
             fs::create_dir_all(folder)?;
@@ -209,9 +273,10 @@ impl Transfer {
             received = 0;
         }
         if !status.is_success() {
-            return Err(AppError::Custom(format!(
-                "The download server answered {status}."
-            )));
+            return Err(AppError::from_status(
+                status,
+                format!("The download server answered {status}."),
+            ));
         }
         let total = response.content_length().map(|length| length + received);
         let file = OpenOptions::new()
@@ -245,7 +310,7 @@ impl Transfer {
             return Ok(Outcome::Paused { received });
         }
         if total.is_some_and(|total| received < total) {
-            return Err(AppError::Custom(
+            return Err(AppError::Transient(
                 "The download ended before the file was complete.".to_owned(),
             ));
         }

@@ -143,7 +143,10 @@ impl Nexus {
             .ok()
             .and_then(|failure| failure.message)
             .unwrap_or_else(|| status.to_string());
-        Err(AppError::Custom(format!("Nexus Mods: {message}")))
+        Err(AppError::from_status(
+            status,
+            format!("Nexus Mods: {message}"),
+        ))
     }
 
     fn file_path(link: &NxmLink) -> String {

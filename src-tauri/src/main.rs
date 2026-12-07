@@ -23,6 +23,7 @@ mod paths;
 mod process;
 mod profiles;
 mod progress;
+mod retries;
 mod s7forge;
 mod saves;
 mod schemas;

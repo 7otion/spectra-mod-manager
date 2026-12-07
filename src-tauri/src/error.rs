@@ -34,6 +34,27 @@ pub enum AppError {
     WebSocket(#[from] tokio_tungstenite::tungstenite::Error),
     #[error("{0}")]
     Custom(String),
+    #[error("{0}")]
+    Transient(String),
+}
+
+impl AppError {
+    pub fn from_status(status: reqwest::StatusCode, message: String) -> Self {
+        let is_transient = status.is_server_error()
+            || matches!(
+                status,
+                reqwest::StatusCode::TOO_MANY_REQUESTS | reqwest::StatusCode::REQUEST_TIMEOUT
+            );
+        if is_transient {
+            Self::Transient(message)
+        } else {
+            Self::Custom(message)
+        }
+    }
+
+    pub fn is_transient(&self) -> bool {
+        matches!(self, Self::Http(_) | Self::Transient(_))
+    }
 }
 
 impl serde::Serialize for AppError {

@@ -11,6 +11,7 @@
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
+	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 
@@ -98,7 +99,24 @@
 
 {#snippet statusLine(download: Download)}
 	{@const percent = percentOf(download)}
-	{#if download.status === 'downloading'}
+	{@const retry = nexusDownloadsStore.retryOf(download)}
+	{#if download.status === 'downloading' && retry}
+		<span class="flex items-center gap-1.5 font-semibold text-status-warn">
+			<RotateCwIcon class="size-3.5" />
+			{retry.seconds
+				? t('downloads.status.retryingIn', {
+						seconds: retry.seconds,
+						attempt: retry.attempt,
+						attempts: retry.attempts,
+					})
+				: t('downloads.status.retrying', {
+						attempt: retry.attempt,
+						attempts: retry.attempts,
+					})}
+		</span>
+		<Progress value={percent} class="h-1 opacity-60" />
+		<span class="text-muted-foreground">{retry.error}</span>
+	{:else if download.status === 'downloading'}
 		<span
 			class="flex items-center gap-1.5 font-semibold text-status-update"
 		>

@@ -123,6 +123,8 @@ export type MessageKey =
 	| 'downloads.status.paused'
 	| 'downloads.status.queued'
 	| 'downloads.status.queuedNext'
+	| 'downloads.status.retrying'
+	| 'downloads.status.retryingIn'
 	| 'downloads.status.speedLeft'
 	| 'downloads.title'
 	| 'downloads.toasts.done'
