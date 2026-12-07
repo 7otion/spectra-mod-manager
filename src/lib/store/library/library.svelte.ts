@@ -2,6 +2,7 @@ import { ConnectionStore } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
+import { gameUiFor } from '@/games/game-ui';
 import { cyclicEdges } from '@/lib/graph';
 import { t } from '@/lib/i18n';
 import {
@@ -78,6 +79,9 @@ export class LibraryStore extends ConnectionStore {
 	readonly #tagsStore = TagsStore.get();
 	readonly #scanStore = LibraryScanStore.get();
 	readonly #groupsStore = GroupsStore.lazy();
+	readonly declaredRequirements = $derived(
+		gameUiFor(this.#gamesStore.current?.family).declaredRequirements
+	);
 	readonly #mods = this.query(() =>
 		Mod.query().where('game_id', this.#gamesStore.currentId)
 	);
@@ -440,6 +444,7 @@ export class LibraryStore extends ConnectionStore {
 	}
 
 	gameRuleBetween(a: PlacedMod, b: PlacedMod): GameRule | null {
+		if (this.declaredRequirements !== 'loadBefore') return null;
 		const pairs: [PlacedMod, PlacedMod][] = [
 			[a, b],
 			[b, a],
@@ -464,7 +469,9 @@ export class LibraryStore extends ConnectionStore {
 	missingRequirementsOf(mod: Mod): ModDependency[] {
 		return (this.#dependenciesByModId.get(mod.id) ?? []).filter(
 			(dependency) =>
-				!dependency.isExternal && this.requiredMod(dependency) === null
+				!dependency.optional &&
+				!dependency.isExternal &&
+				this.requiredMod(dependency) === null
 		);
 	}
 

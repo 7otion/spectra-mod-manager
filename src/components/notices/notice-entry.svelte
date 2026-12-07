@@ -117,7 +117,7 @@
 				{resolvedText}
 			{:else}
 				{@render reason(notice)}
-				{#if notice.category === 'order' && notice.origin === 'game'}
+				{#if notice.category === 'order' && notice.origin === 'game' && libraryStore.declaredRequirements === 'loadBefore'}
 					<span class="mt-1 block text-[13px] text-muted-foreground">
 						<Message
 							key="notices.reason.orderGame"

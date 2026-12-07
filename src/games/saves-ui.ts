@@ -3,9 +3,9 @@ import type { Component } from 'svelte';
 import Saves from '@/pages/saves/saves.svelte';
 import SavesSidebar from '@/shell/sidebar/saves-sidebar.svelte';
 
+import { TOTAL_WAR } from './families';
 import TotalWarSaves from './total-war/saves/total-war-saves.svelte';
 import TotalWarSavesSidebar from './total-war/saves/total-war-saves-sidebar.svelte';
-import { TOTAL_WAR } from './total-war/saves/total-war-saves-store.svelte';
 
 export type SavesUi = {
 	page: Component;

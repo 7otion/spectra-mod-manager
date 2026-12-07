@@ -1,6 +1,8 @@
 import type { MessageKey } from '@/lib/i18n/message-key';
 
-import { TOTAL_WAR } from './total-war/saves/total-war-saves-store.svelte';
+import { TOTAL_WAR } from './families';
+
+export type DeclaredRequirements = 'loadBefore' | 'strict';
 
 export type GameUi = {
 	sortHintKey: MessageKey;
@@ -8,6 +10,7 @@ export type GameUi = {
 	schemaHintKey: MessageKey;
 	schemaSetupKey: MessageKey;
 	hasV1Import: boolean;
+	declaredRequirements: DeclaredRequirements;
 };
 
 const DEFAULT_GAME_UI: GameUi = {
@@ -16,6 +19,7 @@ const DEFAULT_GAME_UI: GameUi = {
 	schemaHintKey: 'settings.recordConflicts.description',
 	schemaSetupKey: 'schemaSetup.description',
 	hasV1Import: false,
+	declaredRequirements: 'strict',
 };
 
 const GAME_UI: Record<string, GameUi> = {
@@ -25,6 +29,7 @@ const GAME_UI: Record<string, GameUi> = {
 		schemaHintKey: 'settings.recordConflicts.totalWar.description',
 		schemaSetupKey: 'schemaSetup.totalWar.description',
 		hasV1Import: true,
+		declaredRequirements: 'loadBefore',
 	},
 };
 

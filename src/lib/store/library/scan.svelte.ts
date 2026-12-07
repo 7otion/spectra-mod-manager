@@ -9,6 +9,7 @@ import { untrack } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
+import { gameUiFor } from '@/games/game-ui';
 import { t } from '@/lib/i18n';
 import { listenWhileAlive } from '@/lib/listen.svelte';
 import {
@@ -446,7 +447,11 @@ export class LibraryScanStore extends ConnectionStore {
 			});
 			if (report.failed.length)
 				logError(`Mods not indexed: ${report.failed.join('; ')}`);
-			await LibraryScanStore.applyGameDependencies(mods, report);
+			await LibraryScanStore.applyGameDependencies(
+				mods,
+				report,
+				gameUiFor(game.family).declaredRequirements === 'loadBefore'
+			);
 			if (report.is_changed || !this.indexVersion) this.indexVersion++;
 		} catch (error) {
 			logError(error);
@@ -662,7 +667,8 @@ export class LibraryScanStore extends ConnectionStore {
 
 	private static async applyGameDependencies(
 		mods: readonly Mod[],
-		report: IndexReport
+		report: IndexReport,
+		isOptional: boolean
 	): Promise<void> {
 		const requiresByFolder = Object.fromEntries(
 			report.dependencies.map(({ folder, requires }) => [
@@ -675,12 +681,13 @@ export class LibraryScanStore extends ConnectionStore {
 			return requires ? [{ mod, requires }] : [];
 		});
 		await Model.database.transaction((tx) =>
-			LibraryScanStore.saveGameDependencies(pairs, tx)
+			LibraryScanStore.saveGameDependencies(pairs, isOptional, tx)
 		);
 	}
 
 	private static async saveGameDependencies(
 		mods: readonly { mod: Mod; requires: RequiredMod[] }[],
+		isOptional: boolean,
 		tx: Transaction
 	): Promise<void> {
 		if (!mods.length) return;
@@ -696,7 +703,9 @@ export class LibraryScanStore extends ConnectionStore {
 			(dependency) => dependency.mod_id
 		);
 		const changes = mods.map(({ mod, requires }) => {
-			const known = previousByModId.get(mod.id) ?? [];
+			const known = (previousByModId.get(mod.id) ?? []).filter(
+				(dependency) => dependency.optional === isOptional
+			);
 			const wanted = requires.filter(
 				(required, index) =>
 					requires.findIndex(
@@ -705,8 +714,9 @@ export class LibraryScanStore extends ConnectionStore {
 			);
 			return {
 				mod,
-				stale: known.filter(
+				stale: (previousByModId.get(mod.id) ?? []).filter(
 					(dependency) =>
+						dependency.optional !== isOptional ||
 						!wanted.some(
 							(required) =>
 								required.game_file === dependency.required_ref
@@ -731,7 +741,7 @@ export class LibraryScanStore extends ConnectionStore {
 					mod_id: mod.id,
 					required_ref: required.game_file,
 					required_title: required.title,
-					optional: true,
+					optional: isOptional,
 					origin: 'game' as const,
 					notes: null,
 				}))

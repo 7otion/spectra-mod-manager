@@ -2,10 +2,10 @@ import { ConnectionStore } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { untrack } from 'svelte';
 
+import { TOTAL_WAR } from '@/games/families';
 import { Save, type SaveExtra } from '@/lib/models';
 import { GamesStore, SavesStore } from '@/lib/store';
 
-export const TOTAL_WAR = 'total_war';
 export const UNREADABLE_CAMPAIGN = 'unreadable';
 
 export type CampaignSave = {

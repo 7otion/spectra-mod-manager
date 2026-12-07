@@ -43,7 +43,10 @@
 
 	const dependencies = $derived(libraryStore.dependenciesOf(mod));
 	const missing = $derived(
-		dependencies.requires.filter((requirement) => requirement.mod === null)
+		dependencies.requires.filter(
+			(requirement) =>
+				requirement.mod === null && !requirement.dependency.optional
+		)
 	);
 	const subscribable = $derived(
 		missing.filter(
@@ -58,7 +61,9 @@
 	const offCount = $derived(
 		dependencies.requires.filter(
 			(requirement) =>
-				requirement.mod !== null && statusOf(requirement.mod) !== 'on'
+				requirement.mod !== null &&
+				!requirement.dependency.optional &&
+				statusOf(requirement.mod) !== 'on'
 		).length
 	);
 
@@ -123,8 +128,8 @@
 	}
 </script>
 
-{#snippet row(other: Mod, notes: string | null)}
-	{@const status = statusOf(other)}
+{#snippet row(other: Mod, notes: string | null, isOptional: boolean)}
+	{@const status = isOptional ? 'on' : statusOf(other)}
 	<ContextMenu.Root>
 		<ContextMenu.Trigger>
 			{#snippet child({ props })}
@@ -213,16 +218,24 @@
 	</h3>
 	{#each dependencies.requires as requirement (requirement.dependency.id)}
 		{#if requirement.mod}
-			{@render row(requirement.mod, requirement.dependency.notes)}
+			{@render row(
+				requirement.mod,
+				requirement.dependency.notes,
+				requirement.dependency.optional
+			)}
 		{:else}
 			{@const kind = kindOf(requirement.dependency)}
 			{@const link = linkOf(requirement.dependency)}
+			{@const isOptional = requirement.dependency.optional}
 			<ContextMenu.Root>
 				<ContextMenu.Trigger>
 					{#snippet child({ props })}
 						<div
 							{...props}
-							class="flex min-h-11 items-center gap-2 rounded-lg bg-status-missing/8 px-2 py-1.5 text-sm"
+							class={cn(
+								'flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-sm',
+								!isOptional && 'bg-status-missing/8'
+							)}
 						>
 							<span
 								class="grid size-thumb-compact shrink-0 place-items-center rounded-sm bg-fill-1 text-foreground-4"
@@ -242,11 +255,19 @@
 											}
 										)}
 								</b>
-								<span class="text-xs text-status-missing">
-									{t(
-										`modDetails.dependencies.notInLibrary.${kind}`
-									)}
-								</span>
+								{#if isOptional}
+									<span class="text-xs text-muted-foreground">
+										{t(
+											'modDetails.dependencies.notInLibrary.optional'
+										)}
+									</span>
+								{:else}
+									<span class="text-xs text-status-missing">
+										{t(
+											`modDetails.dependencies.notInLibrary.${kind}`
+										)}
+									</span>
+								{/if}
 								{#if requirement.dependency.notes}
 									<span
 										class="truncate text-xs text-muted-foreground italic"
@@ -307,7 +328,7 @@
 		{t('modDetails.dependencies.requiredBy')}
 	</h3>
 	{#each dependencies.requiredBy as other (other.id)}
-		{@render row(other, null)}
+		{@render row(other, null, false)}
 	{:else}
 		<p class="text-sm text-muted-foreground">
 			{t('modDetails.dependencies.notRequired')}
@@ -318,7 +339,9 @@
 <p class="text-sm text-muted-foreground">{t('modDetails.dependencies.hint')}</p>
 {#if hasGameRules}
 	<p class="text-sm text-muted-foreground">
-		{t('modDetails.dependencies.gameHint')}
+		{t(
+			`modDetails.dependencies.gameHint.${libraryStore.declaredRequirements}`
+		)}
 	</p>
 {/if}
 

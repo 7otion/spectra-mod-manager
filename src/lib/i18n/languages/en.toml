@@ -408,7 +408,7 @@ gone = "Gone from disk · {problem}"
 broken = "Can't be used · {problem}"
 order = "Must load after {title} {number}"
 duplicate = "{name} is in this profile {count} times: {numbers}"
-orderGame = "The mod itself names {title} as a dependency, so the game may load {title} first on its own. Conflict numbers between the two may not be what the game does."
+orderGame = "The mod itself asks the game to load {title} first, so the game may do that on its own. Conflict numbers between the two may not be what the game does."
 steam = "Steam updated it {when}"
 nexus = "v{version} is on Nexus, you have v{installed}"
 subscribing = "Subscribing to {title}"
@@ -657,7 +657,7 @@ summaryBeats = { one = "overrides {count} mod", other = "overrides {count} mods"
 summarySuperseded = { one = "{count} file superseded by a record", other = "{count} files superseded by records" }
 summaryResolved = "marked as resolved"
 supersededBy = "Superseded: {mod} wins {table} / {key}, and that record points at another file."
-gameRule = "{child} itself names {parent} as a dependency, so the game may load {parent} first on its own. These numbers may not be what the game does."
+gameRule = "{child} itself asks the game to load {parent} first, so the game may do that on its own. These numbers may not be what the game does."
 filterRivals = "Filter mods"
 rivals = "Conflicting mods"
 loses = { one = "Loses to {count} mod", other = "Loses to {count} mods" }
@@ -1762,9 +1762,14 @@ subscribe = "Subscribe"
 noRequirements = "This mod doesn't list any requirements."
 notRequired = "No mod in your library requires this one."
 hint = "Requirements are suggestions from the author. You can still play without them, but the mod may crash or do nothing."
-gameHint = "A requirement the mod names itself is loaded first by the game, whatever the order here."
+
+# Shown under the list when the mod's own files name other mods. Which one depends on the game.
+[modDetails.dependencies.gameHint]
+loadBefore = "A mod named by the mod's own files isn't required: it only asks the game to load that mod first if you have it, whatever the order here."
+strict = "A mod named by the mod's own files is required: the game won't load this mod properly without it, and it must come earlier in the order."
 
 [modDetails.dependencies.notInLibrary]
+optional = "Not in library · not needed, the game loads it first if you have it"
 steam = "Not in library · Steam"
 game = "Not in library · named by the mod itself"
 nexus = "Not in library · Nexus"
