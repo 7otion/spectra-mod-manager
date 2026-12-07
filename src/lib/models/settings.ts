@@ -2,6 +2,8 @@ import { Column, Model } from '@7otion-tauri/orm';
 
 import { oneOf } from '@/lib/values';
 
+import { Game } from './game';
+
 export const DATE_FORMATS = [
 	'system',
 	'yyyy-MM-dd',
@@ -32,4 +34,11 @@ export class Settings extends Model<typeof Settings.schema> {
 	static readonly mutators = this.mutate({
 		date_format: oneOf(DATE_FORMATS, 'date format'),
 	});
+
+	static readonly relations = {
+		currentGame: this.belongsTo(() => Game, {
+			foreignKey: 'current_game_id',
+			onDelete: 'nullify',
+		}),
+	};
 }

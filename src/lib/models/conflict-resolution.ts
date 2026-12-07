@@ -1,5 +1,7 @@
 import { Column, Model } from '@7otion-tauri/orm';
 
+import { Mod } from './mod';
+
 export type ConflictResolutionKind = 'files' | 'records';
 
 export class ConflictResolution extends Model<
@@ -16,4 +18,15 @@ export class ConflictResolution extends Model<
 			fingerprint: Column.text(),
 		},
 	});
+
+	static readonly relations = {
+		winnerMod: this.belongsTo(() => Mod, {
+			foreignKey: 'winner_mod_id',
+			onDelete: 'cascade',
+		}),
+		loserMod: this.belongsTo(() => Mod, {
+			foreignKey: 'loser_mod_id',
+			onDelete: 'cascade',
+		}),
+	};
 }

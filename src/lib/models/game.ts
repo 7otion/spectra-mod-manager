@@ -1,5 +1,7 @@
 import { Column, Model } from '@7otion-tauri/orm';
 
+import { Profile } from './profile';
+
 export class Game extends Model<typeof Game.schema> {
 	static readonly schema = this.define({
 		table: 'games',
@@ -15,4 +17,11 @@ export class Game extends Model<typeof Game.schema> {
 			created_at: Column.date('unix'),
 		},
 	});
+
+	static readonly relations = {
+		activeProfile: this.belongsTo(() => Profile, {
+			foreignKey: 'active_profile_id',
+			onDelete: 'nullify',
+		}),
+	};
 }

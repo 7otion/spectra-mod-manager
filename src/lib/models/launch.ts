@@ -1,7 +1,7 @@
-import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
+import { Column, Model } from '@7otion-tauri/orm';
 
-import { LaunchEntry } from './launch-entry';
-import { Save } from './save';
+import { Game } from './game';
+import { Profile } from './profile';
 
 export class Launch extends Model<typeof Launch.schema> {
 	static readonly schema = this.define({
@@ -17,13 +17,14 @@ export class Launch extends Model<typeof Launch.schema> {
 		},
 	});
 
-	static readonly events: ModelEvents<Launch> = {
-		'delete:before': async (written, tx) => {
-			const ids = written.map(([launch]) => launch.id);
-			await LaunchEntry.query().whereIn('launch_id', ids).delete(tx);
-			await Save.query()
-				.whereIn('launch_id', ids)
-				.update({ launch_id: null }, tx);
-		},
+	static readonly relations = {
+		game: this.belongsTo(() => Game, {
+			foreignKey: 'game_id',
+			onDelete: 'restrict',
+		}),
+		profile: this.belongsTo(() => Profile, {
+			foreignKey: 'profile_id',
+			onDelete: 'nullify',
+		}),
 	};
 }

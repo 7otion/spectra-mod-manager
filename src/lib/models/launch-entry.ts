@@ -2,7 +2,9 @@ import { Column, Model } from '@7otion-tauri/orm';
 
 import { oneOf } from '@/lib/values';
 
-import type { ModSource } from './mod';
+import { Group } from './group';
+import { Launch } from './launch';
+import { Mod, type ModSource } from './mod';
 import { ENTRY_KINDS, type EntryKind } from './profile-entry';
 import type { TagColor } from './tag';
 
@@ -29,4 +31,19 @@ export class LaunchEntry extends Model<typeof LaunchEntry.schema> {
 	static readonly mutators = this.mutate({
 		kind: oneOf(ENTRY_KINDS, 'launch entry kind'),
 	});
+
+	static readonly relations = {
+		launch: this.belongsTo(() => Launch, {
+			foreignKey: 'launch_id',
+			onDelete: 'cascade',
+		}),
+		mod: this.belongsTo(() => Mod, {
+			foreignKey: 'mod_id',
+			onDelete: 'nullify',
+		}),
+		group: this.belongsTo(() => Group, {
+			foreignKey: 'group_id',
+			onDelete: 'nullify',
+		}),
+	};
 }

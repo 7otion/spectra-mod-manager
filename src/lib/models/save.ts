@@ -1,5 +1,8 @@
 import { Column, Model } from '@7otion-tauri/orm';
 
+import { Game } from './game';
+import { Launch } from './launch';
+
 export const SAVE_METADATA_FORMAT = 2;
 
 export type SaveExtra = Readonly<Record<string, unknown>>;
@@ -39,6 +42,17 @@ export class Save extends Model<typeof Save.schema> {
 			launch_id: Column.integer().nullable(),
 		},
 	});
+
+	static readonly relations = {
+		game: this.belongsTo(() => Game, {
+			foreignKey: 'game_id',
+			onDelete: 'restrict',
+		}),
+		launch: this.belongsTo(() => Launch, {
+			foreignKey: 'launch_id',
+			onDelete: 'nullify',
+		}),
+	};
 
 	get isRead(): boolean {
 		return this.metadata?.format === SAVE_METADATA_FORMAT;

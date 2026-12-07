@@ -1,9 +1,9 @@
-import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
+import { Column, Model } from '@7otion-tauri/orm';
 
 import { type Hex, isHex } from '@/lib/color';
 import { isOneOf } from '@/lib/values';
 
-import { ModTag } from './mod-tag';
+import { Game } from './game';
 
 export const TAG_PRESETS = [
 	'ash',
@@ -34,11 +34,11 @@ export class Tag extends Model<typeof Tag.schema> {
 		color: (value) => Tag.checkColor(value),
 	});
 
-	static readonly events: ModelEvents<Tag> = {
-		'delete:before': async (written, tx) => {
-			const ids = written.map(([tag]) => tag.id);
-			await ModTag.query().whereIn('tag_id', ids).delete(tx);
-		},
+	static readonly relations = {
+		game: this.belongsTo(() => Game, {
+			foreignKey: 'game_id',
+			onDelete: 'restrict',
+		}),
 	};
 
 	static isPreset(value: string): value is TagPreset {

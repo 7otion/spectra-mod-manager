@@ -2,6 +2,9 @@ import { Column, Model } from '@7otion-tauri/orm';
 
 import { oneOf } from '@/lib/values';
 
+import { Game } from './game';
+import { Mod } from './mod';
+
 export const DOWNLOAD_STATUSES = [
 	'queued',
 	'downloading',
@@ -44,4 +47,15 @@ export class Download extends Model<typeof Download.schema> {
 	static readonly mutators = this.mutate({
 		status: oneOf(DOWNLOAD_STATUSES, 'download status'),
 	});
+
+	static readonly relations = {
+		game: this.belongsTo(() => Game, {
+			foreignKey: 'game_id',
+			onDelete: 'restrict',
+		}),
+		mod: this.belongsTo(() => Mod, {
+			foreignKey: 'mod_id',
+			onDelete: 'nullify',
+		}),
+	};
 }

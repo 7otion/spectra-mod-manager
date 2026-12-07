@@ -2,6 +2,8 @@ import { Column, Model, type Transaction } from '@7otion-tauri/orm';
 
 import { oneOf } from '@/lib/values';
 
+import { Mod } from './mod';
+
 export const DEPENDENCY_ORIGINS = ['steam', 'game', 'nexus'] as const;
 export type DependencyOrigin = (typeof DEPENDENCY_ORIGINS)[number];
 
@@ -32,6 +34,13 @@ export class ModDependency extends Model<typeof ModDependency.schema> {
 	static readonly mutators = this.mutate({
 		origin: oneOf(DEPENDENCY_ORIGINS, 'dependency origin'),
 	});
+
+	static readonly relations = {
+		mod: this.belongsTo(() => Mod, {
+			foreignKey: 'mod_id',
+			onDelete: 'cascade',
+		}),
+	};
 
 	static requirementKeyOf(origin: DependencyOrigin, ref: string): string {
 		return `${origin}:${origin === 'game' ? ref.toLowerCase() : ref}`;

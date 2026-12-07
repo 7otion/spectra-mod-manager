@@ -1,5 +1,8 @@
 import { Column, Model, type ModelEvents } from '@7otion-tauri/orm';
 
+import { Group } from './group';
+import { Mod } from './mod';
+import { Profile } from './profile';
 import { ProfileGroupDisabled } from './profile-group-disabled';
 import { Separator } from './separator';
 
@@ -20,6 +23,25 @@ export class ProfileEntry extends Model<typeof ProfileEntry.schema> {
 			group_id: Column.integer().nullable(),
 		},
 	});
+
+	static readonly relations = {
+		profile: this.belongsTo(() => Profile, {
+			foreignKey: 'profile_id',
+			onDelete: 'cascade',
+		}),
+		mod: this.belongsTo(() => Mod, {
+			foreignKey: 'mod_id',
+			onDelete: 'cascade',
+		}),
+		separator: this.belongsTo(() => Separator, {
+			foreignKey: 'separator_id',
+			onDelete: 'restrict',
+		}),
+		group: this.belongsTo(() => Group, {
+			foreignKey: 'group_id',
+			onDelete: 'cascade',
+		}),
+	};
 
 	static readonly events: ModelEvents<ProfileEntry> = {
 		'save:before': async (written) => {
