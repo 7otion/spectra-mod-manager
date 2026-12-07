@@ -1650,6 +1650,10 @@ description = "Spectra talks to Steam through s7forge, a small helper that start
 downloading = "Downloading… {received} of {total} MB"
 finding = "Finding the latest version…"
 download = "Download s7forge"
+failedTitle = "s7forge didn't start"
+failedDescription = "s7forge is installed, but it couldn't be started just now. Antivirus software sometimes holds a freshly downloaded program for a short while. Try again in a moment; if it keeps failing, download it again."
+retry = "Try again"
+downloadAgain = "Download again"
 
 # Keyboard shortcuts. Write the Ctrl key the way keyboards in your language label it
 # (for example "Strg" in German). {key} is the other key.
@@ -1688,10 +1692,6 @@ alsoIn = "also in {profiles}"
 inNoProfile = "in no profile"
 
 [modDetails.actions]
-failedTitle = "s7forge didn't start"
-failedDescription = "s7forge is installed, but it couldn't be started just now. Antivirus software sometimes holds a freshly downloaded program for a short while. Try again in a moment; if it keeps failing, download it again."
-retry = "Try again"
-downloadAgain = "Download again"
 openFolder = "Open folder"
 openIn = "Open in {editor}"
 openInSteam = "Open in Steam"
