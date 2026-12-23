@@ -279,6 +279,11 @@
 		);
 }
 
+[data-slot$='-overlay'][data-state='open'] ~ [data-slot$='-overlay'],
+[data-slot$='-overlay'] ~ [data-slot$='-overlay'][data-state='closed'] {
+	background: transparent;
+}
+
 @utility bg-fade-black {
 	background-image: linear-gradient(
 		to top,
