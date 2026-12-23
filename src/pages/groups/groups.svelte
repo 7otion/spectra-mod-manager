@@ -100,9 +100,9 @@
 		drag: {
 			reorder: (keys) => groupsStore.reorder(group!, keys),
 			unitOf: (key) => groupsStore.unitOf(group!, key),
-			canReorder: () => !query,
-			accepts: () => !query,
-			insert: (payload, index) => insertFromPicker(payload.keys, index),
+			isLocked: () => query !== '',
+			accepts: (drag) => drag.source === picker.table.drag && !query,
+			insert: insertFromPicker,
 		},
 	});
 

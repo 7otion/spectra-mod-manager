@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
-	import { RestrictToElement } from '@dnd-kit/dom/modifiers';
-	import { DragDropProvider } from '@dnd-kit/svelte';
+	import { DragList } from '@7otion-tauri/drag';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
@@ -16,7 +14,6 @@
 	import * as Dialog from '@/components/ui/dialog';
 	import * as InputGroup from '@/components/ui/input-group';
 
-	import { DragOrder } from '@/lib/drag-order.svelte';
 	import { t } from '@/lib/i18n';
 	import type { Profile } from '@/lib/models';
 	import { Selection } from '@/lib/selection.svelte';
@@ -33,19 +30,12 @@
 	const gamesStore = GamesStore.get();
 	const profilesStore = ProfilesStore.get();
 
-	const order = new DragOrder(
-		() => profilesStore.list,
-		(profile) => profile.id,
-		(ids) => profilesStore.reorder(ids)
-	);
-
 	let query = $state('');
 	let isCreating = $state(false);
 	let sharing = $state<Profile | null>(null);
 	let deleting = $state<Profile | null>(null);
 	let deletingMany = $state<Profile[]>([]);
 	let isDeletingMany = false;
-	let list = $state<HTMLUListElement | null>(null);
 
 	const isFiltering = $derived(query.trim() !== '');
 	const rows = $derived(
@@ -55,9 +45,15 @@
 						.toLowerCase()
 						.includes(query.trim().toLowerCase())
 				)
-			: order.items
+			: profilesStore.list
 	);
-	const selection = new Selection(() => rows.map((row) => row.id));
+	const ids = $derived(rows.map((row) => row.id));
+	const selection = new Selection(() => ids);
+	const dragList = new DragList<number>({
+		keys: () => ids,
+		reorder: (order) => profilesStore.reorder(order),
+		isLocked: () => isFiltering,
+	});
 	const selected = $derived(
 		profilesStore.list.filter((profile) => selection.has(profile.id))
 	);
@@ -153,28 +149,17 @@
 			</div>
 
 			<div class="min-h-0 flex-1 overflow-y-auto">
-				<ul bind:this={list} class="flex flex-col gap-px py-1">
-					<DragDropProvider
-						modifiers={[
-							RestrictToVerticalAxis,
-							RestrictToElement.configure({
-								element: () => list,
-							}),
-						]}
-						onDragOver={(event) => order.over(event)}
-						onDragEnd={(event) => order.end(event.canceled)}
-					>
-						{#each rows as profile, index (profile.id)}
-							<ProfileRow
-								{profile}
-								{index}
-								canDrag={!isFiltering}
-								{selection}
-								onshare={() => (sharing = profile)}
-								ondelete={() => (deleting = profile)}
-							/>
-						{/each}
-					</DragDropProvider>
+				<ul {@attach dragList.attach} class="flex flex-col gap-px py-1">
+					{#each rows as profile (profile.id)}
+						<ProfileRow
+							{profile}
+							canDrag={!isFiltering}
+							isLifted={dragList.isLifted(profile.id)}
+							{selection}
+							onshare={() => (sharing = profile)}
+							ondelete={() => (deleting = profile)}
+						/>
+					{/each}
 				</ul>
 				{#if !rows.length}
 					<p class="px-3 py-6 text-md text-muted-foreground">

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { createSortable } from '@dnd-kit/svelte/sortable';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
@@ -23,14 +22,14 @@
 
 	type Props = {
 		profile: Profile;
-		index: number;
 		canDrag: boolean;
+		isLifted: boolean;
 		selection: Selection<number>;
 		onshare: () => void;
 		ondelete: () => void;
 	};
 
-	let { profile, index, canDrag, selection, onshare, ondelete }: Props =
+	let { profile, canDrag, isLifted, selection, onshare, ondelete }: Props =
 		$props();
 
 	const libraryStore = LibraryStore.get();
@@ -39,18 +38,6 @@
 	const isActive = $derived(profile === profilesStore.active);
 	const isSelected = $derived(selection.has(profile.id));
 	const contents = $derived(libraryStore.contentsOf(profile));
-
-	const sortable = createSortable({
-		get id() {
-			return profile.id;
-		},
-		get index() {
-			return index;
-		},
-		get disabled() {
-			return !canDrag;
-		},
-	});
 
 	const description = $derived.by(() => {
 		if (contents.mods === 0) return t('profiles.row.empty');
@@ -108,11 +95,11 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li
-	{@attach sortable.attach}
+	data-drag-key={profile.id}
 	class={cn(
 		'group relative grid min-h-12 grid-cols-[18px_16px_minmax(0,1fr)_64px_64px_64px_104px_88px] items-center gap-x-3 rounded-md px-3 transition-colors duration-120 hover:bg-fill-1',
 		isSelected && 'bg-pink-tint hover:bg-pink-tint-2',
-		sortable.isDragging && 'bg-surface-1'
+		isLifted && 'bg-surface-2 shadow-pop hover:bg-surface-2'
 	)}
 	onclick={(event) => selection.select(profile.id, event)}
 >
@@ -123,7 +110,7 @@
 		onCheckedChange={() => selection.toggle(profile.id)}
 	/>
 	<span
-		{@attach sortable.attachHandle}
+		data-drag-handle
 		class={cn(
 			'grid place-items-center text-foreground-4 group-hover:text-muted-foreground',
 			canDrag ? 'cursor-grab' : 'invisible'

@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
-	import { RestrictToElement } from '@dnd-kit/dom/modifiers';
-	import { DragDropProvider } from '@dnd-kit/svelte';
+	import { DragList } from '@7otion-tauri/drag';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { toast } from 'svelte-sonner';
 
@@ -11,7 +9,6 @@
 	import { Switch } from '@/components/ui/switch';
 	import * as ToggleGroup from '@/components/ui/toggle-group';
 
-	import { DragOrder } from '@/lib/drag-order.svelte';
 	import { t } from '@/lib/i18n';
 	import type { TableLayout } from '@/lib/store';
 
@@ -46,13 +43,10 @@
 		toast.success(t('modTable.settings.resetDone', { title }));
 	}
 
-	const order = new DragOrder(
-		() => layout.columns,
-		(column) => column.key,
-		(keys: ModColumn[]) => layout.reorder(keys)
-	);
-
-	let list = $state<HTMLUListElement | null>(null);
+	const columnList = new DragList<ModColumn>({
+		keys: () => layout.columns.map((column) => column.key),
+		reorder: (keys) => layout.reorder(keys),
+	});
 </script>
 
 <Dialog.Root bind:open>
@@ -148,24 +142,15 @@
 			<span class="text-sm font-semibold">
 				{t('modTable.settings.columns')}
 			</span>
-			<div class="flex flex-col gap-px">
-				<ul bind:this={list} class="flex flex-col gap-px">
-					<DragDropProvider
-						modifiers={[
-							RestrictToVerticalAxis,
-							RestrictToElement.configure({
-								element: () => list,
-							}),
-						]}
-						onDragOver={(event) => order.over(event)}
-						onDragEnd={(event) => order.end(event.canceled)}
-					>
-						{#each order.items as column, index (column.key)}
-							<TableColumnRow {layout} {column} {index} />
-						{/each}
-					</DragDropProvider>
-				</ul>
-			</div>
+			<ul {@attach columnList.attach} class="flex flex-col gap-px">
+				{#each layout.columns as column (column.key)}
+					<TableColumnRow
+						{layout}
+						{column}
+						isLifted={columnList.isLifted(column.key)}
+					/>
+				{/each}
+			</ul>
 		</div>
 
 		<Dialog.Footer class="items-center sm:justify-between">

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { createSortable } from '@dnd-kit/svelte/sortable';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -17,31 +16,19 @@
 
 	type Props = {
 		group: Group;
-		index: number;
 		canDrag: boolean;
+		isLifted: boolean;
 		selection: Selection<number>;
 		ondelete: () => void;
 	};
 
-	let { group, index, canDrag, selection, ondelete }: Props = $props();
+	let { group, canDrag, isLifted, selection, ondelete }: Props = $props();
 
 	const groupsStore = GroupsStore.get();
 
 	const isSelected = $derived(selection.has(group.id));
 	const memberCount = $derived(groupsStore.memberCount(group));
 	const linkedCount = $derived(groupsStore.linkedProfiles(group).length);
-
-	const sortable = createSortable({
-		get id() {
-			return group.id;
-		},
-		get index() {
-			return index;
-		},
-		get disabled() {
-			return !canDrag;
-		},
-	});
 
 	let isRenaming = $state(false);
 	let name = $state('');
@@ -75,11 +62,11 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li
-	{@attach sortable.attach}
+	data-drag-key={group.id}
 	class={cn(
 		'group relative grid min-h-12 grid-cols-[18px_16px_minmax(0,1fr)_64px_88px] items-center gap-x-3 rounded-md px-3 transition-colors duration-120 hover:bg-fill-1',
 		isSelected && 'bg-pink-tint hover:bg-pink-tint-2',
-		sortable.isDragging && 'bg-surface-1'
+		isLifted && 'bg-surface-2 shadow-pop hover:bg-surface-2'
 	)}
 	onclick={(event) => selection.select(group.id, event)}
 >
@@ -90,7 +77,7 @@
 		onCheckedChange={() => selection.toggle(group.id)}
 	/>
 	<span
-		{@attach sortable.attachHandle}
+		data-drag-handle
 		class={cn(
 			'grid place-items-center text-foreground-4 group-hover:text-muted-foreground',
 			canDrag ? 'cursor-grab' : 'invisible'

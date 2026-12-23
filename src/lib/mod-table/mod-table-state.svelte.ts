@@ -1,3 +1,4 @@
+import { DragList, type Drag } from '@7otion-tauri/drag';
 import { tick, untrack } from 'svelte';
 import type { ClassValue } from 'svelte/elements';
 
@@ -26,11 +27,6 @@ import {
 	type ModColumn,
 	type ModSort,
 } from './mod-columns';
-import {
-	type LineInset,
-	RowDrag,
-	type RowDragOptions,
-} from './row-drag.svelte';
 
 export type ModTableSort = {
 	readonly key: ModSort | null;
@@ -52,6 +48,23 @@ type ModTableEnable<Row> = {
 	setEnabled(rows: readonly Row[], isEnabled: boolean): Promise<void>;
 	rows?: () => readonly Row[];
 	colorOf?: (row: Row) => string | null;
+};
+
+export type ModTableDrag = {
+	/** Without a handle a row is dragged from anywhere. */
+	hasHandle?: boolean;
+	/** Without it rows are only dragged out, into another table. */
+	reorder?: (keys: number[]) => Promise<unknown>;
+	/** The keys that move with a row; null when it can't be moved itself. */
+	unitOf?: (key: number) => readonly number[] | null;
+	isLocked?: () => boolean;
+	accepts?: (drag: Drag) => boolean;
+	/** Returns the keys of the rows that were added. */
+	insert?: (
+		keys: readonly number[],
+		index: number
+	) => Promise<readonly number[]>;
+	onEnd?: (landed: boolean) => void;
 };
 
 export type PageKeys = {
@@ -81,7 +94,7 @@ export type ModTableOptions<Row, ScrollKey> = {
 	isNumbered?: boolean;
 	rowActionsWidth?: string;
 	sort?: ModTableSort;
-	drag?: RowDragOptions;
+	drag?: ModTableDrag;
 	openDetails?: (mod: Mod) => void;
 	scrollMemory?: ModTableScrollMemory<ScrollKey>;
 };
@@ -105,10 +118,7 @@ const GRIP_WIDTH = '16px';
 const NUMBER_WIDTH = '28px';
 const ENABLE_WIDTH = '20px';
 const LOCATE_MS = 1200;
-const LINE_INSETS: Record<TableInset, LineInset> = {
-	page: { start: 12, end: 24 },
-	drawer: { start: 10, end: 10 },
-};
+const FLASH_MS = 1200;
 
 export const ROW_INSETS: Record<TableInset, string> = {
 	page: 'pl-3 pr-3.5',
@@ -135,14 +145,14 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	readonly layout: TableLayout<ModColumn>;
 	readonly settingsTitleKey: MessageKey;
 	readonly inset: TableInset;
-	readonly lineInset: LineInset;
 	readonly hasFlags: boolean;
 	readonly enable: ModTableEnable<Row> | null;
 	readonly isNumbered: boolean;
 	readonly hasRowActions: boolean;
 	readonly sort: ModTableSort | null;
 	readonly selection: Selection<number> | null;
-	readonly drag: RowDrag<Row> | null;
+	readonly drag: DragList<number> | null;
+	readonly hasGrip: boolean;
 	readonly columnLayout: ColumnLayout<ModColumn>;
 	readonly virtualList: VirtualList;
 
@@ -153,6 +163,7 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	#pulseTimer: ReturnType<typeof setTimeout> | undefined;
 	renamingMod = $state.raw<Mod | null>(null);
 	located = $state.raw<Located | null>(null);
+	#flashed = $state.raw<readonly number[]>([]);
 	#detailsModId = $state<number | null>(null);
 
 	constructor(options: ModTableOptions<Row, ScrollKey>) {
@@ -160,7 +171,6 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 		this.layout = options.layout;
 		this.settingsTitleKey = options.settingsTitleKey;
 		this.inset = options.inset ?? 'page';
-		this.lineInset = LINE_INSETS[this.inset];
 		this.hasFlags = options.hasFlags ?? this.inset === 'page';
 		this.enable = options.enable ?? null;
 		this.isNumbered = options.isNumbered ?? false;
@@ -169,13 +179,15 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 		this.selection = options.isSelectable
 			? new Selection<number>(() => this.selectableKeys)
 			: null;
-		this.drag = options.drag ? new RowDrag<Row>(this, options.drag) : null;
+		this.drag = options.drag ? this.dragList(options.drag) : null;
+		this.hasGrip =
+			options.drag !== undefined && options.drag.hasHandle !== false;
 		this.columnLayout = new ColumnLayout<ModColumn>({
 			layout: options.layout,
 			specs: MOD_COLUMN_SPECS,
 			coverColumn: 'mod',
 			leadingWidths: [
-				...(this.drag?.hasHandle ? [GRIP_WIDTH] : []),
+				...(this.hasGrip ? [GRIP_WIDTH] : []),
 				...(this.isNumbered ? [NUMBER_WIDTH] : []),
 				...(this.enable ? [ENABLE_WIDTH] : []),
 			],
@@ -219,26 +231,10 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	readonly #rowsByKey = $derived(
 		Map.groupBy(this.baseRows, (row) => this.#options.keyOf(row))
 	);
-	readonly #basePositions = $derived(
-		Object.fromEntries(
-			this.baseKeys.map((key, position) => [key, position])
-		) as Record<number, number>
-	);
 	readonly rows = $derived.by((): readonly Row[] => {
-		const preview = this.drag?.preview;
-		if (!preview) return this.baseRows;
-		const keyOf = this.#options.keyOf;
-		const previewed = preview.flatMap(
-			(key) => this.#rowsByKey.get(key) ?? []
-		);
-		if (previewed.length === this.baseRows.length) return previewed;
-		const placed = Object.fromEntries(
-			preview.map((key) => [key, true])
-		) as Record<number, true>;
-		return [
-			...previewed,
-			...this.baseRows.filter((row) => !(keyOf(row) in placed)),
-		];
+		const order = this.drag?.order ?? this.baseKeys;
+		if (order === this.baseKeys) return this.baseRows;
+		return order.flatMap((key) => this.#rowsByKey.get(key) ?? []);
 	});
 	readonly keys = $derived.by(() => this.rows.map(this.#options.keyOf));
 	readonly selectableKeys = $derived.by((): readonly number[] => {
@@ -286,23 +282,17 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 			? this.bulkBar.offsetParent!.clientHeight - this.bulkBar.offsetTop
 			: 0
 	);
+	/** By key, not by position: a row moved in the document loses its running transition. */
 	readonly visibleRows = $derived.by((): VisibleRow<Row>[] => {
-		const visible = this.virtualList.items.flatMap(
-			(item): VisibleRow<Row>[] => {
+		const keyOf = this.#options.keyOf;
+		return this.virtualList.items
+			.flatMap((item): VisibleRow<Row>[] => {
 				const row = this.rows[item.index];
 				return row === undefined
 					? []
 					: [{ row, index: item.index, top: item.start }];
-			}
-		);
-		if (!this.drag?.preview) return visible;
-		const keyOf = this.#options.keyOf;
-		const basePosition = this.#basePositions;
-		return visible.toSorted(
-			(a, b) =>
-				(basePosition[keyOf(a.row)] ?? 0) -
-				(basePosition[keyOf(b.row)] ?? 0)
-		);
+			})
+			.sort((a, b) => keyOf(a.row) - keyOf(b.row));
 	});
 	readonly hasVersionColumn = $derived.by(() =>
 		this.layout.visibleColumns.some((column) => column.key === 'version')
@@ -338,9 +328,11 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	}
 
 	isRowDraggable(row: Row): boolean {
-		return (
-			!this.drag || this.drag.unitOf(this.#options.keyOf(row)) !== null
-		);
+		return this.unitOf(this.#options.keyOf(row)) !== null;
+	}
+
+	isFlashed(key: number): boolean {
+		return this.#flashed.includes(key);
 	}
 
 	heightOf(row: Row | undefined): number {
@@ -471,7 +463,7 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 	}
 
 	handleKeydown(event: KeyboardEvent): void {
-		if (event.defaultPrevented || this.drag?.isSource) return;
+		if (event.defaultPrevented || this.drag?.isDragging) return;
 		if (event.key === 'Escape') {
 			if (ModTable.isTyping(event.target)) return;
 			if (this.detailsMod !== null) this.closeDetails();
@@ -523,6 +515,59 @@ export class ModTable<Row, ScrollKey = never> implements LocateTarget {
 			);
 			this.revealCursor();
 		}
+	}
+
+	private dragList(options: ModTableDrag): DragList<number> {
+		const { insert } = options;
+		return new DragList<number>({
+			keys: () => this.baseKeys,
+			reorder: options.reorder,
+			carried: (key) => this.carriedWith(key),
+			isLocked: options.isLocked,
+			accepts: options.accepts,
+			insert:
+				insert &&
+				(async (drag, index) => {
+					const added = await insert(drag.keys, index);
+					this.flash(added);
+					return added.length > 0;
+				}),
+			onEnd: options.onEnd,
+			virtual: {
+				heightOf: (key) =>
+					this.heightOf(this.rowByKey(key) ?? undefined),
+			},
+			dropArea: () => this.viewport,
+		});
+	}
+
+	private unitOf(key: number): readonly number[] | null {
+		const { drag } = this.#options;
+		return drag?.unitOf ? drag.unitOf(key) : [key];
+	}
+
+	/** A selected row takes the selection along, every row of it with its unit. */
+	private carriedWith(key: number): readonly number[] {
+		const row = this.rowByKey(key);
+		if (
+			row === null ||
+			this.isRowDisabled(row) ||
+			!this.isRowDraggable(row)
+		)
+			return [];
+		const selection = this.selection;
+		const heads = selection?.has(key)
+			? this.keys.filter((candidate) => selection.has(candidate))
+			: [key];
+		return heads.flatMap((head) => this.unitOf(head) ?? []);
+	}
+
+	private flash(keys: readonly number[]): void {
+		if (!keys.length) return;
+		this.#flashed = [...this.#flashed, ...keys];
+		setTimeout(() => {
+			this.#flashed = this.#flashed.filter((key) => !keys.includes(key));
+		}, FLASH_MS);
 	}
 
 	private revealCursor(): void {

@@ -53,7 +53,7 @@
 	)}
 	oncontextmenu={() => (table.isSettingsOpen = true)}
 >
-	{#if table.drag?.hasHandle}
+	{#if table.hasGrip}
 		<span></span>
 	{/if}
 	{#if table.isNumbered}

@@ -56,7 +56,7 @@ export class ModPicker {
 			rowActionsWidth: 'auto',
 			drag: {
 				hasHandle: false,
-				onDropped: (landed) => {
+				onEnd: (landed) => {
 					if (landed) this.selection.clear();
 				},
 			},
@@ -68,7 +68,7 @@ export class ModPicker {
 		return this.table.selection!;
 	}
 
-	readonly isDragging = $derived.by(() => this.table.drag!.isSource);
+	readonly isDragging = $derived.by(() => this.table.drag!.isDragging);
 	readonly sources = $derived([...this.#sources]);
 	readonly tagIds = $derived([...this.#tagIds]);
 	readonly isFiltered = $derived(
@@ -152,8 +152,8 @@ export class ModPicker {
 		this.#tagIds.clear();
 	}
 
-	armStack(event: PointerEvent): void {
-		this.table.drag!.armStack(
+	grabStack(event: PointerEvent): void {
+		this.table.drag!.grab(
 			event,
 			this.selectedMods.map((mod) => mod.id)
 		);

@@ -80,7 +80,7 @@
 	ondblclick={toggle}
 >
 	<span
-		data-handle
+		data-drag-handle
 		class="grid h-full cursor-grab place-items-center text-foreground-4 group-hover:text-muted-foreground"
 	>
 		<GripVerticalIcon class="size-5" />

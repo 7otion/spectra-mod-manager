@@ -27,6 +27,7 @@ export default defineConfig({
 			},
 			alias: {
 				'@': 'src',
+				'@7otion-tauri/drag': '../7otion-tauri/drag/api/src/index.ts',
 				'@7otion-tauri/orm': '../7otion-tauri/orm/api/src/index.ts',
 			},
 		}),
@@ -41,7 +42,10 @@ export default defineConfig({
 	clearScreen: false,
 	server: {
 		fs: {
-			allow: ['../7otion-tauri/orm/api/src'],
+			allow: [
+				'../7otion-tauri/drag/api/src',
+				'../7otion-tauri/orm/api/src',
+			],
 		},
 		port: 2222,
 		strictPort: true,

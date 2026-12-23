@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
-	import { RestrictToElement } from '@dnd-kit/dom/modifiers';
-	import { DragDropProvider } from '@dnd-kit/svelte';
+	import { DragList } from '@7otion-tauri/drag';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -16,7 +14,6 @@
 	import * as Dialog from '@/components/ui/dialog';
 	import * as InputGroup from '@/components/ui/input-group';
 
-	import { DragOrder } from '@/lib/drag-order.svelte';
 	import { t } from '@/lib/i18n';
 	import type { Group } from '@/lib/models';
 	import { Selection } from '@/lib/selection.svelte';
@@ -29,18 +26,11 @@
 	const gamesStore = GamesStore.get();
 	const groupsStore = GroupsStore.get();
 
-	const order = new DragOrder(
-		() => groupsStore.list,
-		(group) => group.id,
-		(ids) => groupsStore.reorderGroups(ids)
-	);
-
 	let query = $state('');
 	let isCreating = $state(false);
 	let deleting = $state<Group | null>(null);
 	let deletingMany = $state<Group[]>([]);
 	let isDeletingMany = false;
-	let list = $state<HTMLUListElement | null>(null);
 
 	const isFiltering = $derived(query.trim() !== '');
 	const rows = $derived(
@@ -50,9 +40,15 @@
 						.toLowerCase()
 						.includes(query.trim().toLowerCase())
 				)
-			: order.items
+			: groupsStore.list
 	);
-	const selection = new Selection(() => rows.map((row) => row.id));
+	const ids = $derived(rows.map((row) => row.id));
+	const selection = new Selection(() => ids);
+	const dragList = new DragList<number>({
+		keys: () => ids,
+		reorder: (order) => groupsStore.reorderGroups(order),
+		isLocked: () => isFiltering,
+	});
 	const selected = $derived(
 		groupsStore.list.filter((group) => selection.has(group.id))
 	);
@@ -138,27 +134,16 @@
 			</div>
 
 			<div class="min-h-0 flex-1 overflow-y-auto">
-				<ul bind:this={list} class="flex flex-col gap-px py-1">
-					<DragDropProvider
-						modifiers={[
-							RestrictToVerticalAxis,
-							RestrictToElement.configure({
-								element: () => list,
-							}),
-						]}
-						onDragOver={(event) => order.over(event)}
-						onDragEnd={(event) => order.end(event.canceled)}
-					>
-						{#each rows as group, index (group.id)}
-							<GroupRow
-								{group}
-								{index}
-								canDrag={!isFiltering}
-								{selection}
-								ondelete={() => (deleting = group)}
-							/>
-						{/each}
-					</DragDropProvider>
+				<ul {@attach dragList.attach} class="flex flex-col gap-px py-1">
+					{#each rows as group (group.id)}
+						<GroupRow
+							{group}
+							canDrag={!isFiltering}
+							isLifted={dragList.isLifted(group.id)}
+							{selection}
+							ondelete={() => (deleting = group)}
+						/>
+					{/each}
 				</ul>
 				{#if !rows.length}
 					<p class="px-3 py-6 text-md text-muted-foreground">

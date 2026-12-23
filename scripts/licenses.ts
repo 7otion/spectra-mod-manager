@@ -19,6 +19,7 @@ const BACKEND_FILE = join(ROOT, 'build', 'backend-licenses.txt');
 const OUTPUT_FILE = join(TAURI_DIR, 'THIRD-PARTY-LICENSES.txt');
 const RULE = '-'.repeat(80);
 const EXTRA_PACKAGE_DIRS = [
+	join(ROOT, '..', '7otion-tauri', 'drag', 'api'),
 	join(ROOT, '..', '7otion-tauri', 'orm', 'api'),
 	join(ROOT, 'node_modules', '@fontsource-variable', 'cinzel'),
 	join(ROOT, 'node_modules', '@fontsource-variable', 'grenze-gotisch'),

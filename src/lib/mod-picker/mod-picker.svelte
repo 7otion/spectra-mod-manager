@@ -235,7 +235,7 @@
 		<div class="border-t border-line bg-black/20 px-3.5 py-3">
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
-				onpointerdown={(event) => picker.armStack(event)}
+				onpointerdown={(event) => picker.grabStack(event)}
 				class={cn(
 					'flex cursor-grab items-center gap-3 rounded-[10px] bg-surface-2 py-2 pr-2.5 pl-2 shadow-[0_0_0_1px_rgba(255,255,255,0.06)]',
 					picker.isDragging && 'opacity-35'

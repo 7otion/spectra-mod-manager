@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { createSortable } from '@dnd-kit/svelte/sortable';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 
 	import { Checkbox } from '@/components/ui/checkbox';
@@ -13,22 +12,13 @@
 	type Props = {
 		layout: TableLayout<ModColumn>;
 		column: ColumnState<ModColumn>;
-		index: number;
+		isLifted: boolean;
 	};
 
-	let { layout, column, index }: Props = $props();
+	let { layout, column, isLifted }: Props = $props();
 
 	const id = $props.id();
 	const isLocked = $derived(column.key === 'mod');
-
-	const sortable = createSortable({
-		get id() {
-			return column.key;
-		},
-		get index() {
-			return index;
-		},
-	});
 
 	const widthLabel = $derived.by(() => {
 		if (!column.isVisible) return t('modTable.settings.width.hidden');
@@ -41,14 +31,14 @@
 </script>
 
 <li
-	{@attach sortable.attach}
+	data-drag-key={column.key}
 	class={cn(
 		'group grid h-row-compact grid-cols-[16px_16px_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 text-md hover:bg-fill-1',
-		sortable.isDragging && 'bg-surface-1'
+		isLifted && 'bg-surface-2 shadow-pop hover:bg-surface-2'
 	)}
 >
 	<span
-		{@attach sortable.attachHandle}
+		data-drag-handle
 		class="grid cursor-grab place-items-center text-foreground-4 group-hover:text-muted-foreground"
 	>
 		<GripVerticalIcon class="size-4" />

@@ -135,9 +135,9 @@
 		drag: {
 			reorder: (keys) => loadOrderStore.reorder(keys),
 			unitOf: (key) => loadOrderStore.unitOf(key),
-			canReorder: () => !isFiltered,
-			accepts: () => !isFiltered,
-			insert: (payload, index) => insertFromPicker(payload.keys, index),
+			isLocked: () => isFiltered,
+			accepts: (drag) => drag.source === picker.table.drag && !isFiltered,
+			insert: insertFromPicker,
 		},
 		reveal: (modId) => loadOrderStore.revealMod(modId),
 		scrollMemory: {

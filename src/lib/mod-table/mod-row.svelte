@@ -69,10 +69,8 @@
 	const key = $derived(table.keyOf(row));
 	const isSelected = $derived(table.selection?.has(key) ?? false);
 	const isLifted = $derived(table.drag?.isLifted(key) ?? false);
-	const liftTop = $derived(
-		isGhost ? null : (table.drag?.liftTopOf(key) ?? null)
-	);
-	const isFlashed = $derived(table.drag?.isFlashed(key) ?? false);
+	const liftTop = $derived(isGhost ? null : (table.drag?.topOf(key) ?? null));
+	const isFlashed = $derived(table.isFlashed(key));
 	const isDisabled = $derived(table.isRowDisabled(row));
 	const isLocated = $derived(table.located?.key === key);
 	const isDraggable = $derived(table.isRowDraggable(row));
@@ -308,12 +306,12 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li
 	data-row={isGhost ? undefined : key}
-	data-disabled={isDisabled || undefined}
+	data-drag-key={isGhost ? undefined : key}
 	class={cn(
 		'group absolute inset-x-0 top-0 grid grid-cols-(--table-columns) items-center gap-x-3 text-sm text-muted-foreground transition-[background-color,transform] duration-150 ease-out select-none hover:bg-fill-1 ',
 		ROW_INSETS[table.inset],
 		table.classOf(row),
-		table.drag && !table.drag.hasHandle && !isDisabled && 'cursor-grab',
+		table.drag && !table.hasGrip && !isDisabled && 'cursor-grab',
 		liftTop !== null &&
 			'z-10 bg-surface-2 shadow-pop transition-[background-color]',
 		isSelected && 'bg-pink-tint hover:bg-pink-tint-2',
@@ -331,10 +329,10 @@
 	onclick={select}
 	ondblclick={selectCellText}
 >
-	{#if table.drag?.hasHandle}
+	{#if table.hasGrip}
 		{#if isDraggable}
 			<span
-				data-handle
+				data-drag-handle
 				class={[
 					'-mx-2 grid cursor-grab place-items-center self-stretch px-2 text-foreground-4 group-hover:text-muted-foreground',
 					isDisabled && 'invisible',
