@@ -10,7 +10,7 @@ pub enum AppError {
     Database(#[from] sqlx::Error),
     #[error("{0}")]
     Sqlite(#[from] tauri_plugin_7otion_sqlite::Error),
-    #[error("Couldn't move to the Recycle Bin: {0}")]
+    #[error("Couldn't move to the Recycle Bin: {}", trash_reason(.0))]
     Trash(#[from] trash::Error),
     #[error("Image error: {0}")]
     Image(#[from] image::ImageError),
@@ -60,5 +60,15 @@ impl AppError {
 impl serde::Serialize for AppError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.to_string())
+    }
+}
+
+/// The crate's own message is its debug output.
+fn trash_reason(error: &trash::Error) -> String {
+    match error {
+        trash::Error::Os { description, .. } | trash::Error::Unknown { description } => {
+            description.clone()
+        }
+        other => other.to_string(),
     }
 }

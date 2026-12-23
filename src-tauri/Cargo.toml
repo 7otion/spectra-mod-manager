@@ -29,7 +29,7 @@ toml = "1"
 tracing = "0.1"
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-trash = "5.2.7"
+trash = { version = "5.4.2", default-features = false, features = ["coinit_apartmentthreaded"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 fast_image_resize = { version = "6.1.0", features = ["image"] }
 rayon = "1"
