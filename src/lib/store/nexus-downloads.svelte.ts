@@ -1,3 +1,4 @@
+import { keyAfter } from '@7otion-tauri/order';
 import { ConnectionStore, Model } from '@7otion-tauri/orm';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link';
@@ -7,7 +8,6 @@ import { toast } from 'svelte-sonner';
 import { t } from '@/lib/i18n';
 import { listenWhileAlive, subscribeWhileAlive } from '@/lib/listen.svelte';
 import { Download } from '@/lib/models';
-import { keyAfter } from '@/lib/position';
 import {
 	AppStore,
 	GamesStore,

@@ -1,3 +1,4 @@
+import { keyAfter, keysBetween, rekeyed } from '@7otion-tauri/order';
 import {
 	ConnectionStore,
 	Model,
@@ -19,7 +20,6 @@ import {
 	type Profile,
 	type TagColor,
 } from '@/lib/models';
-import { keyAfter, keysBetween, rekeyed, spreadKeys } from '@/lib/position';
 import { GroupsStore, LibraryStore, ProfilesStore } from '@/lib/store';
 import { isNameTaken } from '@/lib/utils';
 
@@ -743,7 +743,7 @@ export class LoadOrderStore extends ConnectionStore {
 		);
 		for (const [index, item] of separated.entries())
 			item.entry.separator_id = separators[index].id;
-		const positions = spreadKeys(planned.length);
+		const positions = keysBetween(null, null, planned.length);
 		await ProfileEntry.createMany(
 			planned.map((item, index) => ({
 				...item.entry,

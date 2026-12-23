@@ -1,8 +1,8 @@
+import { keysBetween } from '@7otion-tauri/order';
 import { ConnectionStore, Model } from '@7otion-tauri/orm';
 
 import { COVER_SIZES, type CoverSize } from '@/lib/mod-table/mod-columns';
 import { UiColumn } from '@/lib/models';
-import { spreadKeys } from '@/lib/position';
 import { UiStateStore } from '@/lib/store';
 import { UiStateField } from '@/lib/ui-state-field';
 
@@ -179,7 +179,7 @@ export class TableLayout<Column extends string> {
 				.toArray(tx);
 			await UiColumn.deleteMany(existing, tx);
 			if (!columns.length) return;
-			const positions = spreadKeys(columns.length);
+			const positions = keysBetween(null, null, columns.length);
 			await UiColumn.createMany(
 				columns.map((column, index) => ({
 					table_key: tableKey,

@@ -1,4 +1,5 @@
 import { goto } from '$app/navigation';
+import { keyAfter, keysBetween, rekeyed } from '@7otion-tauri/order';
 import {
 	ConnectionStore,
 	Model,
@@ -14,7 +15,6 @@ import {
 	type Profile,
 	type TagColor,
 } from '@/lib/models';
-import { keyAfter, keysBetween, rekeyed, spreadKeys } from '@/lib/position';
 import { GamesStore, LibraryStore, ProfilesStore } from '@/lib/store';
 import { copyName, isNameTaken } from '@/lib/utils';
 
@@ -245,7 +245,7 @@ export class GroupsStore extends ConnectionStore {
 			separated.map((item) => Separator.copyOf(item.separator)),
 			tx
 		);
-		const positions = spreadKeys(planned.length);
+		const positions = keysBetween(null, null, planned.length);
 		await GroupEntry.createMany(
 			planned.map((item, index) =>
 				item.kind === 'mod'

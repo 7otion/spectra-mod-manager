@@ -28,6 +28,7 @@ export default defineConfig({
 			alias: {
 				'@': 'src',
 				'@7otion-tauri/drag': '../7otion-tauri/drag/api/src/index.ts',
+				'@7otion-tauri/order': '../7otion-tauri/order/api/src/index.ts',
 				'@7otion-tauri/orm': '../7otion-tauri/orm/api/src/index.ts',
 			},
 		}),
@@ -44,6 +45,7 @@ export default defineConfig({
 		fs: {
 			allow: [
 				'../7otion-tauri/drag/api/src',
+				'../7otion-tauri/order/api/src',
 				'../7otion-tauri/orm/api/src',
 			],
 		},
